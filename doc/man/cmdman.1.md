@@ -23,6 +23,23 @@ A command can be addressed by its generated ID or by a unique name supplied at
 creation time. Compose-managed commands additionally carry project, work
 directory, compose-file, and service-name labels.
 
+## Monitor Binary
+
+The monitor of each command runs as a separate binary, `pmon`. cmdman
+runs the binary that the `pmon_path` config file key or the `CMDMAN_PMON_PATH`
+environment variable names. A relative path resolves against the working
+directory of the cmdman process that starts the command. With neither set,
+cmdman looks up `pmon` on `PATH`. A start that finds no runnable binary
+fails before any lifecycle hook runs, and the command keeps its state. A set
+path that names no runnable binary is an error even when `PATH` holds one.
+
+Once a started command runs, cmdman asks its monitor for the cmdmanlib version
+the monitor links. When that version is older than the one cmdman links, or the
+monitor does not report one, `start`, `run`, `restart` and the compose verbs
+that start commands print a warning to standard error after they finish. The
+start still succeeds. A monitor that links a newer cmdmanlib causes no warning.
+`pmon --version` prints both versions of the binary.
+
 ## State Model
 
 The principal states are `created`, `starting`, `running`, `exited`, and

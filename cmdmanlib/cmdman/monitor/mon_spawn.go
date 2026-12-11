@@ -2,11 +2,8 @@ package monitor
 
 import (
 	"fmt"
-	"os"
-	"os/exec"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 )
@@ -16,30 +13,6 @@ import (
 // POSIX double-fork in mon_spawn_posix.go): SpawnMonitor and DaemonizeMonitor
 // are defined there so a Windows implementation can be added as a sibling file
 // with no change to this one.
-
-// newMonitorCmd builds an exec.Cmd that re-runs the host binary as the monitor
-// of id, with the argv cfg.Reexec.Monitor builds. extraEnv is appended to the
-// inherited environment; pass nil to inherit it unchanged.
-//
-// cfg is the caller's already-resolved configuration. The builder receives it so
-// the monitor supervises the same store, and reads the same file-only settings
-// (config.DefaultHooks), no matter what the child's own environment would have
-// resolved to.
-func newMonitorCmd(cfg config.Config, id string, extraEnv []string) (*exec.Cmd, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-	argv, err := cfg.MonitorArgv(id)
-	if err != nil {
-		return nil, err
-	}
-
-	cmd := exec.Command(argv[0], argv[1:]...)
-	if extraEnv != nil {
-		cmd.Env = append(os.Environ(), extraEnv...)
-	}
-	return cmd, nil
-}
 
 // StateMark is a command's state record as read right before a monitor is
 // spawned for it. [WaitForState] tells the spawned run apart from it.

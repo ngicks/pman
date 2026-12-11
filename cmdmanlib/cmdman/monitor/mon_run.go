@@ -110,6 +110,15 @@ func (m *Monitor) runAnomalyWarnings() []string {
 	return msgs
 }
 
+// RunOption configures a monitor that [RunMonitor] runs.
+type RunOption func(*Monitor)
+
+// WithBinaryVersion sets the version of the binary the monitor runs as. The
+// Version RPC reports it next to the cmdmanlib version.
+func WithBinaryVersion(v string) RunOption {
+	return func(m *Monitor) { m.binaryVersion = v }
+}
+
 // RunMonitor is the main entry point for the monitor process.
 // It reads config, starts the command, and serves gRPC until the command exits.
 func RunMonitor(
@@ -117,6 +126,7 @@ func RunMonitor(
 	id string,
 	cfg config.Config,
 	logger *slog.Logger,
+	opts ...RunOption,
 ) error {
 	// Everything the command leaves behind is reparented to the monitor instead
 	// of to init, which is what lets a run enumerate and terminate what it
@@ -131,6 +141,9 @@ func RunMonitor(
 		return err
 	}
 	defer m.Close()
+	for _, opt := range opts {
+		opt(m)
+	}
 
 	if err := m.init(); err != nil {
 		return err

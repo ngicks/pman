@@ -25,6 +25,8 @@ import (
 type Service struct {
 	cfg CmdmanConfig
 
+	versionSkewHandler func(ctx context.Context, skew VersionSkew)
+
 	mu      sync.Mutex
 	store   *store.Store
 	evtLog  *eventlog.Writer
@@ -32,8 +34,12 @@ type Service struct {
 }
 
 // NewService constructs a Service from an already-normalized config.
-func NewService(cfg CmdmanConfig) *Service {
-	return &Service{cfg: cfg}
+func NewService(cfg CmdmanConfig, opts ...ServiceOption) *Service {
+	s := &Service{cfg: cfg}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func isMonitorUnavailable(err error) bool {

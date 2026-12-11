@@ -41,6 +41,11 @@ service CommandMonitorService {
 
   // Capture a snapshot of the command's terminal screen.
   rpc CaptureScreen(CaptureScreenRequest) returns (CaptureScreenResponse);
+
+  // Return the versions of the monitor process: the cmdmanlib it links and
+  // the binary it runs as. A client compares them with its own to detect a
+  // monitor binary built from an older library.
+  rpc Version(VersionRequest) returns (VersionResponse);
 }
 
 message AttachRequest {
@@ -115,6 +120,13 @@ message StopRequest {
 }
 
 message StopResponse {}
+
+message VersionRequest {}
+
+message VersionResponse {
+  string library_version = 1; // the cmdmanlib version linked into the monitor
+  string binary_version = 2; // the version of the monitor binary itself
+}
 
 message StatusRequest {}
 

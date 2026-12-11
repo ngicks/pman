@@ -20,7 +20,7 @@ import (
 // zero-value default. The result carries this binary's re-exec argv builders.
 func loadConfig(cmd *cobra.Command, rf *rootFlags) (cmdman.CmdmanConfig, error) {
 	var flags config.ConfigPartial
-	if err := flags.FromFlagSet(cmd.Flags()); err != nil {
+	if err := flags.FromFlagSet(cmd.Flags(), ""); err != nil {
 		return cmdman.CmdmanConfig{}, err
 	}
 	cfg, err := config.Load(config.LoadOption{Path: rf.config, Flags: flags})
@@ -31,12 +31,31 @@ func loadConfig(cmd *cobra.Command, rf *rootFlags) (cmdman.CmdmanConfig, error) 
 	return cfg, nil
 }
 
-func cmdmanService(cmd *cobra.Command, rf *rootFlags) (*cmdman.Service, error) {
+func cmdmanService(
+	cmd *cobra.Command,
+	rf *rootFlags,
+	opts ...cmdman.ServiceOption,
+) (*cmdman.Service, error) {
 	cfg, err := loadConfig(cmd, rf)
 	if err != nil {
 		return nil, err
 	}
-	return cmdman.NewService(cfg), nil
+	return cmdman.NewService(cfg, opts...), nil
+}
+
+// startingService is cmdmanService for a verb that starts commands. The
+// monitor version skews its starts observe go to cmd's stderr when the caller
+// runs printSkews, which it defers right after the service's Close.
+func startingService(
+	cmd *cobra.Command,
+	rf *rootFlags,
+) (svc *cmdman.Service, printSkews func(), err error) {
+	notes := new(cli.VersionSkewNotes)
+	svc, err = cmdmanService(cmd, rf, cmdman.WithVersionSkewHandler(notes.Handle))
+	if err != nil {
+		return nil, nil, err
+	}
+	return svc, func() { notes.Print(cmd.ErrOrStderr()) }, nil
 }
 
 func parseLabels(labelSlice []string) (map[string]string, error) {

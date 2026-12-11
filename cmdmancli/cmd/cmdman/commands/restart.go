@@ -52,11 +52,12 @@ func runRestart(
 		return err
 	}
 
-	svc, err := cmdmanService(cmd, rf)
+	svc, printSkews, err := startingService(cmd, rf)
 	if err != nil {
 		return err
 	}
 	defer svc.Close()
+	defer printSkews()
 
 	results, err := svc.Restart(cmd.Context(), cmdman.RestartRequest{
 		Targets:   args,

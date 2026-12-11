@@ -27,6 +27,9 @@ const (
 	// build a child process environment need them (see WithCommandContextEnv).
 	ENV_CMDMAN_DATA_DIR    = "CMDMAN_DATA_DIR"
 	ENV_CMDMAN_RUNTIME_DIR = "CMDMAN_RUNTIME_DIR"
+	// ENV_CMDMAN_PMON_PATH names the env-settable PmonPath field. Errors that
+	// report a missing monitor binary name it.
+	ENV_CMDMAN_PMON_PATH = "CMDMAN_PMON_PATH"
 	// ENV_CMDMAN_CMD_DATA_DIR, ENV_CMDMAN_CMD_ID and ENV_CMDMAN_CMD_NAME describe
 	// a supervised command's own context; they are exported to the command, never
 	// read back into a Config. ENV_CMDMAN_CMD_NAME is empty for an unnamed
@@ -49,8 +52,8 @@ const (
 // Config: the generated [ConfigPartial] is the decode target, and it copies
 // the tags written here.
 //
-// Only DataDir and RuntimeDir carry an env tag; every other field is
-// file-only. The CMDMAN_ prefix is applied once via envOptions, so the tags
+// Only DataDir, RuntimeDir and PmonPath carry an env tag; every other field
+// is file-only. The CMDMAN_ prefix is applied once via envOptions, so the tags
 // hold the bare names (DATA_DIR -> CMDMAN_DATA_DIR).
 //
 // DefaultEnvironment, ConfigPath and Reexec are tagged json/yaml "-": no file
@@ -88,12 +91,18 @@ type Config struct {
 	// config-file field only: there is no flag or environment variable for
 	// it; the frame verbs supply their own flag on top.
 	DefaultFrame string `json:"default_frame" yaml:"default_frame"`
+	// PmonPath is the path of the pmon binary that supervises each
+	// command. Empty means a lookup of pmon on PATH. A relative path is
+	// resolved against the working directory of the process that spawns the
+	// monitor. Validate does not check the file: every verb loads the
+	// configuration, and only a start needs the binary.
+	PmonPath string `json:"pmon_path" yaml:"pmon_path" env:"PMON_PATH"`
 	// ConfigPath is the --config value [Load] resolved this Config with; it is
 	// "" when the file came from $CMDMAN_CONF or the default location. It is
 	// provenance rather than a setting - no layer sets it, and it has no
-	// serialized key - and it exists so a process
-	// that re-execs the binary (the monitor, the TUI popup) can forward
-	// --config: a child inherits the environment but not the flags.
+	// serialized key - and it exists so a process that starts a cmdman
+	// process (the pmon monitor, the TUI popup) can forward --config:
+	// a child inherits the environment but not the flags.
 	ConfigPath string `json:"-" yaml:"-"`
 	// Reexec builds the argv with which the library re-executes the host
 	// binary (see [ReexecArgv]). Like ConfigPath, no layer can set it: the

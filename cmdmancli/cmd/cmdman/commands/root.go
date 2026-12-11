@@ -13,9 +13,9 @@ import (
 	"github.com/ngicks/go-common/contextkey"
 	"github.com/spf13/cobra"
 
-	"github.com/ngicks/cmdman/cmdmancli/internal/loggerfactory"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/cmdmanlib/pkg/loggerfactory"
 )
 
 func Execute(ctx context.Context) error {
@@ -66,13 +66,13 @@ It simply starts a monitor process and the monitor damonizes itself and starts s
 		},
 	}
 
-	logConfig = loggerfactory.RegisterFlags(cmd)
+	logConfig = loggerfactory.RegisterFlags(cmd.PersistentFlags())
 	cmd.Flags().BoolVar(&flagVersion, "version", false, "alias for the version subcommand")
 
 	flags := cmd.PersistentFlags()
 	flags.StringVar(&rf.config, "config", "",
 		"Config file path; overrides $"+cmdman.ENV_CMDMAN_CONF+" and the default location")
-	new(config.ConfigPartial).RegisterFlags(flags)
+	new(config.ConfigPartial).RegisterFlags(flags, "")
 
 	versionCmd(cmd)
 	configCmd(cmd, &rf)
@@ -85,7 +85,6 @@ It simply starts a monitor process and the monitor damonizes itself and starts s
 	logsCmd(cmd, &rf)
 	lsCmd(cmd, &rf)
 	migrateCmd(cmd, &rf)
-	monitorCmd(cmd, &rf)
 	muxCmd(cmd, &rf)
 	restartCmd(cmd, &rf)
 	rmCmd(cmd, &rf)
