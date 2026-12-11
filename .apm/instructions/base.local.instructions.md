@@ -15,10 +15,10 @@ A simple shell command daemonizor written in Go which runs blocking commands in 
 
 ### Structure overview
 
-The repository holds two Go modules and no root `go.mod`.
-`cmdmanlib` is the library; `cmdmancli` is the `cmdman` binary and imports `cmdmanlib`.
-Cobra, the TUI and anything else about the CLI or the TUI belong to `cmdmancli`; everything else belongs to `cmdmanlib`.
-The `justfile` at the root runs tasks over both modules; `just work` creates the uncommitted `go.work`.
+The repository holds three Go modules and no root `go.mod`.
+`cmdmanlib` is the library; `cmdmancli` is the `cmdman` binary and imports `cmdmanlib`; `pmon` is the `pmon` monitor binary and imports `cmdmanlib`.
+Cobra, the TUI and anything else about the CLI or the TUI belong to `cmdmancli`; the monitor's entrypoint belongs to `pmon`; everything else belongs to `cmdmanlib`.
+The `justfile` at the root runs tasks over every module; `just work` creates the uncommitted `go.work`.
 
 ```
 .
@@ -33,7 +33,7 @@ The `justfile` at the root runs tasks over both modules; `just work` creates the
 │   │   ├── frame         frame definitions: components docked to screen edges
 │   │   ├── logdriver     log reader / writer
 │   │   ├── model         domain models
-│   │   ├── monitor       per-command monitor process
+│   │   ├── monitor       per-command monitor process, pmon lookup and argv
 │   │   ├── mux           cmdman's YAML layer on top of pkg/muxctl
 │   │   └── store         SQLite config / state store
 │   ├── internal
@@ -41,6 +41,7 @@ The `justfile` at the root runs tasks over both modules; `just work` creates the
 │   ├── pkg
 │   │   ├── flock         advisory file locks
 │   │   ├── hrstr         human readable string parser / maybe writer
+│   │   ├── loggerfactory slog logger construction from env / flags
 │   │   ├── muxctl        terminal multiplexer driver
 │   │   └── stdcopy       copy cmdman logs to io.Writer
 │   └── third_party       patched copies of charmbracelet/x ansi and vt
@@ -56,9 +57,14 @@ The `justfile` at the root runs tasks over both modules; `just work` creates the
 │       ├── cmdsignals    signals that cancel top-level CLI execution
 │       ├── gitinfo       Git identity of a working directory
 │       ├── libver        release-controlled version constant of the binary
-│       ├── loggerfactory internal helper
 │       ├── templateutil  text/template helpers shared by --format renderers
 │       └── versioninfo
+├── pmon                  module github.com/ngicks/cmdman/pmon
+│   ├── cmd
+│   │   └── pmon   Entry point. pflag parsing only.
+│   ├── internal
+│   │   └── libver        release-controlled version constant of pmon
+│   └── pmon              runs the monitor: config load, logger, daemonize
 └── doc
     └── man               man pages written in markdown
 ```
