@@ -219,6 +219,26 @@ func (c Config) MonitorSocketPath(id string) (string, error) {
 	return filepath.Join(runtimeDir, "monitor.sock"), nil
 }
 
+// PmonSocketPath returns the configured path of the pmon control socket of
+// command id.
+func (c Config) PmonSocketPath(id string) (string, error) {
+	runtimeDir, err := c.MonitorRuntimeDir(id)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(runtimeDir, "pmon.sock"), nil
+}
+
+// AttachSocketPath returns the configured path of the pmon attach socket of
+// command id.
+func (c Config) AttachSocketPath(id string) (string, error) {
+	runtimeDir, err := c.MonitorRuntimeDir(id)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(runtimeDir, "attach"), nil
+}
+
 // MonitorPIDPath returns the configured PID file path for a monitor.
 func (c Config) MonitorPIDPath(id string) (string, error) {
 	runtimeDir, err := c.MonitorRuntimeDir(id)

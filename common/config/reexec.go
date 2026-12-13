@@ -10,10 +10,11 @@ import (
 var ErrNoReexecArgv = errors.New("cmdman config: no re-exec argv builder")
 
 // ReexecArgv builds the command lines with which cmdman re-executes its host
-// binary: the processes a multiplexer pane runs. The library names no CLI
-// verb; the host binary knows its own executable, flags and subcommands, and
-// fills every builder. The monitor is no re-exec: it runs as the separate
-// pmon binary, whose command line the monitor package owns.
+// binary: the processes a multiplexer pane runs, and the exit command pmon
+// runs when a monitor exits. The library names no CLI verb; the host binary
+// knows its own executable, flags and subcommands, and fills every builder.
+// The monitor is no re-exec: it runs as the separate pmon binary, whose
+// command line the monitor package owns.
 //
 // Each builder returns the whole argv, the executable included. A nil builder
 // makes the feature that needs it fail with [ErrNoReexecArgv].
@@ -22,6 +23,9 @@ var ErrNoReexecArgv = errors.New("cmdman config: no re-exec argv builder")
 //
 //kama:partial ignore
 type ReexecArgv struct {
+	// Cleanup returns the argv pmon runs once, when the monitor of command id
+	// exits.
+	Cleanup func(cfg Config, id string) ([]string, error)
 	// Attach returns the argv of a pane that attaches to command id.
 	Attach func(cfg Config, id string) ([]string, error)
 	// Logs returns the argv of a pane that follows the logs of command id
@@ -31,6 +35,14 @@ type ReexecArgv struct {
 	// component. muxToken names the multiplexer window the frame is docked
 	// in, or is empty when no window was resolved.
 	Widget func(cfg Config, component, muxToken string) ([]string, error)
+}
+
+// CleanupArgv returns the argv [ReexecArgv.Cleanup] builds for id under c.
+func (c Config) CleanupArgv(id string) ([]string, error) {
+	if c.Reexec.Cleanup == nil {
+		return nil, fmt.Errorf("%w: Cleanup", ErrNoReexecArgv)
+	}
+	return checkArgv("Cleanup")(c.Reexec.Cleanup(c, id))
 }
 
 // AttachArgv returns the argv [ReexecArgv.Attach] builds for id under c.

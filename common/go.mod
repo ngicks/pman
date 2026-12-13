@@ -3,6 +3,7 @@ module github.com/ngicks/cmdman/common
 go 1.27.0
 
 require (
+	capnproto.org/go/capnp/v3 v3.1.0-alpha.2
 	github.com/bits-and-blooms/bitset v1.24.4
 	github.com/caarlos0/env/v11 v11.4.1
 	github.com/charmbracelet/ultraviolet v0.0.0-20260525132238-948f4557a654
@@ -25,8 +26,11 @@ require (
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 	github.com/charmbracelet/x/termios v0.1.1 // indirect
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
+	github.com/colega/zeropool v0.0.0-20230505084239-6fb4a4f75381 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 )
+
+tool capnproto.org/go/capnp/v3/capnpc-go

@@ -11,17 +11,19 @@ import (
 // argv and err, so each Config method can be driven the same way.
 func reexecBuilders(argv []string, err error) ReexecArgv {
 	return ReexecArgv{
-		Attach: func(Config, string) ([]string, error) { return argv, err },
-		Logs:   func(Config, string) ([]string, error) { return argv, err },
-		Widget: func(Config, string, string) ([]string, error) { return argv, err },
+		Cleanup: func(Config, string) ([]string, error) { return argv, err },
+		Attach:  func(Config, string) ([]string, error) { return argv, err },
+		Logs:    func(Config, string) ([]string, error) { return argv, err },
+		Widget:  func(Config, string, string) ([]string, error) { return argv, err },
 	}
 }
 
 func TestConfigReexecArgv(t *testing.T) {
 	methods := map[string]func(Config) ([]string, error){
-		"Attach": func(c Config) ([]string, error) { return c.AttachArgv("id") },
-		"Logs":   func(c Config) ([]string, error) { return c.LogsArgv("id") },
-		"Widget": func(c Config) ([]string, error) { return c.WidgetArgv("switcher", "@1") },
+		"Cleanup": func(c Config) ([]string, error) { return c.CleanupArgv("id") },
+		"Attach":  func(c Config) ([]string, error) { return c.AttachArgv("id") },
+		"Logs":    func(c Config) ([]string, error) { return c.LogsArgv("id") },
+		"Widget":  func(c Config) ([]string, error) { return c.WidgetArgv("switcher", "@1") },
 	}
 	errBuild := errors.New("boom")
 
@@ -49,6 +51,10 @@ func TestConfigReexecArgvPassesInputs(t *testing.T) {
 	cfg := Config{DataDir: "/data"}
 	var got []string
 	cfg.Reexec = ReexecArgv{
+		Cleanup: func(c Config, id string) ([]string, error) {
+			got = []string{"cleanup", c.DataDir, id}
+			return []string{"/host"}, nil
+		},
 		Attach: func(c Config, id string) ([]string, error) {
 			got = []string{c.DataDir, id}
 			return []string{"/host"}, nil
@@ -59,7 +65,11 @@ func TestConfigReexecArgvPassesInputs(t *testing.T) {
 		},
 	}
 
-	_, err := cfg.AttachArgv("abc")
+	_, err := cfg.CleanupArgv("abc")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"cleanup", "/data", "abc"})
+
+	_, err = cfg.AttachArgv("abc")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, []string{"/data", "abc"})
 

@@ -22,12 +22,17 @@ work:
 tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
 
-# Regenerate generated sources: the protobuf code, the sqlc queries and the
-# partial variant of config.Config (`kama run` with common/kama.yaml).
-# go generate in common is limited to config because common/third_party
-# carries upstream generators whose output is not part of the copies.
+# Regenerate generated sources: the partial variant of config.Config
+# (`kama run` with common/kama.yaml), the Cap'n Proto code of common/wire,
+# the protobuf code and the sqlc queries.
+# go generate in common is limited to config and wire because
+# common/third_party carries upstream generators whose output is not part of
+# the copies.
+# common/wire needs nix: it runs the capnp schema compiler through
+# `nix shell nixpkgs#capnproto`. capnpc-go is the tool pinned in common/go.mod.
 generate:
     cd common && go generate ./config
+    cd common && go generate ./wire
     cd cmdmanlib/api && buf generate
     cd cmdmanlib && go generate ./cmdman/...
 
