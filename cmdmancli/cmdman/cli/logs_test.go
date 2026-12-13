@@ -6,7 +6,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
+	"github.com/ngicks/cmdman/common/logdriver"
 	"gotest.tools/v3/assert"
 )
 

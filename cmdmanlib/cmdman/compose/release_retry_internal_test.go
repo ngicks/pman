@@ -14,8 +14,8 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // monitorDiedError is the error stale cleanup records for a command whose

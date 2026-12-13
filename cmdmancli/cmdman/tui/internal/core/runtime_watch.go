@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // runtimeUpdateBuffer sizes the merged update channel. Every update carries

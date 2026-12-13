@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store/gen/query"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // InsertCommandConfig inserts a new CommandConfig row.

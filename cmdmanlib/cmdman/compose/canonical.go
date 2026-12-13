@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/mux"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // CanonicalSpec is a normalized [ComposeSpec] projected back onto the compose

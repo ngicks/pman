@@ -14,8 +14,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/loggerfactory"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/pkg/loggerfactory"
 )
 
 func Execute(ctx context.Context) error {

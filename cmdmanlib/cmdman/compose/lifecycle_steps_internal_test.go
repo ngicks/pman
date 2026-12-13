@@ -11,7 +11,7 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // stepCommand is compose command name of project proj in /wd with scale

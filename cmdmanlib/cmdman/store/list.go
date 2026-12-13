@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store/gen/query"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // CommandEntry represents a joined row from CommandConfig and CommandState.

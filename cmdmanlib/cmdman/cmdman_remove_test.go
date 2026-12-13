@@ -15,8 +15,8 @@ import (
 	"time"
 
 	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/go-common/contextkey"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

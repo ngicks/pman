@@ -16,10 +16,10 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // downJobTestRequest is the job request for project in workDir, against svc's

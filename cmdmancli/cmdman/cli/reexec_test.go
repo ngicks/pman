@@ -8,10 +8,10 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/cli"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/frame"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/mux"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 func testExecutable(t *testing.T) string {

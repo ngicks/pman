@@ -7,7 +7,7 @@ import (
 	"text/template"
 
 	"github.com/ngicks/cmdman/cmdmancli/internal/templateutil"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // TemplateFuncHelp returns the aligned help block describing the helper

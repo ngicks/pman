@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // TestScaleCellIsAlwaysTwoCells pins the column's whole point: every row spends

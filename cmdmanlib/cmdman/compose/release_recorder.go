@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // failedRelease is one run of a release event that failed.

@@ -3,8 +3,8 @@ package cli
 import (
 	"io"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/stdcopy"
+	"github.com/ngicks/cmdman/common/logdriver"
 )
 
 // RenderLogs copies structured log records to stdout and stderr.

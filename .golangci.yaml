@@ -55,15 +55,15 @@ linters:
   exclusions:
     paths:
       # Vendored upstream code keeps upstream style; only the patches
-      # documented in cmdmanlib/third_party/README.md diverge from it.
-      - cmdmanlib/third_party
+      # documented in common/third_party/README.md diverge from it.
+      - common/third_party
 formatters:
   enable:
     - goimports
     - golines
   exclusions:
     paths:
-      - cmdmanlib/third_party
+      - common/third_party
   settings:
     golines:
       # Shorten single-line comments.

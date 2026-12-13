@@ -14,9 +14,9 @@ import (
 	"github.com/ngicks/go-common/contextkey"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/loggerfactory"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/pkg/loggerfactory"
 	"github.com/ngicks/cmdman/pmon/internal/libver"
 )
 

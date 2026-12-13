@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/frame"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // managedDefContent is a def whose single entry is supervised (D19): the same

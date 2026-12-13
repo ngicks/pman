@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // LifecycleOption configures the lifecycle hooks ([model.LifecycleHook]) one

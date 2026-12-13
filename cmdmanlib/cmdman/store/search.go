@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store/gen/query"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // SearchQuery selects commands by predicates over their config JSON, state JSON

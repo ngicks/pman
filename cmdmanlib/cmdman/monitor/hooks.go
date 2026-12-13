@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 const (

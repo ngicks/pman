@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/hrstr"
+	"github.com/ngicks/cmdman/common/pkg/hrstr"
 )
 
 // stopTimeoutFlagName is the -t/--timeout flag of the verbs that stop commands.

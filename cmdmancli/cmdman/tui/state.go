@@ -5,7 +5,7 @@ import (
 	"context"
 	"slices"
 
-	vt "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-vt"
+	vt "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-vt"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
 )

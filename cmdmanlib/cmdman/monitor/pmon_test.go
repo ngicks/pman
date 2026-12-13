@@ -9,8 +9,8 @@ import (
 	"gotest.tools/v3/assert"
 
 	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/internal/libver"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // writeExecutable writes an executable file named name into dir.

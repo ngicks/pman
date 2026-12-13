@@ -5,9 +5,9 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/mux"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/logdriver"
 )
 
 var _ cmdmanSvc = (*cmdman.Service)(nil)

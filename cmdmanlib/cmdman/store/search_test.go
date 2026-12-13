@@ -6,7 +6,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
 

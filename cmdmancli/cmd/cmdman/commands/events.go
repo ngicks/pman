@@ -8,8 +8,8 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/cli"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/hrstr"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/hrstr"
 )
 
 func eventsCmd(parent *cobra.Command, rf *rootFlags) {

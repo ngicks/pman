@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 	"golang.org/x/sync/errgroup"
 	"gotest.tools/v3/assert"
 )

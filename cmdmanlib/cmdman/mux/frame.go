@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/frame"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // frameMainPane names the placeholder leaf [frame.Spec.Carve] carves around and

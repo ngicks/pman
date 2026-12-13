@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // PmonBinaryName is the file name of the monitor binary. A configuration

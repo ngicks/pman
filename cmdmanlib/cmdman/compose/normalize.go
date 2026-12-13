@@ -17,10 +17,10 @@ import (
 
 	"github.com/compose-spec/compose-go/v2/dotenv"
 	"github.com/compose-spec/compose-go/v2/template"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/mux"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/hrstr"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/hrstr"
 	"github.com/ngicks/go-common/contextkey"
 )
 

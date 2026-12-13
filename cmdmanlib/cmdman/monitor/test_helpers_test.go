@@ -5,15 +5,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/config"
 	"gotest.tools/v3/assert"
 
 	// Register the k8s-file log driver (model.DefaultLogDriver) for tests that
 	// run the monitor loop directly via RunMonitor. In the cmdman binary the
 	// driver is registered transitively through cmdman; the monitor
 	// package's own test binary needs this blank import to make it available.
-	_ "github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver/k8sfile"
+	_ "github.com/ngicks/cmdman/common/logdriver/k8sfile"
 )
 
 func testStore(t *testing.T) *store.Store {

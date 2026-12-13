@@ -13,10 +13,11 @@ import (
 	"time"
 
 	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/flock"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/flock"
 	"github.com/ngicks/go-common/contextkey"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -428,7 +429,7 @@ func TestStaleEntryCleanup(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: store.DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      "/tmp/cmd/stale-1",
 	}
@@ -586,7 +587,7 @@ func TestCleanStaleEntrySkipsProbeError(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: store.DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      "/tmp/cmd/" + id,
 	}
@@ -641,7 +642,7 @@ func TestCleanStaleEntryRereadsStateAfterProbe(t *testing.T) {
 				Dir:             "/tmp",
 				Env:             testEnv(),
 				RestartPolicy:   model.RestartPolicyNo,
-				ScrollbackBytes: store.DefaultScrollbackBytes,
+				ScrollbackBytes: config.DefaultScrollbackBytes,
 				LogDriver:       model.DefaultLogDriver,
 				CommandDir:      t.TempDir(),
 			}

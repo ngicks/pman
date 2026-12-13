@@ -27,12 +27,12 @@ import (
 	"google.golang.org/grpc"
 
 	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/eventlog"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	cmdstore "github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/flock"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/eventlog"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/flock"
 )
 
 // Monitor is the per-command monitor process.

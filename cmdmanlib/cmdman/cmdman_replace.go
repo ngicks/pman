@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // removeReplaced removes the command name that a create with Replace replaces,

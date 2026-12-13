@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/mux"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/flock"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/flock"
 	"gotest.tools/v3/assert"
 )
 

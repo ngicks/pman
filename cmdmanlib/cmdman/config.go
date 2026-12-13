@@ -1,6 +1,6 @@
 package cmdman
 
-import "github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+import "github.com/ngicks/cmdman/common/config"
 
 // CmdmanConfig is an alias for config.Config. The config type and its helpers
 // were hoisted into the leaf package cmdman/config so that both cmdman and

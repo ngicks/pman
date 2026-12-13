@@ -7,8 +7,9 @@ import (
 	"golang.org/x/sync/errgroup"
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 func insertWaitTestCommand(
@@ -24,7 +25,7 @@ func insertWaitTestCommand(
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: store.DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      "/tmp/cmd/" + id,
 	}

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
+	"github.com/ngicks/cmdman/common/logdriver"
 )
 
 // hookEvent is an event of the run of hook scratch's create_pre for web-2.

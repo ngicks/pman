@@ -12,8 +12,8 @@ import (
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // stopGauge answers cmdman stops and records the most stops in flight at once.

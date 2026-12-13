@@ -7,7 +7,7 @@ import (
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/coretest"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 func TestStatusGlyphMarksLifecycleStates(t *testing.T) {

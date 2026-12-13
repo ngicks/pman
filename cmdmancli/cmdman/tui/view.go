@@ -7,10 +7,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
-	ansi "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-ansi"
+	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 var (

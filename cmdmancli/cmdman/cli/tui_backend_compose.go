@@ -9,7 +9,7 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // ListProjects merges store-known project counts with never-run projects found

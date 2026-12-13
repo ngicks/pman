@@ -10,8 +10,8 @@ import (
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // stopTimeoutRecorder records the calls a compose operation makes to cmdman,

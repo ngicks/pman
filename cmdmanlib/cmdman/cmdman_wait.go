@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/eventlog"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/eventlog"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // WaitRequest defines a wait operation across explicit targets.

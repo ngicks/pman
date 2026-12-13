@@ -3,7 +3,7 @@ package core
 import (
 	"charm.land/lipgloss/v2"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // Charm-ish purple palette (256-color indices degrade gracefully).

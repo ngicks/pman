@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // ReexecArgv returns the builders with which cmdmanlib re-executes this binary:

@@ -4,6 +4,7 @@ go 1.27.0
 
 require (
 	github.com/ngicks/cmdman/cmdmanlib v0.0.0-20261203073555-406cf451112d
+	github.com/ngicks/cmdman/common v0.0.0
 	github.com/ngicks/go-common/contextkey v0.2.0
 	github.com/spf13/pflag v1.0.10
 )
@@ -44,3 +45,5 @@ require (
 	modernc.org/memory v1.11.0 // indirect
 	modernc.org/sqlite v1.46.2 // indirect
 )
+
+replace github.com/ngicks/cmdman/common => ../common

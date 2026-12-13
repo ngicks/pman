@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // Labels of intermediate commands: the cmdman commands a command's lifecycle

@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	vt "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-vt"
+	"github.com/ngicks/cmdman/common/model"
+	vt "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-vt"
 )
 
 // notificationEvent is a desktop notification a command asked for through

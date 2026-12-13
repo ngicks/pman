@@ -7,7 +7,7 @@ import (
 	"github.com/ngicks/go-common/contextkey"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // attachSvc is what attaching to a supervised command by id or name needs from

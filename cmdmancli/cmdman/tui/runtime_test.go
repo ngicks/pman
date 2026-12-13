@@ -11,9 +11,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	vt "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-vt"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	vt "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-vt"
 )
 
 func TestEventSignalSchedulesDebouncedRelist(t *testing.T) {

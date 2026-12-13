@@ -3,8 +3,8 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // Backend is what a [Runner] needs from cmdman. None of its verbs runs

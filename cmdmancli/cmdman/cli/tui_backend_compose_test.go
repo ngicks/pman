@@ -11,8 +11,8 @@ import (
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 func TestMergeProjectInfosAddsZeroCommandNamedProjects(t *testing.T) {

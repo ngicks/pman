@@ -13,7 +13,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ngicks/cmdman/cmdmancli/internal/templateutil"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 const (

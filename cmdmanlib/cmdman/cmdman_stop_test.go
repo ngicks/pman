@@ -13,8 +13,8 @@ import (
 	"gotest.tools/v3/assert"
 
 	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // A monitor the stop cannot reach may have ended its run cleanly since the

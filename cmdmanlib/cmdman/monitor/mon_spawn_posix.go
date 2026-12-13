@@ -9,7 +9,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // This file implements the POSIX detach strategy for the per-command monitor:

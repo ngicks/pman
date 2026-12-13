@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/coretest"
-	ansi "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-ansi"
+	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
 )
 
 func TestSanitizePreviewLineKeepsSGRAndText(t *testing.T) {

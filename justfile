@@ -1,6 +1,6 @@
 # Tasks spanning the Go modules of this repository.
 
-modules := "cmdmanlib cmdmancli pmon"
+modules := "common cmdmanlib cmdmancli pmon"
 # kama cuts the releases. kamacli has no tags, so a pseudo-version pins it.
 kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261129042046-a8a2b0658a2f"
 
@@ -23,10 +23,11 @@ tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
 
 # Regenerate generated sources: the protobuf code, the sqlc queries and the
-# partial variant of config.Config (`kama run` with cmdmanlib/kama.yaml).
-# go generate is limited to cmdman/ because third_party carries upstream
-# generators whose output is not part of the copies.
+# partial variant of config.Config (`kama run` with common/kama.yaml).
+# go generate in common is limited to config because common/third_party
+# carries upstream generators whose output is not part of the copies.
 generate:
+    cd common && go generate ./config
     cd cmdmanlib/api && buf generate
     cd cmdmanlib && go generate ./cmdman/...
 

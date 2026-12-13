@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	ansi "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-ansi"
-	vt "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-vt"
+	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	vt "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-vt"
 )
 
 var (

@@ -16,8 +16,8 @@ import (
 	"os"
 	"slices"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl"
+	"github.com/ngicks/cmdman/common/model"
 	"go.yaml.in/yaml/v4"
 )
 
