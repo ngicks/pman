@@ -177,7 +177,7 @@ func (s *Service) dialMonitorForStatus(
 	if err != nil {
 		return nil, fmt.Errorf("resolve command: %w", err)
 	}
-	_, _, stateJSON, err := st.GetCommandState(id)
+	_, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return nil, fmt.Errorf("get state: %w", err)
 	}

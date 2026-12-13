@@ -33,7 +33,7 @@ func (s *Service) Start(ctx context.Context, req StartRequest) error {
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
-	id, name, cfg, err := s.startable(st, req.IDOrName)
+	id, name, cfg, err := s.startable(ctx, st, req.IDOrName)
 	if err != nil {
 		return err
 	}
@@ -58,6 +58,7 @@ func (s *Service) Start(ctx context.Context, req StartRequest) error {
 
 // startable resolves idOrName to a command whose state allows a start.
 func (s *Service) startable(
+	ctx context.Context,
 	st *store.Store,
 	idOrName string,
 ) (id, name string, cfg *model.CommandConfig, err error) {
@@ -68,7 +69,7 @@ func (s *Service) startable(
 	if err := cfg.Validate(); err != nil {
 		return "", "", nil, fmt.Errorf("get command config: %w", err)
 	}
-	state, _, _, err := st.GetCommandState(id)
+	state, _, _, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("get command state: %w", err)
 	}
@@ -109,7 +110,7 @@ func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 		return fmt.Errorf("get command config: %w", err)
 	}
 
-	state, _, stateJSON, err := st.GetCommandState(id)
+	state, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return fmt.Errorf("get command state: %w", err)
 	}
@@ -122,7 +123,7 @@ func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 	}
 	since := monitor.StateMark{State: state, MonitorPID: stateJSON.MonitorPID}
 	if finalState, err := monitor.WaitForState(
-		st, id, model.EventTypeRunning, since, 100,
+		ctx, st, s.cfg, id, model.EventTypeRunning, since, 100,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

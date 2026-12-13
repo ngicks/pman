@@ -125,7 +125,7 @@ func (s *Service) waitForCondition(
 	defer ticker.Stop()
 
 	for {
-		state, exitCode, _, err := st.GetCommandState(id)
+		state, exitCode, _, err := s.commandState(ctx, st, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}

@@ -91,7 +91,7 @@ func (s *Service) stopWithHooks(
 		forceKilled, err = s.stop(ctx, st, id, signalOverride, timeoutOverride)
 		return err
 	}
-	state, _, _, stateErr := st.GetCommandState(id)
+	state, _, _, stateErr := s.commandState(ctx, st, id)
 	if stateErr != nil || (state != model.EventTypeRunning && state != model.EventTypeStarting) {
 		err := stop(ctx)
 		return forceKilled, out, err
@@ -157,7 +157,7 @@ func (s *Service) stopReportingUnreachable(
 	signalOverride string,
 	timeoutOverride *time.Duration,
 ) (unreachable, forceKilled bool, err error) {
-	state, _, _, err := st.GetCommandState(id)
+	state, _, _, err := s.commandState(ctx, st, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
@@ -200,15 +200,15 @@ func (s *Service) stopReportingUnreachable(
 		if isMonitorUnavailable(err) {
 			// From the user's point of view, a monitor gone before the stop
 			// reached it is a done stop.
-			died, err := s.settleUnreachableMonitor(ctx, st, id, cfg, nil)
+			died, err := s.settleUnreachableMonitor(ctx, st, id, nil)
 			return died, false, err
 		}
 		return false, false, err
 	}
 	// The monitor arms its own SIGKILL at the timeout, so a run that ignored the
 	// stop signal can end force-killed within this wait already.
-	if err := waitForStopped(ctx, st, id, wait); err == nil {
-		return false, recordedForceKill(st, id), nil
+	if err := s.waitForStopped(ctx, st, id, wait); err == nil {
+		return false, s.recordedForceKill(ctx, st, id), nil
 	} else if !errors.Is(err, context.DeadlineExceeded) {
 		return false, false, err
 	}
@@ -237,25 +237,25 @@ func (s *Service) stopReportingUnreachable(
 			// whatever ignored the stop's signal may still be running. A monitor
 			// that did record the end of the run is the usual case: its own
 			// SIGKILL ended the run and took the monitor down with it.
-			died, err := s.settleUnreachableMonitor(ctx, st, id, cfg, killErr)
+			died, err := s.settleUnreachableMonitor(ctx, st, id, killErr)
 			if died || err != nil {
 				return died, false, err
 			}
-			return false, recordedForceKill(st, id), nil
+			return false, s.recordedForceKill(ctx, st, id), nil
 		}
 		return false, false, killErr
 	}
-	if err := waitForStopped(ctx, st, id, wait); err != nil {
+	if err := s.waitForStopped(ctx, st, id, wait); err != nil {
 		return false, false, fmt.Errorf("timeout waiting for stop after SIGKILL: %w", err)
 	}
-	return false, recordedForceKill(st, id), nil
+	return false, s.recordedForceKill(ctx, st, id), nil
 }
 
 // recordedForceKill reports whether the state the monitor recorded for the end
 // of id's run says the run was force-killed. A command gone from the store, or
 // a state that cannot be read, says nothing.
-func recordedForceKill(st *store.Store, id string) bool {
-	_, _, stateJSON, err := st.GetCommandState(id)
+func (s *Service) recordedForceKill(ctx context.Context, st *store.Store, id string) bool {
+	_, _, stateJSON, err := s.commandState(ctx, st, id)
 	return err == nil && stateJSON != nil && stateJSON.ForceKilled
 }
 
@@ -289,10 +289,9 @@ func (s *Service) settleUnreachableMonitor(
 	ctx context.Context,
 	st *store.Store,
 	id string,
-	cfg *model.CommandConfig,
 	retErr error,
 ) (died bool, err error) {
-	state, _, stateJSON, err := st.GetCommandState(id)
+	state, _, stateJSON, err := s.commandState(ctx, st, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -308,8 +307,13 @@ func (s *Service) settleUnreachableMonitor(
 	if state == model.EventTypeExited || state == model.EventTypeFailed {
 		return false, nil
 	}
-	if err := monitor.MarkMonitorDied(ctx, st, s.cfg, id, stateJSON, cfg); err != nil {
+	marked, err := monitor.MarkMonitorDied(ctx, st, s.cfg, id)
+	if err != nil {
 		return true, errors.Join(retErr, err)
+	}
+	if !marked {
+		// The fold under the PID lock found the run's end, or the record gone.
+		return false, nil
 	}
 	return true, retErr
 }
@@ -321,7 +325,7 @@ func (s *Service) sendStop(
 	sig int32,
 	timeout time.Duration,
 ) error {
-	_, _, stateJSON, err := st.GetCommandState(id)
+	_, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return err
 	}
@@ -341,7 +345,12 @@ func (s *Service) sendStop(
 	return err
 }
 
-func waitForStopped(ctx context.Context, st *store.Store, id string, timeout time.Duration) error {
+func (s *Service) waitForStopped(
+	ctx context.Context,
+	st *store.Store,
+	id string,
+	timeout time.Duration,
+) error {
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -349,7 +358,7 @@ func waitForStopped(ctx context.Context, st *store.Store, id string, timeout tim
 	defer ticker.Stop()
 
 	for {
-		state, _, _, err := st.GetCommandState(id)
+		state, _, _, err := s.commandState(ctx, st, id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

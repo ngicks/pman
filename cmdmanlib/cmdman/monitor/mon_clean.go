@@ -13,25 +13,41 @@ import (
 	cmdstore "github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/monstate"
 	"github.com/ngicks/cmdman/common/pkg/flock"
 	"github.com/ngicks/go-common/contextkey"
 )
 
-// CleanStaleEntries checks for stale monitors and marks them as failed.
+// CleanStaleEntries folds the monitor state files of every command into st and
+// marks the commands whose monitor has died as failed.
 func CleanStaleEntries(ctx context.Context, st *cmdstore.Store, cfg config.Config) error {
 	entries, err := st.ListCommands(true, nil)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if err := cleanStaleEntry(
-			ctx,
-			st,
-			cfg,
-			e.ID,
-			e.State,
-			e.ConfigJSON,
-		); err != nil {
+		state := e.State
+		res, fromFile, err := foldCommand(ctx, st, cfg, e.ID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			continue
+		case err != nil:
+			warnFoldFailed(ctx, e.ID, err)
+		case fromFile:
+			state = res.State
+			if state == model.EventTypeExited && autoRemove(e.ConfigJSON) {
+				if err := autoRemoveExited(ctx, st, cfg, e.ID, e.ConfigJSON); err != nil {
+					// One command that cannot be removed must not fail the listing
+					// of all of them; a later fold tries again.
+					contextkey.ValueSlogLoggerDefault(ctx).WarnContext(ctx,
+						"clean stale entries: auto-remove failed",
+						slog.String("id", e.ID),
+						slog.String("error", err.Error()),
+					)
+				}
+			}
+		}
+		if err := cleanStaleEntry(ctx, st, cfg, e.ID, state); err != nil {
 			return err
 		}
 	}
@@ -44,12 +60,13 @@ func cleanStaleEntry(
 	cfg config.Config,
 	id string,
 	state model.EventType,
-	configJSON *model.CommandConfig,
 ) error {
 	if !isStaleCheckState(state) {
 		return nil
 	}
 
+	// The probe does not create the PID file, unlike HoldPIDLock below, so a
+	// running command with a live monitor costs no file write.
 	stale, err := isStaleMonitor(cfg, id)
 	if err != nil {
 		// An unexpected probe error (permissions, I/O) must not be treated as
@@ -65,21 +82,24 @@ func cleanStaleEntry(
 		return nil
 	}
 
-	// The monitor records the end of the run before it lets go of the lock, so
-	// a monitor that exited cleanly between the caller's read and the probe also
-	// reads as stale. Only the state read after the probe tells the two apart.
-	state, _, stateJSON, err := st.GetCommandState(id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
+	release, held, err := HoldPIDLock(cfg, id)
 	if err != nil {
-		return fmt.Errorf("get command state: %w", err)
-	}
-	if !isStaleCheckState(state) {
+		contextkey.ValueSlogLoggerDefault(ctx).Warn(
+			"clean stale entries: lock pid file failed",
+			slog.String("id", id),
+			slog.String("error", err.Error()),
+		)
 		return nil
 	}
+	if !held {
+		// A monitor took the lock since the probe: the command is alive.
+		return nil
+	}
+	defer release()
+	defer dropRuntimeDirOfGoneRecord(ctx, st, cfg, id)
 
-	return MarkMonitorDied(ctx, st, cfg, id, stateJSON, configJSON)
+	_, err = markMonitorDied(ctx, st, cfg, id, true)
+	return err
 }
 
 const monitorDiedError = "monitor died unexpectedly"
@@ -95,35 +115,100 @@ func DiedUnexpectedly(state *model.CommandState) bool {
 // MarkMonitorDied flips a command whose monitor has died to failed state,
 // honoring auto-remove. It is exported for the Service stop path, which calls
 // it when the monitor socket is unreachable.
+//
+// marked is false when the state, read after a fold of the monitor's state
+// files, is no longer starting or running: the monitor recorded the end of the
+// run before it went, or the record is gone.
+//
+// A monitor that does not answer may still hold its PID lock, a monitor still
+// coming up for one. The row is marked failed anyway, as the caller asked, but
+// state.json is left to that monitor.
 func MarkMonitorDied(
 	ctx context.Context,
 	st *cmdstore.Store,
 	cfg config.Config,
 	id string,
-	stateJSON *model.CommandState,
-	configJSON *model.CommandConfig,
-) error {
-	stateJSON.Error = monitorDiedError
-	if err := st.UpdateCommandState(id, model.EventTypeFailed, nil, stateJSON); err != nil {
-		return err
+) (marked bool, err error) {
+	release, held, err := HoldPIDLock(cfg, id)
+	if err != nil {
+		return false, err
 	}
-	// Auto-remove if requested.
-	if configJSON.Annotations[cmdstore.AnnotationAutoRemove] == "true" {
-		if err := st.DeleteCommand(id); err != nil {
-			return err
+	if held {
+		defer release()
+		defer dropRuntimeDirOfGoneRecord(ctx, st, cfg, id)
+	}
+	return markMonitorDied(ctx, st, cfg, id, held)
+}
+
+// markMonitorDied is MarkMonitorDied for a caller that took id's PID lock
+// itself, or failed to: locked reports whether the lock is held.
+//
+// The state files are folded once more here, after the caller's liveness
+// probe: the monitor records the end of the run before it lets go of the lock,
+// so a monitor that exited cleanly between the caller's read and the probe also
+// reads as dead. Only the state read after the probe tells the two apart.
+func markMonitorDied(
+	ctx context.Context,
+	st *cmdstore.Store,
+	cfg config.Config,
+	id string,
+	locked bool,
+) (marked bool, err error) {
+	commandDir, err := cfg.CommandDir(id)
+	if err != nil {
+		return false, err
+	}
+	if _, _, err := foldCommand(ctx, st, cfg, id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
 		}
-		logger := contextkey.ValueSlogLoggerDefault(ctx)
-		if err := os.RemoveAll(configJSON.CommandDir); err != nil {
-			logger.Warn("auto-remove dir failed", slog.String("error", err.Error()))
+		warnFoldFailed(ctx, id, err)
+	}
+	state, _, stateJSON, err := st.GetCommandState(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("get command state: %w", err)
+	}
+	if !isStaleCheckState(state) {
+		return false, nil
+	}
+	_, _, configJSON, err := st.GetCommandConfig(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("get command config: %w", err)
+	}
+
+	stateJSON.Error = monitorDiedError
+	// The state files are the truth, so they say the monitor died too, or the
+	// next fold would bring the old state back. A command without state.json
+	// has a monitor that never wrote one, and its row alone holds the state.
+	if locked {
+		present, err := stateFilePresent(commandDir)
+		if err != nil {
+			return false, err
 		}
-		runtimeDir, err := cfg.MonitorRuntimeDir(id)
-		if err == nil {
-			if err := os.RemoveAll(runtimeDir); err != nil {
-				logger.Warn("auto-remove runtime dir failed", slog.String("error", err.Error()))
+		if present {
+			if err := monstate.WriteState(commandDir, monstate.State{
+				State:  model.EventTypeFailed,
+				Detail: *stateJSON,
+			}); err != nil {
+				return false, err
 			}
 		}
 	}
-	return nil
+	if err := st.UpdateCommandState(id, model.EventTypeFailed, nil, stateJSON); err != nil {
+		return false, err
+	}
+	if autoRemove(configJSON) {
+		if err := removeCommand(ctx, st, cfg, id, configJSON); err != nil {
+			return true, err
+		}
+	}
+	return true, nil
 }
 
 func isStaleCheckState(state model.EventType) bool {

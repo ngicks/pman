@@ -49,7 +49,7 @@ func (s *Service) Inspect(ctx context.Context, idOrName string) (*InspectOutput,
 	if err != nil {
 		return nil, fmt.Errorf("resolve command: %w", err)
 	}
-	state, exitCode, stateJSON, err := st.GetCommandState(id)
+	state, exitCode, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return nil, fmt.Errorf("get state: %w", err)
 	}

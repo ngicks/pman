@@ -108,7 +108,7 @@ func (s *Service) monitorVersion(
 ) (*cmdmanv1pb.VersionResponse, error) {
 	// The state read before the spawn predates the monitor, so the socket path
 	// comes from a fresh read.
-	_, _, stateJSON, err := st.GetCommandState(id)
+	_, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return nil, fmt.Errorf("get command state: %w", err)
 	}

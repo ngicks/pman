@@ -95,7 +95,7 @@ func (s *Service) removeOne(ctx context.Context, st *store.Store, id string, for
 }
 
 func (s *Service) rmOne(ctx context.Context, st *store.Store, id string, force bool) error {
-	state, _, stateJSON, err := st.GetCommandState(id)
+	state, _, stateJSON, err := s.commandState(ctx, st, id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// A create that died between writing the config row and the state row
@@ -109,6 +109,11 @@ func (s *Service) rmOne(ctx context.Context, st *store.Store, id string, force b
 	// Read before the stop below: a command created with auto-remove deletes
 	// its own record once it stops, and its directory still has to go.
 	_, _, commandCfg, err := st.GetCommandConfig(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		// The fold behind the state read removed an auto-remove command whose
+		// run had exited.
+		return nil
+	}
 	if err != nil {
 		return err
 	}

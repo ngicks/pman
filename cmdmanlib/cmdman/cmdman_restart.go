@@ -64,7 +64,7 @@ func (s *Service) restart(
 	id string,
 	req RestartRequest,
 ) (forceKilled bool, failed []lifecycle.FailedRelease, err error) {
-	state, _, _, err := st.GetCommandState(id)
+	state, _, _, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return false, nil, fmt.Errorf("get command state: %w", err)
 	}

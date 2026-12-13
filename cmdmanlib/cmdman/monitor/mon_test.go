@@ -606,7 +606,7 @@ func TestCleanStaleEntrySkipsProbeError(t *testing.T) {
 	ctx := contextkey.WithSlogLogger(context.Background(), logger)
 
 	// The probe error is logged and the entry is skipped, not aborted...
-	assert.NilError(t, cleanStaleEntry(ctx, st, cfg, id, model.EventTypeRunning, cmdCfg))
+	assert.NilError(t, cleanStaleEntry(ctx, st, cfg, id, model.EventTypeRunning))
 	assert.Assert(t, strings.Contains(logBuf.String(), "probe monitor liveness failed"))
 
 	// ...and the entry is left running rather than being marked failed.
@@ -652,7 +652,7 @@ func TestCleanStaleEntryRereadsStateAfterProbe(t *testing.T) {
 			}))
 
 			assert.NilError(t, cleanStaleEntry(
-				t.Context(), st, cfg, id, model.EventTypeRunning, cmdCfg,
+				t.Context(), st, cfg, id, model.EventTypeRunning,
 			))
 
 			state, _, stateJSON, err := st.GetCommandState(id)

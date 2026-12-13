@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/eventlog"
 	"github.com/ngicks/cmdman/common/model"
@@ -101,6 +102,30 @@ func (s *Service) Close() error {
 	return nil
 }
 
+// commandState returns id's state after folding the monitor's state files into
+// st. Every read of a command's state goes through it.
+func (s *Service) commandState(
+	ctx context.Context,
+	st *store.Store,
+	id string,
+) (model.EventType, *int, *model.CommandState, error) {
+	return monitor.FoldedCommandState(ctx, st, s.cfg, id)
+}
+
+// FoldAndCleanup folds the state files of command id's monitor into the store
+// and removes the command when it was created with auto-remove and its run has
+// exited. id is an exact id. A command already gone is no error.
+func (s *Service) FoldAndCleanup(ctx context.Context, id string) error {
+	st, err := s.openStore(ctx, true)
+	if err != nil {
+		return fmt.Errorf("open store: %w", err)
+	}
+	if err := monitor.FoldAndCleanup(ctx, st, s.cfg, id); err != nil {
+		return fmt.Errorf("fold %s: %w", id, err)
+	}
+	return nil
+}
+
 func (s *Service) openStore(ctx context.Context, validate bool) (*store.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -159,7 +184,7 @@ func (s *Service) connectMonitorByName(
 	if err != nil {
 		return nil, fmt.Errorf("resolve command: %w", err)
 	}
-	_, _, stateJSON, err := st.GetCommandState(id)
+	_, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return nil, fmt.Errorf("get state: %w", err)
 	}

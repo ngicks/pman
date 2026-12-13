@@ -42,7 +42,7 @@ func (s *Service) removeReplaced(ctx context.Context, name string, opt Lifecycle
 	if len(oldCfg.LifecycleHooks) == 0 {
 		return nil
 	}
-	state, _, _, err := st.GetCommandState(oldID)
+	state, _, _, err := s.commandState(ctx, st, oldID)
 	if err != nil {
 		return fmt.Errorf("get state of %q: %w", name, err)
 	}
@@ -79,7 +79,7 @@ func (s *Service) replaceOrInsertCommand(
 		return fmt.Errorf("look up %q: %w", name, err)
 	}
 
-	state, _, _, err := st.GetCommandState(oldID)
+	state, _, _, err := s.commandState(ctx, st, oldID)
 	if err != nil {
 		return fmt.Errorf("get state of %q: %w", name, err)
 	}

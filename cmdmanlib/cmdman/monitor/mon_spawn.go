@@ -1,10 +1,12 @@
 package monitor
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/model"
 )
 
@@ -22,8 +24,9 @@ type StateMark struct {
 	MonitorPID int
 }
 
-// WaitForState polls the store until the command reaches the desired state
-// or the timeout is reached. Returns the final state observed.
+// WaitForState polls the command's state, folding the monitor's state files
+// into the store at each poll, until the command reaches the desired state or
+// the timeout is reached. Returns the final state observed.
 //
 // since is the record before the spawn. The state has progressed once it
 // differs from since, or once a monitor other than since's has written it,
@@ -35,7 +38,9 @@ type StateMark struct {
 // has already ended can no longer reach the desired state, and polling on
 // would only wait out the timeout.
 func WaitForState(
+	ctx context.Context,
 	st *store.Store,
+	cfg config.Config,
 	id string,
 	desiredState model.EventType,
 	since StateMark,
@@ -43,7 +48,7 @@ func WaitForState(
 ) (model.EventType, error) {
 	progressed := false
 	for range maxAttempts {
-		state, _, stateJSON, err := st.GetCommandState(id)
+		state, _, stateJSON, err := FoldedCommandState(ctx, st, cfg, id)
 		if err != nil {
 			return "", err
 		}

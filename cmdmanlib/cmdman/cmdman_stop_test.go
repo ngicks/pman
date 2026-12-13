@@ -69,7 +69,7 @@ func TestSettleUnreachableMonitor(t *testing.T) {
 					}))
 				}
 
-				died, err := svc.settleUnreachableMonitor(t.Context(), st, id, cfg, rc.retErr)
+				died, err := svc.settleUnreachableMonitor(t.Context(), st, id, rc.retErr)
 
 				assert.Equal(t, died, tc.monitorDie)
 				if tc.monitorDie && rc.retErr != nil {

@@ -146,7 +146,7 @@ func (s *Service) runStickyStreaming(
 			return
 		}
 
-		state, exitCode, _, err := st.GetCommandState(id)
+		state, exitCode, _, err := s.commandState(ctx, st, id)
 		if err != nil {
 			sendRecordErr(ctx, out, fmt.Errorf("sticky logs: get state: %w", err))
 			return
@@ -294,7 +294,7 @@ func (s *Service) streamLogs(
 		lastOffset = followStart
 	}
 
-	state, _, _, err := st.GetCommandState(id)
+	state, _, _, err := s.commandState(ctx, st, id)
 	if err != nil {
 		sendRecordErr(ctx, out, fmt.Errorf("get command state: %w", err))
 		return

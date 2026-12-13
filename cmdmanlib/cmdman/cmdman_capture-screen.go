@@ -90,7 +90,7 @@ func (s *Service) CaptureScreen(
 			idOrName,
 		)
 	}
-	state, _, stateJSON, err := st.GetCommandState(id)
+	state, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
 		return nil, fmt.Errorf("get state: %w", err)
 	}

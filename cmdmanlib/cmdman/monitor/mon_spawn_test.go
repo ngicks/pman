@@ -54,7 +54,14 @@ func TestWaitForStateReturnsWhenRunEndsBeforeRunningIsSeen(t *testing.T) {
 
 	start := time.Now()
 	state, err := WaitForState(
-		st, id, model.EventTypeRunning, StateMark{State: model.EventTypeCreated}, 100)
+		t.Context(),
+		st,
+		testConfig(t, t.TempDir()),
+		id,
+		model.EventTypeRunning,
+		StateMark{State: model.EventTypeCreated},
+		100,
+	)
 	elapsed := time.Since(start)
 	assert.NilError(t, g.Wait())
 
@@ -85,7 +92,15 @@ func TestWaitForStateReturnsWhenRunEndedBeforeFirstPoll(t *testing.T) {
 			const id = "ended"
 			insertWaitTestCommand(t, st, id, tc.state, 42)
 
-			state, err := WaitForState(st, id, model.EventTypeRunning, tc.since, 100)
+			state, err := WaitForState(
+				t.Context(),
+				st,
+				testConfig(t, t.TempDir()),
+				id,
+				model.EventTypeRunning,
+				tc.since,
+				100,
+			)
 
 			assert.Equal(t, state, tc.state)
 			if tc.state == model.EventTypeFailed {
@@ -105,7 +120,14 @@ func TestWaitForStateIgnoresLeftoverTerminalState(t *testing.T) {
 			insertWaitTestCommand(t, st, id, state, 41)
 
 			got, err := WaitForState(
-				st, id, model.EventTypeRunning, StateMark{State: state, MonitorPID: 41}, 4)
+				t.Context(),
+				st,
+				testConfig(t, t.TempDir()),
+				id,
+				model.EventTypeRunning,
+				StateMark{State: state, MonitorPID: 41},
+				4,
+			)
 
 			assert.ErrorContains(t, err, "timeout waiting for state")
 			assert.Equal(t, got, state)
