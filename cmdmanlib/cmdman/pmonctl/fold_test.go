@@ -76,17 +76,29 @@ func assertGone(t *testing.T, st *cmdstore.Store, cfg config.Config, id, dir str
 	assert.Assert(t, errors.Is(err, fs.ErrNotExist), "runtime dir: %v", err)
 }
 
+func cleanupErr(_ Folded, err error) error {
+	return err
+}
+
 func TestFoldAndCleanupAutoRemovesExitedRun(t *testing.T) {
 	st := testStore(t)
 	cfg := testConfig(t, t.TempDir())
 	const id = "fold-rm"
 	dir := insertFoldCommand(t, st, cfg, id, model.EventTypeRunning, true)
-	writeExited(t, dir, 0)
+	writeExited(t, dir, 4)
 
-	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+	folded, err := FoldAndCleanup(t.Context(), st, cfg, id)
+	assert.NilError(t, err)
+	assert.Assert(t, folded.Removed)
+	assert.Equal(t, folded.State, model.EventTypeExited)
+	assert.DeepEqual(t, folded.ExitCode, new(4))
 
 	assertGone(t, st, cfg, id, dir)
-	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id), "a gone record is no error")
+	assert.NilError(
+		t,
+		cleanupErr(FoldAndCleanup(t.Context(), st, cfg, id)),
+		"a gone record is no error",
+	)
 }
 
 func TestFoldAndCleanupWaitsForTheLockOfAnExitingMonitor(t *testing.T) {
@@ -106,11 +118,13 @@ func TestFoldAndCleanupWaitsForTheLockOfAnExitingMonitor(t *testing.T) {
 		release()
 	}()
 
-	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+	assert.NilError(t, cleanupErr(FoldAndCleanup(t.Context(), st, cfg, id)))
 	assertGone(t, st, cfg, id, dir)
 }
 
-func TestFoldAndCleanupSkipsAutoRemoveWhileLockIsHeld(t *testing.T) {
+// A read only tries the PID lock: a monitor that is shutting down holds it for
+// seconds, and a listing must not wait for it.
+func TestFoldedCommandStateSkipsAutoRemoveWhileLockIsHeld(t *testing.T) {
 	st := testStore(t)
 	cfg := testConfig(t, t.TempDir())
 	const id = "fold-rm-locked"
@@ -122,16 +136,61 @@ func TestFoldAndCleanupSkipsAutoRemoveWhileLockIsHeld(t *testing.T) {
 	assert.Assert(t, held)
 
 	start := time.Now()
-	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
-	assert.Assert(t, time.Since(start) < autoRemoveLockWait+time.Second)
-	state, _, _, err := st.GetCommandState(id)
+	state, _, _, err := FoldedCommandState(t.Context(), st, cfg, id)
 	assert.NilError(t, err)
 	assert.Equal(t, state, model.EventTypeExited)
+	assert.Assert(t, time.Since(start) < 500*time.Millisecond, "took %s", time.Since(start))
 
 	// The first fold advanced the row already; the next one still removes.
 	release()
-	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+	_, _, _, err = FoldedCommandState(t.Context(), st, cfg, id)
+	assert.Assert(t, errors.Is(err, cmdstore.ErrCommandNotFound), "err = %v", err)
 	assertGone(t, st, cfg, id, dir)
+}
+
+// The read whose fold removes the command hands back the exited state it read
+// before the removal. A later read finds no record and nothing to hand back.
+func TestFoldedCommandStateReportsTheRemoval(t *testing.T) {
+	st := testStore(t)
+	cfg := testConfig(t, t.TempDir())
+	const id = "fold-rm-read"
+	dir := insertFoldCommand(t, st, cfg, id, model.EventTypeRunning, true)
+	writeExited(t, dir, 3)
+
+	_, _, _, err := FoldedCommandState(t.Context(), st, cfg, id)
+	assert.Assert(t, errors.Is(err, cmdstore.ErrCommandNotFound), "err = %v", err)
+	removed, ok := errors.AsType[*RemovedError](err)
+	assert.Assert(t, ok)
+	assert.Assert(t, removed.Final != nil)
+	assert.Equal(t, removed.Final.State, model.EventTypeExited)
+	assert.DeepEqual(t, removed.Final.ExitCode, new(3))
+	assert.Equal(t, removed.Final.Detail.FinishedAt, "2026-12-10T09:00:01Z")
+	assertGone(t, st, cfg, id, dir)
+
+	_, _, _, err = FoldedCommandState(t.Context(), st, cfg, id)
+	removed, ok = errors.AsType[*RemovedError](err)
+	assert.Assert(t, ok, "err = %v", err)
+	assert.Assert(t, removed.Final == nil)
+}
+
+// A config row without a state row is a create that died half way, not a
+// removed command.
+func TestFoldedCommandStateMissingStateRowIsNoRemoval(t *testing.T) {
+	st := testStore(t)
+	cfg := testConfig(t, t.TempDir())
+	const id = "fold-half-created"
+	assert.NilError(t, st.InsertCommandConfig(id, "", &model.CommandConfig{
+		Argv:            []string{"/bin/true"},
+		Dir:             "/tmp",
+		Env:             testEnv(),
+		RestartPolicy:   model.RestartPolicyNo,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
+		LogDriver:       model.DefaultLogDriver,
+	}))
+
+	_, _, _, err := FoldedCommandState(t.Context(), st, cfg, id)
+	assert.Assert(t, errors.Is(err, sql.ErrNoRows), "err = %v", err)
+	assert.Assert(t, !errors.Is(err, cmdstore.ErrCommandNotFound), "err = %v", err)
 }
 
 // A monitor whose own shutdown cut the run short records it as exited without
@@ -147,7 +206,7 @@ func TestFoldAndCleanupKeepsARunTheMonitorCutShort(t *testing.T) {
 		ExitCode: &code,
 	}))
 
-	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+	assert.NilError(t, cleanupErr(FoldAndCleanup(t.Context(), st, cfg, id)))
 	state, exitCode, _, err := st.GetCommandState(id)
 	assert.NilError(t, err)
 	assert.Equal(t, state, model.EventTypeExited)
@@ -163,7 +222,7 @@ func TestFoldAndCleanupKeepsCommandsTheFilesDoNotEnd(t *testing.T) {
 		const id = "fold-row-exited"
 		insertFoldCommand(t, st, cfg, id, model.EventTypeExited, true)
 
-		assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+		assert.NilError(t, cleanupErr(FoldAndCleanup(t.Context(), st, cfg, id)))
 		state, _, _, err := st.GetCommandState(id)
 		assert.NilError(t, err)
 		assert.Equal(t, state, model.EventTypeExited)
@@ -176,7 +235,7 @@ func TestFoldAndCleanupKeepsCommandsTheFilesDoNotEnd(t *testing.T) {
 		dir := insertFoldCommand(t, st, cfg, id, model.EventTypeRunning, true)
 		assert.NilError(t, monstate.WriteState(dir, monstate.State{State: model.EventTypeFailed}))
 
-		assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+		assert.NilError(t, cleanupErr(FoldAndCleanup(t.Context(), st, cfg, id)))
 		state, _, _, err := st.GetCommandState(id)
 		assert.NilError(t, err)
 		assert.Equal(t, state, model.EventTypeFailed)
@@ -189,7 +248,7 @@ func TestFoldAndCleanupKeepsCommandsTheFilesDoNotEnd(t *testing.T) {
 		dir := insertFoldCommand(t, st, cfg, id, model.EventTypeRunning, false)
 		writeExited(t, dir, 0)
 
-		assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+		assert.NilError(t, cleanupErr(FoldAndCleanup(t.Context(), st, cfg, id)))
 		state, _, _, err := st.GetCommandState(id)
 		assert.NilError(t, err)
 		assert.Equal(t, state, model.EventTypeExited)
@@ -354,7 +413,8 @@ func TestPIDLockHoldersDropTheRuntimeDirOfAGoneRecord(t *testing.T) {
 		// its lock.
 		assert.NilError(t, removeCommand(t.Context(), st, cfg, id, configJSON))
 
-		assert.NilError(t, autoRemoveExited(t.Context(), st, cfg, id, configJSON))
+		_, err = autoRemoveExited(t.Context(), st, cfg, id, configJSON, 0)
+		assert.NilError(t, err)
 
 		assertGone(t, st, cfg, id, dir)
 	})

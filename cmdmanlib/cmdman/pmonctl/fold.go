@@ -18,8 +18,43 @@ import (
 	"github.com/ngicks/go-common/contextkey"
 )
 
+// Folded is a command's state as a fold left it.
+type Folded struct {
+	State    model.EventType
+	ExitCode *int
+	Detail   *model.CommandState
+	// Removed reports that the fold auto-removed the command. The other fields
+	// then hold the exited state the fold read just before the removal.
+	Removed bool
+}
+
+// RemovedError reports that a command has no record. It wraps
+// [cmdstore.ErrCommandNotFound].
+//
+// Final is the exited state the fold of the call that returned the error read
+// before it auto-removed the command. It is nil when the record was gone
+// before that fold: removed by another process, which leaves nothing to read.
+type RemovedError struct {
+	Id    string
+	Final *Folded
+}
+
+func (e *RemovedError) Error() string {
+	return fmt.Sprintf("%v matching %q", cmdstore.ErrCommandNotFound, e.Id)
+}
+
+func (e *RemovedError) Unwrap() error {
+	return cmdstore.ErrCommandNotFound
+}
+
 // FoldedCommandState returns id's state as [cmdstore.Store.GetCommandState]
-// does, after folding the monitor's state files into st with [FoldAndCleanup].
+// does, after folding the monitor's state files into st as [FoldAndCleanup]
+// does. A command without a record fails with a [*RemovedError], whose Final
+// is set when this call's fold auto-removed the command.
+//
+// The auto-remove here only tries the PID lock and leaves the command be when
+// the lock is busy: every listing folds every command, and none of them may
+// stall on a monitor that is shutting down.
 //
 // A fold that fails for any reason other than a missing record is logged and
 // the row is read as it is: a corrupt state file of one command must not fail
@@ -30,42 +65,91 @@ func FoldedCommandState(
 	cfg config.Config,
 	id string,
 ) (model.EventType, *int, *model.CommandState, error) {
-	if err := FoldAndCleanup(ctx, st, cfg, id); err != nil {
+	folded, err := foldAndCleanup(ctx, st, cfg, id, 0)
+	if err != nil {
 		warnFoldFailed(ctx, id, err)
 	}
-	return st.GetCommandState(id)
+	if folded.Removed {
+		return "", nil, nil, &RemovedError{Id: id, Final: &folded}
+	}
+	state, exitCode, stateJSON, err := st.GetCommandState(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		// A config row without a state row is a create that died between the
+		// two writes, and it is no removed command.
+		if _, nameErr := st.CommandName(id); errors.Is(nameErr, sql.ErrNoRows) {
+			return "", nil, nil, &RemovedError{Id: id}
+		}
+	}
+	return state, exitCode, stateJSON, err
 }
+
+// MonitorShutdownWait bounds a wait for the PID lock of a monitor whose run has
+// ended. A monitor holds the lock until its shutdown ends, which lets the
+// streams finish for up to 5 seconds; the bound outlasts that.
+const MonitorShutdownWait = 7 * time.Second
 
 // FoldAndCleanup folds the state files of id's monitor into st and performs the
 // auto-remove of a run the files record as exited. A command whose record is
 // gone has nothing to fold, and FoldAndCleanup reports no error for it.
 //
+// folded is the state the fold left in st, or the state it read before the
+// removal when folded.Removed is set. It is zero when there is no state.json.
+//
 // The auto-remove happens under id's PID lock. A monitor that recorded the
 // exit still holds the lock while it shuts down, so the lock is waited for up
-// to [autoRemoveLockWait]. A monitor still holding it after that is left be,
-// and a later fold removes the command.
-func FoldAndCleanup(ctx context.Context, st *cmdstore.Store, cfg config.Config, id string) error {
+// to [MonitorShutdownWait]. A monitor still holding it after that is left be, and
+// a later fold removes the command.
+func FoldAndCleanup(
+	ctx context.Context,
+	st *cmdstore.Store,
+	cfg config.Config,
+	id string,
+) (folded Folded, err error) {
+	return foldAndCleanup(ctx, st, cfg, id, MonitorShutdownWait)
+}
+
+// foldAndCleanup is [FoldAndCleanup] that waits up to lockWait for the PID
+// lock; zero tries the lock once.
+func foldAndCleanup(
+	ctx context.Context,
+	st *cmdstore.Store,
+	cfg config.Config,
+	id string,
+	lockWait time.Duration,
+) (Folded, error) {
 	res, fromFile, err := foldCommand(ctx, st, cfg, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return Folded{}, nil
 	}
 	if err != nil {
-		return err
+		return Folded{}, err
 	}
-	if !fromFile || res.State != model.EventTypeExited {
-		return nil
+	if !fromFile {
+		return Folded{}, nil
+	}
+	folded := foldedOf(res)
+	if res.State != model.EventTypeExited {
+		return folded, nil
 	}
 	_, _, configJSON, err := st.GetCommandConfig(id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return folded, nil
 	}
 	if err != nil {
-		return fmt.Errorf("get command config: %w", err)
+		return folded, fmt.Errorf("get command config: %w", err)
 	}
 	if !autoRemove(configJSON) {
-		return nil
+		return folded, nil
 	}
-	return autoRemoveExited(ctx, st, cfg, id, configJSON)
+	removed, err := autoRemoveExited(ctx, st, cfg, id, configJSON, lockWait)
+	if err != nil || !removed.Removed {
+		return folded, err
+	}
+	return removed, nil
+}
+
+func foldedOf(res cmdstore.FoldResult) Folded {
+	return Folded{State: res.State, ExitCode: res.ExitCode, Detail: res.Detail}
 }
 
 // foldCommand folds id's state files into st. fromFile reports that state.json
@@ -105,14 +189,14 @@ func stateFilePresent(commandDir string) (bool, error) {
 	return true, nil
 }
 
-// autoRemoveLockWait bounds how long an auto-remove waits for the PID lock of
-// a monitor that recorded the exit and is shutting down.
-const autoRemoveLockWait = 2 * time.Second
-
 // autoRemoveExited removes id, its command dir and its runtime dir when its
 // state files still record an exited run once the PID lock is held. The fold
 // under the lock rules out a run that a monitor started between the caller's
 // fold and the lock. configJSON is id's config, which asks for auto-remove.
+// The lock is waited for up to lockWait.
+//
+// removed.Removed reports the removal, and removed then holds the exited state
+// the fold under the lock read.
 //
 // A run the monitor's own shutdown cut short is recorded as exited with no
 // FinishedAt, and it is not removed: the monitor never saw the command end.
@@ -122,38 +206,44 @@ func autoRemoveExited(
 	cfg config.Config,
 	id string,
 	configJSON *model.CommandConfig,
-) error {
+	lockWait time.Duration,
+) (removed Folded, err error) {
 	// Checked ahead of the lock as well, so reads of a command that stays never
 	// contend with a start for its PID lock.
 	if skip, err := noAutoRemove(st, id); err != nil || skip {
-		return err
+		return Folded{}, err
 	}
-	release, held, err := holdPIDLockWait(ctx, cfg, id, autoRemoveLockWait)
+	release, held, err := holdPIDLockWait(ctx, cfg, id, lockWait)
 	if err != nil {
-		return err
+		return Folded{}, err
 	}
 	if !held {
-		return nil
+		return Folded{}, nil
 	}
 	defer release()
 	defer dropRuntimeDirOfGoneRecord(ctx, st, cfg, id)
 
 	res, fromFile, err := foldCommand(ctx, st, cfg, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return Folded{}, nil
 	}
 	if err != nil {
-		return err
+		return Folded{}, err
 	}
 	if !fromFile || res.State != model.EventTypeExited {
-		return nil
+		return Folded{}, nil
 	}
 	if skip, err := noAutoRemove(st, id); err != nil || skip {
-		return err
+		return Folded{}, err
 	}
 	contextkey.ValueSlogLoggerDefault(ctx).InfoContext(ctx,
 		"auto-removing command", slog.String("id", id))
-	return removeCommand(ctx, st, cfg, id, configJSON)
+	if err := removeCommand(ctx, st, cfg, id, configJSON); err != nil {
+		return Folded{}, err
+	}
+	removed = foldedOf(res)
+	removed.Removed = true
+	return removed, nil
 }
 
 // noAutoRemove reports whether id's stored state rules the auto-remove out:

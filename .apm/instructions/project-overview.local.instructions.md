@@ -68,6 +68,10 @@ Two process roles per command:
   `CMDMAN_PMON_PATH`) wins, else `exec.LookPath("pmon")`; the result is absolute. A miss
   fails the start with `pmonctl.ErrPmonNotFound`, before any lifecycle hook runs and before any
   state write, so the record keeps its state. There is no fallback to the cmdman binary.
+- A start of an `exited` or `failed` command first waits up to `pmonctl.MonitorShutdownWait`
+  for the previous monitor to release the PID lock (`pmonctl.AwaitMonitorExit`), before any
+  lifecycle hook runs. A lock still held after that fails the start with
+  `pmonctl.ErrMonitorShuttingDown`, unless the command is running by then.
 - `SpawnMonitor` runs `pmonctl.PmonArgv`: `<pmon> --data-dir D --runtime-dir R [--config C]
   --id ID --name NAME [--exit-command PATH [--exit-command-arg=ARG]...]`, so the child
   resolves the same store and the same file-only settings. `common/pmoncmd` owns the flag
@@ -169,8 +173,9 @@ Two process roles per command:
 
 **The fold** (`cmdman/pmonctl/fold.go`, `store.FoldMonitorFiles` in `cmdman/store/fold.go`): the
 state files are the truth and SQLite is a copy. A fold overwrites the `CommandState` row with
-`state.json` and inserts the `exits.jsonl` lines later than the newest `CommandExitCode` row of
-the command, in one transaction; a repeated fold changes nothing. A command without
+`state.json` and inserts every `exits.jsonl` line whose timestamp is not the instant of a stored
+`CommandExitCode` row of the command, in one transaction; a repeated fold changes nothing. A fold
+that has to write reads the files again after `BEGIN IMMEDIATE` and writes that read. A command without
 `state.json` keeps its row; `created` is written by cmdman alone. Every Service read that needs
 state folds first: `List` through `CleanStaleEntries`, the start wait through `WaitForState`,
 and the stop waits, `wait`, `inspect` and `logs` through `Service.commandState` →
@@ -179,8 +184,13 @@ and the stop waits, `wait`, `inspect` and `logs` through `Service.commandState` 
 **Auto-remove**: the monitor removes nothing. `pmonctl.FoldAndCleanup` removes the record and
 its directories under the PID lock when a fold lands on `exited` for an auto-remove command. It
 runs from the hidden `cmdman __cleanup --id ID` (`Service.FoldAndCleanup`), the exit command
-pmon starts, and from every fold on read. A failed or missing exit command leaves the work to
-the next fold.
+pmon starts, and from every fold on read. `__cleanup` waits up to 7 s
+(`pmonctl.MonitorShutdownWait`) for the PID lock; a fold on read only tries the lock and leaves
+a busy one to a later fold. A failed or missing exit command leaves the work to the next fold.
+`FoldedCommandState` reports a command without a record as a `*pmonctl.RemovedError`. The error
+wraps `store.ErrCommandNotFound`. `ResolveID` returns the same sentinel for an unknown command.
+`RemovedError.Final` holds the exited state that the read's own fold saw before the removal.
+`wait` reads the exit code from it, and the stop path reads the forced kill from it.
 
 **Stale cleanup** (`cmdman/pmonctl/mon_clean.go`): `Service.List` calls `CleanStaleEntries`. For
 each `starting` or `running` command it probes the PID lock (`pidlock.Stale`; a lock nobody holds

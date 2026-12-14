@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 	"gotest.tools/v3/assert"
@@ -57,6 +58,11 @@ func exitedState(code int) monstate.State {
 	}
 }
 
+// stateOnly drops what res carries over from state.json.
+func stateOnly(res FoldResult) FoldResult {
+	return FoldResult{State: res.State, Advanced: res.Advanced}
+}
+
 func TestFoldMonitorFilesChangesRowsOnce(t *testing.T) {
 	st := testStore(t)
 	dir := t.TempDir()
@@ -68,7 +74,9 @@ func TestFoldMonitorFilesChangesRowsOnce(t *testing.T) {
 
 	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeExited, Advanced: true})
+	assert.DeepEqual(t, stateOnly(res), FoldResult{State: model.EventTypeExited, Advanced: true})
+	assert.DeepEqual(t, res.ExitCode, file.ExitCode)
+	assert.DeepEqual(t, res.Detail, &file.Detail)
 
 	state, exitCode, stateJSON, err := st.GetCommandState(id)
 	assert.NilError(t, err)
@@ -84,7 +92,7 @@ func TestFoldMonitorFilesChangesRowsOnce(t *testing.T) {
 
 	res, err = st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeExited})
+	assert.DeepEqual(t, stateOnly(res), FoldResult{State: model.EventTypeExited})
 	history, err = st.GetExitHistory(id)
 	assert.NilError(t, err)
 	assert.Equal(t, len(history), 1)
@@ -128,12 +136,100 @@ func TestFoldMonitorFilesExitAfterStoredSecondPrecisionRows(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, res.Advanced)
 
+	// The line at 09:00:00.000000000Z is the instant of the stored 09:00:00Z.
 	history, err := st.GetExitHistory(id)
 	assert.NilError(t, err)
-	assert.Equal(t, len(history), 3)
+	assert.Equal(t, len(history), 4)
+	assert.Assert(t, slices.Contains(history, ExitRecord{
+		Timestamp: "2026-12-10T08:59:59.900000000Z", ExitCode: 9,
+	}))
 	assert.Assert(t, slices.Contains(history, ExitRecord{
 		Timestamp: "2026-12-10T09:00:00.500000000Z", ExitCode: 4,
 	}))
+
+	_, err = st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.NilError(t, err)
+	history, err = st.GetExitHistory(id)
+	assert.NilError(t, err)
+	assert.Equal(t, len(history), 4)
+}
+
+// A run that ends after the wall clock stepped backwards has an exit time
+// earlier than the stored exits. Its exit is recorded all the same.
+func TestFoldMonitorFilesExitAfterClockStepBack(t *testing.T) {
+	st := testStore(t)
+	dir := t.TempDir()
+	const id = "fold-clock-step"
+	insertFoldTestCommand(t, st, id, model.EventTypeRunning)
+	assert.NilError(t, monstate.WriteState(dir, exitedState(1)))
+	appendExits(t, dir, monstate.Exit{Timestamp: "2026-12-10T10:00:00.000000000Z", ExitCode: 1})
+	_, err := st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.NilError(t, err)
+
+	appendExits(t, dir, monstate.Exit{Timestamp: "2026-12-10T09:00:00.000000000Z", ExitCode: 2})
+	next := exitedState(2)
+	next.Detail.RestartCount = 1
+	assert.NilError(t, monstate.WriteState(dir, next))
+	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.NilError(t, err)
+	assert.Assert(t, res.Advanced)
+
+	history, err := st.GetExitHistory(id)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, history, []ExitRecord{
+		{Timestamp: "2026-12-10T09:00:00.000000000Z", ExitCode: 2},
+		{Timestamp: "2026-12-10T10:00:00.000000000Z", ExitCode: 1},
+	})
+}
+
+// A fold that read state.json before another process folded a newer one must
+// not write the older content over it. The fold here reads the exited state,
+// then waits for the write lock while the file moves on to the next run's
+// starting state.
+func TestFoldMonitorFilesWritesStateReadUnderWriteLock(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	dir := t.TempDir()
+	const id = "fold-reread"
+	st, err := OpenStore(t.Context(), dbPath, true)
+	assert.NilError(t, err)
+	t.Cleanup(func() { st.Close() })
+	blocker, err := OpenStore(t.Context(), dbPath, true)
+	assert.NilError(t, err)
+	t.Cleanup(func() { blocker.Close() })
+	insertFoldTestCommand(t, st, id, model.EventTypeRunning)
+	assert.NilError(t, monstate.WriteState(dir, exitedState(0)))
+
+	conn, err := blocker.DB().Conn(t.Context())
+	assert.NilError(t, err)
+	defer conn.Close()
+	_, err = conn.ExecContext(t.Context(), "BEGIN IMMEDIATE")
+	assert.NilError(t, err)
+
+	type outcome struct {
+		res FoldResult
+		err error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		res, err := st.FoldMonitorFiles(t.Context(), id, dir)
+		done <- outcome{res, err}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	starting := monstate.State{
+		State:  model.EventTypeStarting,
+		Detail: model.CommandState{MonitorPID: 4343},
+	}
+	assert.NilError(t, monstate.WriteState(dir, starting))
+	_, err = conn.ExecContext(t.Context(), "COMMIT")
+	assert.NilError(t, err)
+
+	out := <-done
+	assert.NilError(t, out.err)
+	assert.Equal(t, out.res.State, model.EventTypeStarting)
+	state, _, stateJSON, err := st.GetCommandState(id)
+	assert.NilError(t, err)
+	assert.Equal(t, state, model.EventTypeStarting)
+	assert.Equal(t, stateJSON.MonitorPID, 4343)
 }
 
 func TestFoldMonitorFilesSameSecondNanosecondLines(t *testing.T) {
@@ -177,7 +273,7 @@ func TestFoldMonitorFilesWithoutStateFileChangesNothing(t *testing.T) {
 
 	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeCreated})
+	assert.DeepEqual(t, stateOnly(res), FoldResult{State: model.EventTypeCreated})
 
 	history, err := st.GetExitHistory(id)
 	assert.NilError(t, err)
@@ -203,7 +299,7 @@ func TestFoldMonitorFilesExitLineAheadOfState(t *testing.T) {
 	appendExits(t, dir, monstate.Exit{Timestamp: "2026-12-10T09:00:00.100000000Z", ExitCode: 7})
 	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeRunning})
+	assert.DeepEqual(t, stateOnly(res), FoldResult{State: model.EventTypeRunning})
 	history, err := st.GetExitHistory(id)
 	assert.NilError(t, err)
 	assert.Equal(t, len(history), 0)
@@ -214,7 +310,7 @@ func TestFoldMonitorFilesExitLineAheadOfState(t *testing.T) {
 	}))
 	res, err = st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeFailed, Advanced: true})
+	assert.DeepEqual(t, stateOnly(res), FoldResult{State: model.EventTypeFailed, Advanced: true})
 	history, err = st.GetExitHistory(id)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, history, []ExitRecord{
@@ -238,7 +334,7 @@ func TestFoldMonitorFilesSkipsExitsWhileRowMatchesStateFile(t *testing.T) {
 	assert.NilError(t, os.Mkdir(filepath.Join(dir, monstate.ExitsFileName), 0o700))
 	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeExited})
+	assert.DeepEqual(t, stateOnly(res), FoldResult{State: model.EventTypeExited})
 
 	// A state.json that differs in its detail alone is a change.
 	file.Detail.RestartCount = 1
@@ -275,7 +371,11 @@ func TestFoldMonitorFilesTornFiles(t *testing.T) {
 
 		res, err := st.FoldMonitorFiles(t.Context(), id, dir)
 		assert.NilError(t, err)
-		assert.DeepEqual(t, res, FoldResult{State: model.EventTypeExited, Advanced: true})
+		assert.DeepEqual(
+			t,
+			stateOnly(res),
+			FoldResult{State: model.EventTypeExited, Advanced: true},
+		)
 		history, err := st.GetExitHistory(id)
 		assert.NilError(t, err)
 		assert.Equal(t, len(history), 1)

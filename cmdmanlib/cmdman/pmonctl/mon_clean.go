@@ -34,7 +34,8 @@ func CleanStaleEntries(ctx context.Context, st *cmdstore.Store, cfg config.Confi
 		case fromFile:
 			state = res.State
 			if state == model.EventTypeExited && autoRemove(e.ConfigJSON) {
-				if err := autoRemoveExited(ctx, st, cfg, e.ID, e.ConfigJSON); err != nil {
+				_, err := autoRemoveExited(ctx, st, cfg, e.ID, e.ConfigJSON, 0)
+				if err != nil {
 					// One command that cannot be removed must not fail the listing
 					// of all of them; a later fold tries again.
 					contextkey.ValueSlogLoggerDefault(ctx).WarnContext(ctx,
@@ -271,6 +272,39 @@ func holdPIDLockWait(
 		select {
 		case <-ctx.Done():
 			return nil, false, nil
+		case <-time.After(poll):
+		}
+	}
+}
+
+// ErrMonitorShuttingDown reports that the monitor of a command's previous run
+// still holds the command's PID lock.
+var ErrMonitorShuttingDown = errors.New("the previous monitor is still shutting down")
+
+// AwaitMonitorExit waits up to wait for id's monitor to let go of its PID lock.
+// It fails with [ErrMonitorShuttingDown] when the lock is still held after
+// wait, and with ctx's error when ctx ends first.
+//
+// A monitor records the end of its run before its shutdown ends and releases
+// the lock, and a monitor spawned meanwhile finds the lock busy and exits
+// without running the command. A start waits here first.
+func AwaitMonitorExit(ctx context.Context, cfg config.Config, id string, wait time.Duration) error {
+	const poll = 20 * time.Millisecond
+	deadline := time.Now().Add(wait)
+	for {
+		stale, err := isStaleMonitor(cfg, id)
+		if err != nil {
+			return err
+		}
+		if stale {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return ErrMonitorShuttingDown
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-time.After(poll):
 		}
 	}

@@ -65,6 +65,9 @@ func (s *Service) restart(
 	req RestartRequest,
 ) (forceKilled bool, failed []lifecycle.FailedRelease, err error) {
 	state, _, _, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, id); miss != nil {
+		return false, nil, fmt.Errorf("get command config: %w", miss)
+	}
 	if err != nil {
 		return false, nil, fmt.Errorf("get command state: %w", err)
 	}

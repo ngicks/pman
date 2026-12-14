@@ -2,7 +2,6 @@ package cmdman
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 
@@ -70,13 +69,47 @@ func (s *Service) startable(
 		return "", "", nil, fmt.Errorf("get command config: %w", err)
 	}
 	state, _, _, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, idOrName); miss != nil {
+		return "", "", nil, fmt.Errorf("get command config: %w", miss)
+	}
 	if err != nil {
 		return "", "", nil, fmt.Errorf("get command state: %w", err)
 	}
 	if err := checkStartable(idOrName, state); err != nil {
 		return "", "", nil, err
 	}
+	if err := s.awaitPreviousMonitor(ctx, st, idOrName, id, state); err != nil {
+		return "", "", nil, err
+	}
 	return id, name, cfg, nil
+}
+
+// awaitPreviousMonitor waits for the monitor of id's previous run to finish its
+// shutdown when state, id's folded state, says the run has ended. A monitor
+// records the end of its run before its shutdown lets go of the PID lock, and
+// a monitor spawned while the lock is held exits without running the command.
+//
+// A command whose lock stays held may have been started by another process in
+// the meantime; it gets the answer a start of a running command gets.
+func (s *Service) awaitPreviousMonitor(
+	ctx context.Context,
+	st *store.Store,
+	idOrName, id string,
+	state model.EventType,
+) error {
+	if state != model.EventTypeExited && state != model.EventTypeFailed {
+		return nil
+	}
+	err := pmonctl.AwaitMonitorExit(ctx, s.cfg, id, pmonctl.MonitorShutdownWait)
+	if !errors.Is(err, pmonctl.ErrMonitorShuttingDown) {
+		return err
+	}
+	if now, _, _, stateErr := s.commandState(ctx, st, id); stateErr == nil {
+		if err := checkStartable(idOrName, now); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("start %s: %w", idOrName, err)
 }
 
 func checkStartable(idOrName string, state model.EventType) error {
@@ -111,10 +144,16 @@ func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 	}
 
 	state, _, stateJSON, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, idOrName); miss != nil {
+		return fmt.Errorf("get command config: %w", miss)
+	}
 	if err != nil {
 		return fmt.Errorf("get command state: %w", err)
 	}
 	if err := checkStartable(idOrName, state); err != nil {
+		return err
+	}
+	if err := s.awaitPreviousMonitor(ctx, st, idOrName, id, state); err != nil {
 		return err
 	}
 
@@ -125,7 +164,7 @@ func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 	if finalState, err := pmonctl.WaitForState(
 		ctx, st, s.cfg, id, model.EventTypeRunning, since, 100,
 	); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if _, removed := commandRemoved(err); removed {
 			return nil
 		}
 		if finalState == model.EventTypeExited {

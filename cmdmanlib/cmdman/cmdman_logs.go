@@ -147,6 +147,13 @@ func (s *Service) runStickyStreaming(
 		}
 
 		state, exitCode, _, err := s.commandState(ctx, st, id)
+		if final, removed := commandRemoved(err); removed {
+			// A removed command never starts again.
+			if final != nil {
+				sendStickyMeta(ctx, out, metaPrefix, final.State, final.ExitCode)
+			}
+			return
+		}
 		if err != nil {
 			sendRecordErr(ctx, out, fmt.Errorf("sticky logs: get state: %w", err))
 			return
@@ -295,6 +302,9 @@ func (s *Service) streamLogs(
 	}
 
 	state, _, _, err := s.commandState(ctx, st, id)
+	if _, removed := commandRemoved(err); removed {
+		return
+	}
 	if err != nil {
 		sendRecordErr(ctx, out, fmt.Errorf("get command state: %w", err))
 		return

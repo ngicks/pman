@@ -96,6 +96,11 @@ func (s *Service) removeOne(ctx context.Context, st *store.Store, id string, for
 
 func (s *Service) rmOne(ctx context.Context, st *store.Store, id string, force bool) error {
 	state, _, stateJSON, err := s.commandState(ctx, st, id)
+	if _, removed := commandRemoved(err); removed {
+		// The fold behind the read removed an auto-remove command whose run had
+		// exited, its directories included.
+		return nil
+	}
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// A create that died between writing the config row and the state row

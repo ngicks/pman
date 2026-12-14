@@ -49,6 +49,9 @@ func (s *Service) Inspect(ctx context.Context, idOrName string) (*InspectOutput,
 		return nil, fmt.Errorf("resolve command: %w", err)
 	}
 	state, exitCode, stateJSON, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, idOrName); miss != nil {
+		return nil, fmt.Errorf("resolve command: %w", miss)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get state: %w", err)
 	}

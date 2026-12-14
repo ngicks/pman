@@ -2,6 +2,7 @@ package pmonctl
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -47,6 +48,10 @@ func WaitForState(
 	progressed := false
 	for range maxAttempts {
 		state, _, stateJSON, err := FoldedCommandState(ctx, st, cfg, id)
+		if removed, ok := errors.AsType[*RemovedError](err); ok && removed.Final != nil {
+			// The spawned run exited and the fold auto-removed the command.
+			return removed.Final.State, nil
+		}
 		if err != nil {
 			return "", err
 		}

@@ -111,6 +111,30 @@ func (s *Service) commandState(
 	return pmonctl.FoldedCommandState(ctx, st, s.cfg, id)
 }
 
+// commandRemoved reports whether err, returned by [Service.commandState],
+// says the command's record is gone. final is the exited state the fold of
+// that call read before it auto-removed the command, or nil when the record
+// was gone before.
+func commandRemoved(err error) (final *pmonctl.Folded, removed bool) {
+	if !errors.Is(err, store.ErrCommandNotFound) {
+		return nil, false
+	}
+	if re, ok := errors.AsType[*pmonctl.RemovedError](err); ok {
+		return re.Final, true
+	}
+	return nil, true
+}
+
+// lookupMiss returns what resolving idOrName returns for an unknown command
+// when err says the command is gone, and nil otherwise. A command removed
+// between its lookup and the read of its state reads as unknown.
+func lookupMiss(err error, idOrName string) error {
+	if _, removed := commandRemoved(err); !removed {
+		return nil
+	}
+	return fmt.Errorf("%w matching %q", store.ErrCommandNotFound, idOrName)
+}
+
 // FoldAndCleanup folds the state files of command id's monitor into the store
 // and removes the command when it was created with auto-remove and its run has
 // exited. id is an exact id. A command already gone is no error.
@@ -129,7 +153,7 @@ func (s *Service) FoldAndCleanup(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
-	if err := pmonctl.FoldAndCleanup(ctx, st, s.cfg, id); err != nil {
+	if _, err := pmonctl.FoldAndCleanup(ctx, st, s.cfg, id); err != nil {
 		return fmt.Errorf("fold %s: %w", id, err)
 	}
 	return nil
@@ -202,6 +226,9 @@ func (s *Service) connectMonitorByName(
 		return nil, "", fmt.Errorf("resolve command: %w", err)
 	}
 	_, _, stateJSON, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, idOrName); miss != nil {
+		return nil, "", fmt.Errorf("resolve command: %w", miss)
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("get state: %w", err)
 	}

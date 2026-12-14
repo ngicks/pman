@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/monstate"
 )
@@ -85,6 +87,8 @@ func TestListAutoRemovesFoldedExit(t *testing.T) {
 	assert.Assert(t, errors.Is(err, fs.ErrNotExist), "command dir: %v", err)
 }
 
+// Reads leave a command whose monitor still holds the PID lock be, without
+// waiting. The cleanup waits for the lock and removes the command.
 func TestFoldAndCleanupWaitsForTheMonitorsLock(t *testing.T) {
 	svc := NewService(testConfig(t, t.TempDir()))
 	defer svc.Close()
@@ -96,16 +100,89 @@ func TestFoldAndCleanupWaitsForTheMonitorsLock(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, held)
 
-	assert.NilError(t, svc.FoldAndCleanup(t.Context(), id))
 	out, err := svc.Inspect(t.Context(), id)
 	assert.NilError(t, err)
 	assert.Equal(t, out.State, model.EventTypeExited)
 
-	release()
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		release()
+	}()
 	assert.NilError(t, svc.FoldAndCleanup(t.Context(), id))
 	_, err = svc.Inspect(t.Context(), id)
-	assert.Assert(t, err != nil, "the command is removed")
+	assert.Assert(t, errors.Is(err, store.ErrCommandNotFound), "err = %v", err)
 	assert.NilError(t, svc.FoldAndCleanup(t.Context(), id), "a removed command is no error")
+}
+
+// A command the fold behind a read removes reads as unknown, with the error a
+// lookup of an unknown name gives.
+func TestInspectOfAnAutoRemovedCommandIsNotFound(t *testing.T) {
+	svc := NewService(testConfig(t, t.TempDir()))
+	defer svc.Close()
+	_, dir := createForFold(t, svc, CreateRequest{
+		Name: "once", Argv: []string{"true"}, AutoRemove: true,
+	})
+	writeExitedRun(t, dir, 0)
+
+	_, err := svc.Inspect(t.Context(), "once")
+
+	assert.Assert(t, errors.Is(err, store.ErrCommandNotFound), "err = %v", err)
+	_, unknownErr := svc.Inspect(t.Context(), "once")
+	assert.Equal(t, err.Error(), unknownErr.Error())
+}
+
+func TestWaitReportsTheExitCodeOfAnAutoRemovedRun(t *testing.T) {
+	svc := NewService(testConfig(t, t.TempDir()))
+	defer svc.Close()
+	id, dir := createForFold(t, svc, CreateRequest{
+		Name: "once", Argv: []string{"true"}, AutoRemove: true,
+	})
+	writeExitedRun(t, dir, 5)
+
+	results, err := svc.Wait(t.Context(), WaitRequest{Targets: []string{id}})
+
+	assert.NilError(t, err)
+	assert.Equal(t, len(results), 1)
+	assert.NilError(t, results[0].Err)
+	assert.DeepEqual(t, results[0].ExitCode, new(5))
+	_, err = os.Stat(dir)
+	assert.Assert(t, errors.Is(err, fs.ErrNotExist), "command dir: %v", err)
+}
+
+// The fold behind the replace's read of the old command removes an exited
+// auto-remove command. The replace then is a plain create.
+func TestCreateReplaceOfAnExitedAutoRemoveCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		hooks []model.LifecycleHook
+	}{
+		{name: "no hooks"},
+		{name: "hooks", hooks: []model.LifecycleHook{{Name: "note",
+			Events: map[model.LifecycleEvent]model.LifecycleExec{
+				model.LifecycleStartPost: {Args: []string{"true"}},
+			}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewService(testConfig(t, t.TempDir()))
+			defer svc.Close()
+			_, oldDir := createForFold(t, svc, CreateRequest{
+				Name: "once", Argv: []string{"true"}, AutoRemove: true,
+				LifecycleHooks: tc.hooks,
+			})
+			writeExitedRun(t, oldDir, 0)
+
+			newID, _ := createForFold(t, svc, CreateRequest{
+				Name: "once", Argv: []string{"true"}, Replace: true, LifecycleHooks: tc.hooks,
+			})
+
+			out, err := svc.Inspect(t.Context(), "once")
+			assert.NilError(t, err)
+			assert.Equal(t, out.ID, newID)
+			assert.Equal(t, out.State, model.EventTypeCreated)
+			_, err = os.Stat(oldDir)
+			assert.Assert(t, errors.Is(err, fs.ErrNotExist), "old command dir: %v", err)
+		})
+	}
 }
 
 func TestCreateReplaceLeavesNoStateFilesBehind(t *testing.T) {

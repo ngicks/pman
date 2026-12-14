@@ -1,10 +1,12 @@
 package cmdman_test
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -119,5 +121,60 @@ func TestCleanup_ExitHistoryOfARunningCommand(t *testing.T) {
 	stateDetail, _ := info["StateJSON"].(map[string]any)
 	if count, _ := stateDetail["restart_count"].(float64); int(count) < len(history)-1 {
 		t.Errorf("restart_count = %v with %d exits", count, len(history))
+	}
+}
+
+// runRmWithoutExitCommand runs an auto-remove command whose exit command cannot
+// start, and returns its id once its monitor has exited. The record stays
+// until a read folds the run's end, so the command has to outlive `run`.
+func (e *testEnv) runRmWithoutExitCommand(ctx context.Context, args ...string) string {
+	e.t.Helper()
+	doomed := filepath.Join(e.t.TempDir(), "cmdman")
+	must(e.t, os.Link(cmdmanBin, doomed))
+	out := e.Tool(doomed, append([]string{"run", "--rm"}, args...)...).Run(ctx, e.t)
+	must(e.t, os.Remove(doomed))
+	// run prints the name of a named command.
+	id := e.resolvedID(ctx, out)
+	e.t.Cleanup(func() { e.cleanupCommand(ctx, id) })
+
+	pidPath := filepath.Join(e.commandRuntimeDir(id), "pid")
+	waitUntil(e.t, defaultTimeout, func() bool { return pathGone(pidPath) },
+		"the monitor of %s did not exit", id)
+	return id
+}
+
+// The fold of `wait` itself removes the command, and `wait` still prints the
+// exit code of the run.
+func TestCleanup_WaitReportsTheExitCodeItsFoldRemoves(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newTestEnv(t)
+
+	id := env.runRmWithoutExitCommand(ctx, "--", "/bin/sh", "-c", "sleep 1; exit 3")
+
+	if out := env.run(ctx, "wait", id); out != "3" {
+		t.Fatalf("wait printed %q, want 3", out)
+	}
+	if !pathGone(env.commandDataDir(id)) {
+		t.Fatalf("command %s was not removed", id)
+	}
+}
+
+// Replacing an exited auto-remove command whose record a fold has yet to
+// remove creates the new command.
+func TestCleanup_ReplaceOfAnExitedAutoRemoveCommand(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newTestEnv(t)
+
+	env.runRmWithoutExitCommand(ctx, "-n", "once", "--", "/bin/sh", "-c", "sleep 1")
+
+	env.run(ctx, "create", "--replace", "-n", "once", "--", "echo", "b")
+
+	if n := env.countNamed(ctx, "once"); n != 1 {
+		t.Fatalf("expected exactly one command named once, got %d", n)
+	}
+	if argv := env.inspectArgv(ctx, "once"); !slices.Equal(argv, []string{"echo", "b"}) {
+		t.Errorf("expected argv [echo b], got %v", argv)
 	}
 }

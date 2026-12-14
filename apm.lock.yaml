@@ -1,5 +1,5 @@
 lockfile_version: '4'
-generated_at: '2026-12-14T01:44:43.520946+00:00'
+generated_at: '2026-12-14T02:33:20.097678+00:00'
 apm_version: 0.40.1
 manifest_targets:
 - claude
@@ -447,7 +447,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:41064b11aece0f94ab28f8257726537a008aef81e3bc3142a53c47653791d8ce
+  content_hash: sha256:50e6a691cb6e154f066d0f91950aba57241549c266ce345d214642dafcef47d7
 - kind: project-relative
   target: claude
   value: .claude/skills/go-check-outdated-patterns
@@ -1412,5 +1412,5 @@ local_deployed_files:
 local_deployed_file_hashes:
   .agents/skills/go-cmdman-review-checklist/SKILL.md: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e
   .claude/rules/base.local.md: sha256:f73212de3d4bcd768fb8cdf88b33f6ce72bccf4057a9dc7d62600cb61025dda1
-  .claude/rules/project-overview.local.md: sha256:41064b11aece0f94ab28f8257726537a008aef81e3bc3142a53c47653791d8ce
+  .claude/rules/project-overview.local.md: sha256:50e6a691cb6e154f066d0f91950aba57241549c266ce345d214642dafcef47d7
   .claude/skills/go-cmdman-review-checklist/SKILL.md: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e

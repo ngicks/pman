@@ -29,6 +29,10 @@ start and leaves the command in its state. When the monitor links an older
 `common` module than cmdman or speaks another protocol version, cmdman prints a
 warning to standard error and does not fail the start. See [cmdman(1)](./cmdman.1.md).
 
+A command whose previous run ended may still have its monitor shutting down.
+The start waits up to 7 seconds for that monitor to exit before it runs any
+hook. The start fails when the monitor is still there after that.
+
 Starting an already running or otherwise ineligible command is an error. For a
 stop-and-start operation on a running command, use `cmdman restart`.
 

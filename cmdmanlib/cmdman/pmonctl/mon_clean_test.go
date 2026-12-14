@@ -3,11 +3,13 @@ package pmonctl
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gotest.tools/v3/assert"
 
@@ -137,4 +139,37 @@ func TestCleanStaleEntryRereadsStateAfterProbe(t *testing.T) {
 			assert.Equal(t, stateJSON.Error, tc.wantError)
 		})
 	}
+}
+
+func TestAwaitMonitorExit(t *testing.T) {
+	t.Run("no monitor", func(t *testing.T) {
+		cfg := testConfig(t, t.TempDir())
+		assert.NilError(t, AwaitMonitorExit(t.Context(), cfg, "no-monitor", time.Second))
+	})
+
+	t.Run("monitor lets go", func(t *testing.T) {
+		cfg := testConfig(t, t.TempDir())
+		const id = "exiting-monitor"
+		release, held, err := HoldPIDLock(cfg, id)
+		assert.NilError(t, err)
+		assert.Assert(t, held)
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			release()
+		}()
+
+		assert.NilError(t, AwaitMonitorExit(t.Context(), cfg, id, 5*time.Second))
+	})
+
+	t.Run("monitor keeps the lock", func(t *testing.T) {
+		cfg := testConfig(t, t.TempDir())
+		const id = "lingering-monitor"
+		release, held, err := HoldPIDLock(cfg, id)
+		assert.NilError(t, err)
+		assert.Assert(t, held)
+		defer release()
+
+		err = AwaitMonitorExit(t.Context(), cfg, id, 100*time.Millisecond)
+		assert.Assert(t, errors.Is(err, ErrMonitorShuttingDown), "err = %v", err)
+	})
 }
