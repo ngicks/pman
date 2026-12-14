@@ -14,6 +14,7 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmancli/internal/templateutil"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 )
 
@@ -146,8 +147,11 @@ func TestLauncherLanding_MuxlessProjectGetsShellWindow(t *testing.T) {
 	// The synthesized window is the project's own — stamped, so the launcher
 	// reads it as running and `mux down` can restore it — and its shell opens
 	// where the project lives.
-	if got := tmuxWindowOptionTmpdir(t, tmuxTmpdir, window, "@cmdman_window"); got == "" {
-		t.Errorf("the synthesized window carries no ownership stamp")
+	want := compose.ProjectSelection{WorkDir: wd, Project: project}.ProjectIdentity()
+	if got := waitForTmuxWindowOption(
+		t, tmuxTmpdir, window, "@cmdman_window", want, 10*time.Second,
+	); got != want {
+		t.Errorf("synthesized window identity = %q, want %q", got, want)
 	}
 	wid := tmuxWindowIDTmpdir(t, tmuxTmpdir, window)
 	wantDir, err := filepath.EvalSymlinks(wd)
