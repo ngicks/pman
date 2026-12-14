@@ -154,7 +154,7 @@ func (c *CommandConfig) BackfillDefaults() {
 type CommandState struct {
 	// MonitorPID identifies the process supervising this command.
 	MonitorPID int `json:"monitor_pid,omitzero"`
-	// SocketPath is the monitor's Unix-domain gRPC endpoint.
+	// SocketPath is the monitor's Unix-domain control socket.
 	SocketPath string `json:"socket_path,omitzero"`
 	// StartedAt and FinishedAt are RFC3339 command lifecycle timestamps.
 	StartedAt    string `json:"started_at,omitzero"`

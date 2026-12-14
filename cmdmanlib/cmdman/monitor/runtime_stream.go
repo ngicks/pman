@@ -18,7 +18,7 @@ const defaultTitleThrottleInterval = 150 * time.Millisecond
 // carries the pending title with it.
 //
 // states may be nil, in which case only ctx ends the stream. This runs on the
-// gRPC handler goroutine and touches the runtime state's own lock only - never
+// call's handler goroutine and touches the runtime state's own lock only - never
 // outputMu, which vt callbacks hold while latching.
 func streamRuntimeState(
 	ctx context.Context,

@@ -2,30 +2,27 @@ package cmdman
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+	"github.com/ngicks/cmdman/common/wire"
 	"gotest.tools/v3/assert"
 )
 
 // fakeMonitor answers Status like a monitor would, counting how many calls it
 // serves at once so a test can watch the dial fan-out.
 type fakeMonitor struct {
-	cmdmanv1pb.UnimplementedCommandMonitorServiceServer
-	state *cmdmanv1pb.RuntimeState
+	unimplementedMonitor
+	state monitor.RuntimeState
 	delay time.Duration
 
 	mu       sync.Mutex
@@ -33,20 +30,17 @@ type fakeMonitor struct {
 	peak     int
 }
 
-func (f *fakeMonitor) Status(
-	ctx context.Context,
-	_ *cmdmanv1pb.StatusRequest,
-) (*cmdmanv1pb.StatusResponse, error) {
+func (f *fakeMonitor) Status(ctx context.Context, call wire.Monitor_status) error {
 	f.enter()
 	defer f.leave()
 	if f.delay > 0 {
 		select {
 		case <-time.After(f.delay):
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return ctx.Err()
 		}
 	}
-	return &cmdmanv1pb.StatusResponse{State: "running", RuntimeState: f.state}, nil
+	return writeStatus(call, "running", f.state)
 }
 
 func (f *fakeMonitor) enter() {
@@ -68,21 +62,6 @@ func (f *fakeMonitor) peakInFlight() int {
 	return f.peak
 }
 
-// serveFakeMonitor listens on a Unix socket under the test's temp dir and
-// returns its path.
-func serveFakeMonitor(t *testing.T, srv cmdmanv1pb.CommandMonitorServiceServer) string {
-	t.Helper()
-	sockPath := filepath.Join(t.TempDir(), "monitor.sock")
-	lis, err := net.Listen("unix", sockPath)
-	assert.NilError(t, err)
-
-	grpcServer := grpc.NewServer()
-	cmdmanv1pb.RegisterCommandMonitorServiceServer(grpcServer, srv)
-	go func() { _ = grpcServer.Serve(lis) }()
-	t.Cleanup(grpcServer.Stop)
-	return sockPath
-}
-
 func socketEntries(sockPath string, n int) []store.CommandEntry {
 	entries := make([]store.CommandEntry, n)
 	for i := range entries {
@@ -97,11 +76,11 @@ func socketEntries(sockPath string, n int) []store.CommandEntry {
 func TestServiceRuntimeStates(t *testing.T) {
 	t.Run("collects state from every reachable monitor", func(t *testing.T) {
 		sockPath := serveFakeMonitor(t, &fakeMonitor{
-			state: &cmdmanv1pb.RuntimeState{
-				Title:      "vim",
-				Status:     cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WAITING,
-				Detail:     "review me",
-				BellUnread: true,
+			state: monitor.RuntimeState{
+				Title:          "vim",
+				ReportedStatus: ReportedStatusWaiting,
+				Detail:         "review me",
+				BellUnread:     true,
 			},
 		})
 		svc := NewService(CmdmanConfig{})
@@ -122,7 +101,7 @@ func TestServiceRuntimeStates(t *testing.T) {
 		for _, bound := range []int{1, 2} {
 			t.Run(fmt.Sprintf("bound %d", bound), func(t *testing.T) {
 				srv := &fakeMonitor{
-					state: &cmdmanv1pb.RuntimeState{Title: "busy"},
+					state: monitor.RuntimeState{Title: "busy"},
 					delay: 20 * time.Millisecond,
 				}
 				sockPath := serveFakeMonitor(t, srv)
@@ -144,10 +123,10 @@ func TestServiceRuntimeStates(t *testing.T) {
 
 	t.Run("a slow or missing monitor costs an entry, not the listing", func(t *testing.T) {
 		slow := serveFakeMonitor(t, &fakeMonitor{
-			state: &cmdmanv1pb.RuntimeState{Title: "wedged"},
+			state: monitor.RuntimeState{Title: "wedged"},
 			delay: time.Minute,
 		})
-		quick := serveFakeMonitor(t, &fakeMonitor{state: &cmdmanv1pb.RuntimeState{Title: "alive"}})
+		quick := serveFakeMonitor(t, &fakeMonitor{state: monitor.RuntimeState{Title: "alive"}})
 
 		entries := []store.CommandEntry{
 			{ID: "slow", StateJSON: &model.CommandState{SocketPath: slow}},
@@ -229,12 +208,12 @@ func startTestMonitor(
 	return appCfg, id, stateJSON
 }
 
-func monitorClient(t *testing.T, svc *Service, id string) cmdmanv1pb.CommandMonitorServiceClient {
+func monitorClient(t *testing.T, svc *Service, id string) *monitor.Client {
 	t.Helper()
-	conn, err := svc.connectMonitorByName(t.Context(), id)
+	client, _, err := svc.connectMonitorByName(t.Context(), id)
 	assert.NilError(t, err)
-	t.Cleanup(func() { conn.Close() })
-	return cmdmanv1pb.NewCommandMonitorServiceClient(conn)
+	t.Cleanup(func() { client.Close() })
+	return client
 }
 
 func TestServiceRuntimeStateOverMonitorSocket(t *testing.T) {
@@ -263,38 +242,36 @@ func TestServiceRuntimeStateOverMonitorSocket(t *testing.T) {
 
 	client := monitorClient(t, svc, id)
 
-	watch, err := client.WatchRuntimeState(t.Context(), &cmdmanv1pb.WatchRuntimeStateRequest{})
+	watch, err := client.WatchRuntimeState(t.Context())
 	assert.NilError(t, err)
+	defer watch.Close()
 	snap, err := watch.Recv()
 	assert.NilError(t, err)
-	assert.Equal(t, snap.State.Title, "my title")
+	assert.Equal(t, snap.Title, "my title")
 
-	_, err = client.SetReportedStatus(t.Context(), &cmdmanv1pb.SetReportedStatusRequest{
-		Status: cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WAITING,
-		Detail: "needs input",
-	})
+	err = client.SetReportedStatus(t.Context(), ReportedStatusWaiting, "needs input")
 	assert.NilError(t, err)
 
 	pushed, err := watch.Recv()
 	assert.NilError(t, err)
-	assert.Equal(t, pushed.State.Status, cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WAITING)
-	assert.Equal(t, pushed.State.Detail, "needs input")
-	assert.Equal(t, pushed.State.Title, "my title")
+	assert.Equal(t, pushed.ReportedStatus, ReportedStatusWaiting)
+	assert.Equal(t, pushed.Detail, "needs input")
+	assert.Equal(t, pushed.Title, "my title")
 
-	reported, err := client.GetReportedStatus(t.Context(), &cmdmanv1pb.GetReportedStatusRequest{})
+	status, detail, err := client.GetReportedStatus(t.Context())
 	assert.NilError(t, err)
-	assert.Equal(t, reported.Status, cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WAITING)
-	assert.Equal(t, reported.Detail, "needs input")
+	assert.Equal(t, status, ReportedStatusWaiting)
+	assert.Equal(t, detail, "needs input")
 
 	live := svc.RuntimeStates(t.Context(), entries, RuntimeStatesOption{Timeout: time.Second})[id]
 	assert.Equal(t, live.Status, ReportedStatusWaiting)
 	assert.Equal(t, live.Detail, "needs input")
 
-	_, err = client.DeleteReportedStatus(t.Context(), &cmdmanv1pb.DeleteReportedStatusRequest{})
+	err = client.DeleteReportedStatus(t.Context())
 	assert.NilError(t, err)
-	reported, err = client.GetReportedStatus(t.Context(), &cmdmanv1pb.GetReportedStatusRequest{})
+	status, _, err = client.GetReportedStatus(t.Context())
 	assert.NilError(t, err)
-	assert.Equal(t, reported.Status, cmdmanv1pb.ReportedStatus_REPORTED_STATUS_UNSPECIFIED)
+	assert.Equal(t, status, "")
 }
 
 func TestServiceReportedStatusWithoutTty(t *testing.T) {
@@ -304,17 +281,14 @@ func TestServiceReportedStatusWithoutTty(t *testing.T) {
 	defer svc.Close()
 	client := monitorClient(t, svc, id)
 
-	_, err := client.SetReportedStatus(t.Context(), &cmdmanv1pb.SetReportedStatusRequest{
-		Status: cmdmanv1pb.ReportedStatus_REPORTED_STATUS_DONE,
-	})
+	err := client.SetReportedStatus(t.Context(), ReportedStatusDone, "")
 	assert.NilError(t, err)
 
-	resp, err := client.Status(t.Context(), &cmdmanv1pb.StatusRequest{})
+	resp, err := client.Status(t.Context())
 	assert.NilError(t, err)
-	assert.Equal(t, resp.RuntimeState.Status, cmdmanv1pb.ReportedStatus_REPORTED_STATUS_DONE)
+	assert.Equal(t, resp.Runtime.ReportedStatus, ReportedStatusDone)
 
-	_, err = client.SetReportedStatus(t.Context(), &cmdmanv1pb.SetReportedStatusRequest{
-		Status: cmdmanv1pb.ReportedStatus_REPORTED_STATUS_UNSPECIFIED,
-	})
-	assert.Equal(t, status.Code(err), codes.InvalidArgument)
+	err = client.SetReportedStatus(t.Context(), "", "")
+	var remote *monitor.RemoteError
+	assert.Assert(t, errors.As(err, &remote), "err = %v", err)
 }

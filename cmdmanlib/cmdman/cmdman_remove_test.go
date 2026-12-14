@@ -14,12 +14,10 @@ import (
 	"testing"
 	"time"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/wire"
 	"github.com/ngicks/go-common/contextkey"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"gotest.tools/v3/assert"
 )
 
@@ -27,7 +25,7 @@ import (
 // timeout and flips the command to exited, or fails the stop when stopErr is
 // set.
 type stopMonitor struct {
-	cmdmanv1pb.UnimplementedCommandMonitorServiceServer
+	unimplementedMonitor
 	st      *store.Store
 	id      string
 	stopErr error
@@ -37,23 +35,17 @@ type stopMonitor struct {
 	timeouts []time.Duration
 }
 
-func (f *stopMonitor) Stop(
-	_ context.Context,
-	req *cmdmanv1pb.StopRequest,
-) (*cmdmanv1pb.StopResponse, error) {
+func (f *stopMonitor) Stop(_ context.Context, call wire.Monitor_stop) error {
+	req := call.Args()
 	f.mu.Lock()
-	f.signals = append(f.signals, req.Signal)
-	f.timeouts = append(f.timeouts, req.GetTimeout().AsDuration())
+	f.signals = append(f.signals, req.Signal())
+	f.timeouts = append(f.timeouts, time.Duration(req.TimeoutNanos()))
 	f.mu.Unlock()
 	if f.stopErr != nil {
-		return nil, f.stopErr
+		return f.stopErr
 	}
 	exitCode := 143
-	err := f.st.UpdateCommandState(f.id, model.EventTypeExited, &exitCode, &model.CommandState{})
-	if err != nil {
-		return nil, err
-	}
-	return &cmdmanv1pb.StopResponse{}, nil
+	return f.st.UpdateCommandState(f.id, model.EventTypeExited, &exitCode, &model.CommandState{})
 }
 
 func (f *stopMonitor) received() []int32 {
@@ -144,7 +136,7 @@ func TestServiceRemoveForce(t *testing.T) {
 		},
 		{
 			name:        "kills a monitor that fails the stop",
-			stopErr:     status.Error(codes.Internal, "stop failed"),
+			stopErr:     errors.New("stop failed"),
 			wantKilled:  true,
 			wantSignals: []int32{int32(syscall.SIGTERM)},
 		},

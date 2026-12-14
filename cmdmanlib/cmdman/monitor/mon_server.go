@@ -4,31 +4,377 @@ import (
 	"context"
 	"encoding"
 	"errors"
+	"fmt"
 	"io"
 	"syscall"
+	"time"
+	"unicode/utf8"
 
-	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
+	"capnproto.org/go/capnp/v3/flowcontrol"
+
 	"github.com/ngicks/cmdman/cmdmanlib/internal/libver"
 	"github.com/ngicks/cmdman/common/logdriver"
-	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/timestamppb"
+	"github.com/ngicks/cmdman/common/wire"
 )
 
+// streamFlowLimit bounds the bytes of streamed records a subscriber has not
+// acknowledged yet. A flow limiter fails a single message larger than the
+// limit, so the limit sits well above the largest record: a log line is cut
+// from one read of the command's output (outputReadSize), and a runtime state
+// carries a few strings of at most maxStreamedText each.
+const streamFlowLimit = 1 << 20
+
+// maxStreamedText caps each string of a streamed runtime state. A title or a
+// working directory comes from the command's output, which bounds neither.
+const maxStreamedText = 64 << 10
+
+// maxReportedDetail bounds the detail a command reports about itself.
+const maxReportedDetail = maxStreamedText
+
+// errShuttingDown answers a stream asked for while the monitor shuts down.
+var errShuttingDown = errors.New("monitor is shutting down")
+
+// monitorServer serves the Monitor capability of one control connection. Each
+// connection gets its own, so a call that blocks on one connection never holds
+// up another; the calls that stream or may block call Go for the same reason
+// within a connection.
 type monitorServer struct {
-	pb.UnimplementedCommandMonitorServiceServer
 	monitor *Monitor
+	// conn is the connection the server serves, the key the monitor tracks it
+	// under.
+	conn io.Closer
+	// connDone is closed once the connection is gone. A handler waiting on
+	// something other than its subscriber watches it, so a subscriber that went
+	// away ends the handler even while no record flows.
+	connDone <-chan struct{}
+}
+
+// callContext derives a context for one call that ends with the call, the
+// connection, or the monitor's serving.
+func (s *monitorServer) callContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	stopConn := context.AfterFunc(s.monitor.serving.ctx, cancel)
+	go func() {
+		select {
+		case <-s.connDone:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() {
+		stopConn()
+		cancel()
+	}
+}
+
+func (s *monitorServer) Version(_ context.Context, call wire.Monitor_version) error {
+	res, err := call.AllocResults()
+	if err != nil {
+		return err
+	}
+	res.SetProtocolVersion(wire.ProtocolVersion)
+	if err := res.SetLibraryVersion(libver.Version); err != nil {
+		return err
+	}
+	return res.SetBinaryVersion(s.monitor.binaryVersion)
+}
+
+func (s *monitorServer) Status(_ context.Context, call wire.Monitor_status) error {
+	res, err := call.AllocResults()
+	if err != nil {
+		return err
+	}
+	state, exitCode, pid := s.monitor.GetState()
+	if err := res.SetState(string(state)); err != nil {
+		return err
+	}
+	res.SetExitCode(int32(exitCode))
+	res.SetPid(int32(pid))
+	rs, err := res.NewRuntime()
+	if err != nil {
+		return err
+	}
+	return encodeRuntimeState(rs, s.monitor.runtimeState.snapshot().view())
+}
+
+func (s *monitorServer) Stop(_ context.Context, call wire.Monitor_stop) error {
+	call.Go()
+	args := call.Args()
+	return s.monitor.StopProcess(
+		syscall.Signal(args.Signal()),
+		time.Duration(args.TimeoutNanos()),
+	)
+}
+
+func (s *monitorServer) Signal(_ context.Context, call wire.Monitor_signal) error {
+	return s.monitor.SignalProcess(syscall.Signal(call.Args().Signal()))
+}
+
+func (s *monitorServer) WriteStdin(ctx context.Context, call wire.Monitor_writeStdin) error {
+	// A PTY write blocks for as long as the child stops draining its input.
+	call.Go()
+	data, err := call.Args().Data()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := s.callContext(ctx)
+	defer cancel()
+	return s.monitor.QueueStdin(ctx, data)
+}
+
+func (s *monitorServer) Resize(_ context.Context, call wire.Monitor_resize) error {
+	args := call.Args()
+	return s.monitor.Resize(args.Rows(), args.Cols())
+}
+
+func (s *monitorServer) PtySize(_ context.Context, call wire.Monitor_ptySize) error {
+	res, err := call.AllocResults()
+	if err != nil {
+		return err
+	}
+	rows, cols, ok := s.monitor.PtySize()
+	res.SetRows(rows)
+	res.SetCols(cols)
+	res.SetOk(ok)
+	return nil
+}
+
+// CaptureScreen renders the screen mirror the monitor keeps for a TTY command.
+//
+// Unlike attach, the content is not run through the hook filter. Attach
+// forwards the bytes the command wrote, so a blocked sequence would otherwise
+// reach the viewer verbatim; capture output is built from the emulator's cells
+// instead, so no raw sequence of the command's survives into it to be blocked.
+func (s *monitorServer) CaptureScreen(_ context.Context, call wire.Monitor_captureScreen) error {
+	call.Go()
+	req, err := call.Args().Opts()
+	if err != nil {
+		return err
+	}
+	opts := captureOptions{
+		escapes:                req.Escapes(),
+		altScreen:              req.AltScreen(),
+		quiet:                  req.Quiet(),
+		preserveTrailingSpaces: req.PreserveTrailingSpaces(),
+		start:                  int(req.StartLine()),
+		startSet:               req.HasStart(),
+		startWholeHistory:      req.StartExtreme(),
+		end:                    int(req.EndLine()),
+		endSet:                 req.HasEnd(),
+		endWholeScreen:         req.EndExtreme(),
+	}
+
+	// capture reads the emulator without locking, and every emulator write
+	// happens under outputMu; the tracker itself is swapped under that lock on
+	// each run, so it is read inside the section rather than before it.
+	s.monitor.outputMu.Lock()
+	content, err := s.monitor.screen.capture(opts)
+	s.monitor.outputMu.Unlock()
+
+	res, aerr := call.AllocResults()
+	if aerr != nil {
+		return aerr
+	}
+	switch {
+	case errors.Is(err, errNoAltScreen):
+		// A non-TTY command has no mirror at all, so it lands on the branch
+		// below instead of here.
+		return res.SetUnavailableReason("command has no alternate screen")
+	case errors.Is(err, errScreenUnavailable):
+		return res.SetUnavailableReason("terminal screen unavailable")
+	case err != nil:
+		return fmt.Errorf("capture screen: %w", err)
+	}
+	return res.SetContent(content)
+}
+
+func (s *monitorServer) SetReportedStatus(
+	_ context.Context,
+	call wire.Monitor_setReportedStatus,
+) error {
+	args := call.Args()
+	reported, ok := reportedStatusFromWire(args.Status())
+	if !ok || reported == reportedStatusNone {
+		// Clearing is deleteReportedStatus, so an unset status here is a bug in
+		// the caller, not a request to clear.
+		return fmt.Errorf("unknown status %v", args.Status())
+	}
+	detail, err := args.Detail()
+	if err != nil {
+		return err
+	}
+	if len(detail) > maxReportedDetail {
+		return fmt.Errorf("detail is %d bytes, more than %d", len(detail), maxReportedDetail)
+	}
+	s.monitor.runtimeState.setReport(reported, detail)
+	return nil
+}
+
+func (s *monitorServer) GetReportedStatus(
+	_ context.Context,
+	call wire.Monitor_getReportedStatus,
+) error {
+	res, err := call.AllocResults()
+	if err != nil {
+		return err
+	}
+	snap := s.monitor.runtimeState.snapshot()
+	res.SetStatus(wireReportedStatus(snap.Status))
+	return res.SetDetail(snap.Detail)
+}
+
+func (s *monitorServer) DeleteReportedStatus(
+	context.Context,
+	wire.Monitor_deleteReportedStatus,
+) error {
+	s.monitor.runtimeState.clearReport()
+	return nil
+}
+
+// SubscribeLogs sends the current log offset, then every live log record,
+// until the monitor stops supervising.
+func (s *monitorServer) SubscribeLogs(ctx context.Context, call wire.Monitor_subscribeLogs) error {
+	call.Go()
+	if !s.monitor.serving.beginStream(s.conn) {
+		return errShuttingDown
+	}
+	defer s.monitor.serving.endStream()
+	ctx, cancel := s.callContext(ctx)
+	defer cancel()
+
+	sink := call.Args().Sink().AddRef()
+	defer sink.Release()
+	sink.SetFlowLimiter(flowcontrol.NewFixedLimiter(streamFlowLimit))
+
+	sub := s.monitor.subscribeOutput()
+	defer sub.Unsub()
+
+	offset, err := marshalOffset(sub.Offset)
+	if err != nil {
+		return err
+	}
+	err = sink.Offset(ctx, func(p wire.LogSink_offset_Params) error {
+		if err := p.SetDriver(string(s.monitor.cfg.LogDriver)); err != nil {
+			return err
+		}
+		return p.SetOffset(offset)
+	})
+	if err != nil {
+		return err
+	}
+
+	for done := false; !done; {
+		select {
+		case line, ok := <-sub.Records:
+			if !ok {
+				done = true
+				break
+			}
+			err := sink.Line(ctx, func(p wire.LogSink_line_Params) error {
+				l, err := p.NewLine()
+				if err != nil {
+					return err
+				}
+				return encodeLogLine(l, line)
+			})
+			if err != nil {
+				return err
+			}
+		case state, ok := <-sub.StateChanges:
+			if !ok || !isMonitorActiveState(state.State) {
+				done = true
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
+	return endStream(ctx, sink.WaitStreaming, func() error {
+		f, release := sink.Done(ctx, nil)
+		defer release()
+		_, err := f.Struct()
+		return err
+	})
+}
+
+// WatchRuntimeState sends the runtime state, the current one first and then
+// one per change, until the monitor stops supervising.
+func (s *monitorServer) WatchRuntimeState(
+	ctx context.Context,
+	call wire.Monitor_watchRuntimeState,
+) error {
+	call.Go()
+	if !s.monitor.serving.beginStream(s.conn) {
+		return errShuttingDown
+	}
+	defer s.monitor.serving.endStream()
+	ctx, cancel := s.callContext(ctx)
+	defer cancel()
+
+	sink := call.Args().Sink().AddRef()
+	defer sink.Release()
+	sink.SetFlowLimiter(flowcontrol.NewFixedLimiter(streamFlowLimit))
+
+	states, unsubState := s.monitor.subscribeStateChange()
+	defer unsubState()
+
+	err := streamRuntimeState(
+		ctx,
+		s.monitor.runtimeState,
+		states,
+		defaultTitleThrottleInterval,
+		func(v runtimeView) error {
+			return sink.State(ctx, func(p wire.RuntimeStateSink_state_Params) error {
+				rs, err := p.NewState()
+				if err != nil {
+					return err
+				}
+				v.Title = truncateText(v.Title, maxStreamedText)
+				v.Cwd = truncateText(v.Cwd, maxStreamedText)
+				v.Detail = truncateText(v.Detail, maxStreamedText)
+				return encodeRuntimeState(rs, v)
+			})
+		},
+	)
+	if err != nil {
+		return err
+	}
+	return endStream(ctx, sink.WaitStreaming, func() error {
+		f, release := sink.Done(ctx, nil)
+		defer release()
+		_, err := f.Struct()
+		return err
+	})
+}
+
+// endStream waits until the subscriber took every record, then tells it the
+// stream is over. Neither wait watches a context of its own, and the connection
+// cannot shut down while a handler is parked in them, so they run aside and ctx
+// cuts the handler loose: the shutdown, or the subscriber going away, then
+// fails them.
+func endStream(ctx context.Context, waitStreaming, done func() error) error {
+	ch := make(chan error, 1)
+	go func() {
+		if err := waitStreaming(); err != nil {
+			ch <- err
+			return
+		}
+		ch <- done()
+	}()
+	select {
+	case err := <-ch:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 type monitorSubscription struct {
-	Records       <-chan logdriver.LogLine
-	StateChanges  <-chan monitorStateChange
-	unsubRecords  func()
-	unsubState    func()
-	Offset        any
-	Scrollback    []byte
-	TerminalState []byte
+	Records      <-chan logdriver.LogLine
+	StateChanges <-chan monitorStateChange
+	unsubRecords func()
+	unsubState   func()
+	Offset       any
 }
 
 func (s monitorSubscription) Unsub() {
@@ -40,217 +386,24 @@ func (s monitorSubscription) Unsub() {
 	}
 }
 
-func (m *Monitor) subscribeOutput(scrollback bool) monitorSubscription {
+// subscribeOutput subscribes to the live log records and captures the log
+// offset they start after. Both happen under outputMu, so the offset and the
+// first record meet exactly.
+func (m *Monitor) subscribeOutput() monitorSubscription {
 	m.outputMu.Lock()
-	defer m.outputMu.Unlock()
 	records, unsub := m.outputBridge.Subscribe()
 	var offset any
 	if ow, ok := m.logWriter.(logdriver.OffsetWriter); ok {
 		offset = ow.CurrentOffset()
 	}
+	m.outputMu.Unlock()
 	sub := monitorSubscription{
 		Records:      records,
 		unsubRecords: unsub,
 		Offset:       offset,
 	}
-	if scrollback {
-		// For a TTY command, hand over a coherent snapshot of the current screen
-		// from the server-side mirror; it reconstructs exactly regardless of ring
-		// rotation. Fall back to raw ring bytes when the mirror is absent or a vt
-		// hazard disabled it.
-		if m.cfg.Tty {
-			sub.Scrollback = m.screen.snapshot()
-		}
-		if sub.Scrollback == nil {
-			sub.Scrollback = m.ring.Bytes()
-		}
-		sub.TerminalState = m.terminalState.Replay()
-		runtime := m.runtimeState.snapshot()
-		if runtime.TitleSet {
-			sub.TerminalState = append(
-				sub.TerminalState,
-				ansi.SetWindowTitle(runtime.Title)...,
-			)
-		}
-		if runtime.CwdSet {
-			// The payload goes back out byte for byte. It was sanitized when it
-			// was latched, and re-encoding it through a URL type would rewrite
-			// what the command actually sent; a payload the terminal cannot
-			// parse is the terminal's to ignore, not ours to repair. The
-			// terminator is ST rather than BEL: the seed makes this sequence
-			// part of every replay, and a viewer that blocks bells must not
-			// receive a stray 0x07 from the monitor itself.
-			sub.TerminalState = append(
-				sub.TerminalState,
-				"\x1b]7;"+runtime.Cwd+"\x1b\\"...,
-			)
-		}
-	}
 	sub.StateChanges, sub.unsubState = m.subscribeStateChange()
 	return sub
-}
-
-func (s *monitorServer) Attach(stream pb.CommandMonitorService_AttachServer) error {
-	// Before anything that can fail: an attach clears the bell (D11), and the
-	// paired end must run even when the stream dies on its first Send.
-	s.monitor.runtimeState.attachBegin()
-	defer s.monitor.runtimeState.attachEnd()
-
-	sub := s.monitor.subscribeOutput(true)
-	defer sub.Unsub()
-
-	// Blocked sequences are removed here rather than at ingest, so the ring
-	// buffer, the log file, and the monitor's own capture keep what the command
-	// actually wrote (D40). The filter is per-stream because it carries parse
-	// state across chunks; the block set is sampled once, so an attach that
-	// outlives a restart keeps the hook config it opened with until it
-	// reattaches.
-	//
-	// The filter starts at ground, and so does the viewer it feeds: a sequence
-	// straddling the subscription point had its opening bytes written before
-	// this attach existed, so its tail is visible text to the viewer's own
-	// terminal with or without a filter in the way. The filter tracks that
-	// terminal rather than diverging from it, which is why starting at ground
-	// is right and not merely convenient. Nothing is missed between the two
-	// either: subscribeOutput takes outputMu, and logCommandOutput holds it
-	// while writing both the ring and the broadcaster, so the snapshot below
-	// and the first live record meet exactly - no gap, no overlap.
-	filter := newHookFilter(s.monitor.hooks.blocks())
-
-	// Report the current PTY size first so a viewer sizes its terminal emulator
-	// to the command's actual render dimensions before processing scrollback.
-	if rows, cols, ok := s.monitor.PtySize(); ok {
-		if err := stream.Send(&pb.AttachResponse{
-			Resize: &pb.ResizeEvent{Rows: uint32(rows), Cols: uint32(cols)},
-		}); err != nil {
-			return err
-		}
-	}
-
-	if scrollback := filter.filter(sub.Scrollback); len(scrollback) > 0 {
-		if err := stream.Send(&pb.AttachResponse{Stdout: scrollback}); err != nil {
-			return err
-		}
-	}
-	if terminalState := filter.filter(sub.TerminalState); len(terminalState) > 0 {
-		if err := stream.Send(&pb.AttachResponse{Stdout: terminalState}); err != nil {
-			return err
-		}
-	}
-
-	// The stdin/resize reader is registered on Monitor.wg, not joined
-	// in-handler: stream.Recv blocks until either the client sends a
-	// message or the gRPC framework cancels the stream context, and the
-	// framework only cancels the context after this handler returns. So
-	// joining the reader here would deadlock when the handler tries to
-	// exit because the command died (e.g. Ctrl-C). Monitor.wg lets the
-	// supervisor join all such per-request goroutines once GracefulStop
-	// has torn down the streams.
-	errCh := make(chan error, 1)
-	s.monitor.wg.Go(func() {
-		for {
-			msg, err := stream.Recv()
-			if err != nil {
-				select {
-				case errCh <- err:
-				default:
-				}
-				return
-			}
-			switch input := msg.Input.(type) {
-			case *pb.AttachRequest_Stdin:
-				if err := s.monitor.QueueStdin(stream.Context(), input.Stdin); err != nil {
-					select {
-					case errCh <- err:
-					default:
-					}
-					return
-				}
-			case *pb.AttachRequest_Resize:
-				s.monitor.Resize(
-					uint16(input.Resize.Rows),
-					uint16(input.Resize.Cols),
-				)
-			}
-		}
-	})
-
-	for {
-		select {
-		case line, ok := <-sub.Records:
-			if !ok {
-				return nil
-			}
-			data := filter.filter(line.Line)
-			if len(data) == 0 {
-				// The whole chunk was a blocked sequence.
-				continue
-			}
-			if err := stream.Send(&pb.AttachResponse{Stdout: data}); err != nil {
-				return err
-			}
-		case err := <-errCh:
-			if err == io.EOF {
-				return nil
-			}
-			return err
-		case state, ok := <-sub.StateChanges:
-			if !ok {
-				return nil
-			}
-			if !isMonitorActiveState(state.State) {
-				return nil
-			}
-		case <-stream.Context().Done():
-			return stream.Context().Err()
-		}
-	}
-}
-
-func (s *monitorServer) Subscribe(
-	_ *pb.SubscribeRequest,
-	stream pb.CommandMonitorService_SubscribeServer,
-) error {
-	sub := s.monitor.subscribeOutput(false)
-	defer sub.Unsub()
-
-	offsetBytes, err := marshalOffset(sub.Offset)
-	if err != nil {
-		return err
-	}
-	if err := stream.Send(&pb.SubscribeResponse{
-		Event: &pb.SubscribeResponse_Offset{
-			Offset: &pb.SubscribeOffset{
-				Driver: string(s.monitor.cfg.LogDriver),
-				Offset: offsetBytes,
-			},
-		},
-	}); err != nil {
-		return err
-	}
-
-	for {
-		select {
-		case line, ok := <-sub.Records:
-			if !ok {
-				return nil
-			}
-			if err := stream.Send(&pb.SubscribeResponse{
-				Event: &pb.SubscribeResponse_Line{Line: logLineToProto(line)},
-			}); err != nil {
-				return err
-			}
-		case state, ok := <-sub.StateChanges:
-			if !ok {
-				return nil
-			}
-			if !isMonitorActiveState(state.State) {
-				return nil
-			}
-		case <-stream.Context().Done():
-			return stream.Context().Err()
-		}
-	}
 }
 
 func marshalOffset(offset any) ([]byte, error) {
@@ -263,199 +416,74 @@ func marshalOffset(offset any) ([]byte, error) {
 	return nil, nil
 }
 
-func logLineToProto(line logdriver.LogLine) *pb.LogLine {
-	return &pb.LogLine{
-		Time:    timestamppb.New(line.Time),
-		Stream:  protoLogStream(line.Stream),
-		Partial: line.Partial,
-		Line:    line.Line,
+func encodeLogLine(l wire.LogLine, line logdriver.LogLine) error {
+	if !line.Time.IsZero() {
+		l.SetTimeUnixNanos(line.Time.UnixNano())
 	}
+	l.SetStream(wireLogStream(line.Stream))
+	l.SetPartial(line.Partial)
+	return l.SetLine(line.Line)
 }
 
-func protoLogStream(s logdriver.Stream) pb.LogStream {
+func wireLogStream(s logdriver.Stream) wire.LogStream {
 	switch s {
 	case logdriver.StreamStdout, "":
-		return pb.LogStream_LOG_STREAM_STDOUT
+		return wire.LogStream_stdout
 	case logdriver.StreamStderr:
-		return pb.LogStream_LOG_STREAM_STDERR
+		return wire.LogStream_stderr
 	default:
-		return pb.LogStream_LOG_STREAM_UNSPECIFIED
+		return wire.LogStream_unspecified
 	}
 }
 
-func (s *monitorServer) WriteStdin(
-	ctx context.Context,
-	req *pb.WriteStdinRequest,
-) (*pb.WriteStdinResponse, error) {
-	if err := s.monitor.QueueStdin(ctx, req.Stdin); err != nil {
-		return nil, err
+// truncateText cuts s to at most n bytes without splitting a UTF-8 sequence.
+func truncateText(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	return &pb.WriteStdinResponse{}, nil
-}
-
-func (s *monitorServer) Signal(
-	_ context.Context,
-	req *pb.SignalRequest,
-) (*pb.SignalResponse, error) {
-	if err := s.monitor.SignalProcess(syscall.Signal(req.Signal)); err != nil {
-		return nil, err
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
 	}
-	return &pb.SignalResponse{}, nil
+	return s[:n]
 }
 
-func (s *monitorServer) Stop(_ context.Context, req *pb.StopRequest) (*pb.StopResponse, error) {
-	err := s.monitor.StopProcess(syscall.Signal(req.Signal), req.GetTimeout().AsDuration())
-	if err != nil {
-		return nil, err
+func encodeRuntimeState(rs wire.RuntimeState, v runtimeView) error {
+	if err := rs.SetTitle(v.Title); err != nil {
+		return err
 	}
-	return &pb.StopResponse{}, nil
-}
-
-func (s *monitorServer) Status(_ context.Context, _ *pb.StatusRequest) (*pb.StatusResponse, error) {
-	state, exitCode, pid := s.monitor.GetState()
-	return &pb.StatusResponse{
-		State:        string(state),
-		ExitCode:     int32(exitCode),
-		Pid:          int32(pid),
-		RuntimeState: protoRuntimeState(s.monitor.runtimeState.snapshot().view()),
-	}, nil
-}
-
-func (s *monitorServer) Version(context.Context, *pb.VersionRequest) (*pb.VersionResponse, error) {
-	return &pb.VersionResponse{
-		LibraryVersion: libver.Version,
-		BinaryVersion:  s.monitor.binaryVersion,
-	}, nil
-}
-
-func (s *monitorServer) WatchRuntimeState(
-	_ *pb.WatchRuntimeStateRequest,
-	stream pb.CommandMonitorService_WatchRuntimeStateServer,
-) error {
-	// End the stream once the monitor stops supervising, the way Attach and
-	// Subscribe do: a handler parked forever would block GracefulStop.
-	states, unsubState := s.monitor.subscribeStateChange()
-	defer unsubState()
-
-	return streamRuntimeState(
-		stream.Context(),
-		s.monitor.runtimeState,
-		states,
-		defaultTitleThrottleInterval,
-		func(v runtimeView) error {
-			return stream.Send(&pb.WatchRuntimeStateResponse{State: protoRuntimeState(v)})
-		},
-	)
-}
-
-func (s *monitorServer) SetReportedStatus(
-	_ context.Context,
-	req *pb.SetReportedStatusRequest,
-) (*pb.SetReportedStatusResponse, error) {
-	reported, ok := reportedStatusFromProto(req.Status)
-	if !ok || reported == reportedStatusNone {
-		// Clearing is DeleteReportedStatus, so an unset status here is a bug in
-		// the caller, not a request to clear.
-		return nil, status.Errorf(codes.InvalidArgument, "unknown status %v", req.Status)
+	if err := rs.SetCwd(v.Cwd); err != nil {
+		return err
 	}
-	s.monitor.runtimeState.setReport(reported, req.Detail)
-	return &pb.SetReportedStatusResponse{}, nil
-}
-
-func (s *monitorServer) GetReportedStatus(
-	_ context.Context,
-	_ *pb.GetReportedStatusRequest,
-) (*pb.GetReportedStatusResponse, error) {
-	snap := s.monitor.runtimeState.snapshot()
-	return &pb.GetReportedStatusResponse{
-		Status: protoReportedStatus(snap.Status),
-		Detail: snap.Detail,
-	}, nil
-}
-
-func (s *monitorServer) DeleteReportedStatus(
-	_ context.Context,
-	_ *pb.DeleteReportedStatusRequest,
-) (*pb.DeleteReportedStatusResponse, error) {
-	s.monitor.runtimeState.clearReport()
-	return &pb.DeleteReportedStatusResponse{}, nil
-}
-
-// CaptureScreen renders the screen mirror the monitor keeps for a TTY command.
-//
-// Unlike Attach, the response is not run through the hook filter. Attach
-// forwards the bytes the command wrote, so a blocked sequence would otherwise
-// reach the viewer verbatim; capture output is built from the emulator's cells
-// instead, so no raw sequence of the command's survives into it to be blocked.
-func (s *monitorServer) CaptureScreen(
-	_ context.Context,
-	req *pb.CaptureScreenRequest,
-) (*pb.CaptureScreenResponse, error) {
-	opts := captureOptions{
-		escapes:                req.Escapes,
-		altScreen:              req.AltScreen,
-		quiet:                  req.Quiet,
-		preserveTrailingSpaces: req.PreserveTrailingSpaces,
-		start:                  int(req.StartLine),
-		startSet:               req.HasStart,
-		startWholeHistory:      req.StartExtreme,
-		end:                    int(req.EndLine),
-		endSet:                 req.HasEnd,
-		endWholeScreen:         req.EndExtreme,
+	rs.SetStatus(wireReportedStatus(v.Status))
+	if err := rs.SetDetail(v.Detail); err != nil {
+		return err
 	}
-
-	// capture reads the emulator without locking, and every emulator write
-	// happens under outputMu; the tracker itself is swapped under that lock on
-	// each run, so it is read inside the section rather than before it.
-	s.monitor.outputMu.Lock()
-	content, err := s.monitor.screen.capture(opts)
-	s.monitor.outputMu.Unlock()
-
-	switch {
-	case errors.Is(err, errNoAltScreen):
-		// A non-TTY command has no mirror at all, so it lands on the branch
-		// below instead of here.
-		return nil, status.Error(codes.FailedPrecondition, "command has no alternate screen")
-	case errors.Is(err, errScreenUnavailable):
-		return nil, status.Error(codes.FailedPrecondition, "terminal screen unavailable")
-	case err != nil:
-		return nil, status.Errorf(codes.Internal, "capture screen: %v", err)
-	}
-	return &pb.CaptureScreenResponse{Content: content}, nil
+	rs.SetBellUnread(v.BellUnread)
+	return nil
 }
 
-func protoRuntimeState(v runtimeView) *pb.RuntimeState {
-	return &pb.RuntimeState{
-		Title:      v.Title,
-		Cwd:        v.Cwd,
-		Status:     protoReportedStatus(v.Status),
-		Detail:     v.Detail,
-		BellUnread: v.BellUnread,
-	}
-}
-
-func protoReportedStatus(s reportedStatus) pb.ReportedStatus {
+func wireReportedStatus(s reportedStatus) wire.ReportedStatus {
 	switch s {
 	case reportedStatusWorking:
-		return pb.ReportedStatus_REPORTED_STATUS_WORKING
+		return wire.ReportedStatus_working
 	case reportedStatusWaiting:
-		return pb.ReportedStatus_REPORTED_STATUS_WAITING
+		return wire.ReportedStatus_waiting
 	case reportedStatusDone:
-		return pb.ReportedStatus_REPORTED_STATUS_DONE
+		return wire.ReportedStatus_done
 	default:
-		return pb.ReportedStatus_REPORTED_STATUS_UNSPECIFIED
+		return wire.ReportedStatus_unspecified
 	}
 }
 
-func reportedStatusFromProto(s pb.ReportedStatus) (reportedStatus, bool) {
+func reportedStatusFromWire(s wire.ReportedStatus) (reportedStatus, bool) {
 	switch s {
-	case pb.ReportedStatus_REPORTED_STATUS_WORKING:
+	case wire.ReportedStatus_working:
 		return reportedStatusWorking, true
-	case pb.ReportedStatus_REPORTED_STATUS_WAITING:
+	case wire.ReportedStatus_waiting:
 		return reportedStatusWaiting, true
-	case pb.ReportedStatus_REPORTED_STATUS_DONE:
+	case wire.ReportedStatus_done:
 		return reportedStatusDone, true
-	case pb.ReportedStatus_REPORTED_STATUS_UNSPECIFIED:
+	case wire.ReportedStatus_unspecified:
 		return reportedStatusNone, true
 	default:
 		return reportedStatusNone, false

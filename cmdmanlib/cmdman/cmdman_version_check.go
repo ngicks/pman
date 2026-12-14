@@ -2,24 +2,24 @@ package cmdman
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/ngicks/go-common/contextkey"
 	"golang.org/x/mod/semver"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/cmdmanlib/internal/libver"
+	"github.com/ngicks/cmdman/common/wire"
 )
 
 // VersionSkew describes a monitor that may not speak the protocol of the
-// caller: it links an older cmdmanlib than the caller does, or it does not
-// report its version at all. A start that observes one still succeeds.
+// caller: it links an older cmdmanlib than the caller does, it speaks another
+// protocol version, or it does not report its version at all. A start that
+// observes one still succeeds.
 type VersionSkew struct {
 	// CommandId is the command the monitor supervises.
 	CommandId string
@@ -32,6 +32,10 @@ type VersionSkew struct {
 	MonitorLibraryVersion string
 	// MonitorBinaryVersion is the version of the monitor binary itself.
 	MonitorBinaryVersion string
+	// ProtocolVersion is the protocol version of the caller.
+	ProtocolVersion uint32
+	// MonitorProtocolVersion is the protocol version the monitor speaks.
+	MonitorProtocolVersion uint32
 }
 
 // String describes the skew in one line.
@@ -41,6 +45,14 @@ func (v VersionSkew) String() string {
 			"the monitor of %s does not report its version; %s is likely older than"+
 				" this cmdman (cmdmanlib %s)",
 			v.CommandId, monitor.PmonBinaryName, v.LibraryVersion,
+		)
+	}
+	if v.MonitorProtocolVersion != v.ProtocolVersion {
+		return fmt.Sprintf(
+			"the monitor of %s (%s %s) speaks protocol version %d, this cmdman speaks %d;"+
+				" use %s and cmdman from the same release",
+			v.CommandId, monitor.PmonBinaryName, v.MonitorBinaryVersion,
+			v.MonitorProtocolVersion, v.ProtocolVersion, monitor.PmonBinaryName,
 		)
 	}
 	if !semver.IsValid(v.MonitorLibraryVersion) {
@@ -79,18 +91,18 @@ const versionCheckTimeout = 2 * time.Second
 func (s *Service) checkMonitorVersion(ctx context.Context, st *store.Store, id string) {
 	logger := contextkey.ValueSlogLoggerDefault(ctx)
 	resp, err := s.monitorVersion(ctx, st, id)
-	skew, warn, checkErr := monitorVersionSkew(libver.Version, resp, err)
+	skew, warn, checkErr := monitorVersionSkew(libver.Version, wire.ProtocolVersion, resp, err)
 	switch {
 	case checkErr != nil:
 		logger.DebugContext(ctx, "monitor version check skipped",
 			slog.String("id", id), slog.String("error", checkErr.Error()))
 		return
 	case !warn:
-		if resp.GetLibraryVersion() != libver.Version {
+		if resp.LibraryVersion != libver.Version {
 			logger.DebugContext(ctx, "monitor links a newer cmdmanlib",
 				slog.String("id", id),
 				slog.String("library_version", libver.Version),
-				slog.String("monitor_library_version", resp.GetLibraryVersion()))
+				slog.String("monitor_library_version", resp.LibraryVersion))
 		}
 		return
 	}
@@ -105,47 +117,52 @@ func (s *Service) monitorVersion(
 	ctx context.Context,
 	st *store.Store,
 	id string,
-) (*cmdmanv1pb.VersionResponse, error) {
+) (monitor.VersionInfo, error) {
 	// The state read before the spawn predates the monitor, so the socket path
 	// comes from a fresh read.
 	_, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
-		return nil, fmt.Errorf("get command state: %w", err)
+		return monitor.VersionInfo{}, fmt.Errorf("get command state: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, versionCheckTimeout)
 	defer cancel()
-	conn, err := s.connectMonitor(ctx, stateJSON)
+	client, err := s.connectMonitor(ctx, stateJSON)
 	if err != nil {
-		return nil, err
+		return monitor.VersionInfo{}, err
 	}
-	defer conn.Close()
-	return cmdmanv1pb.NewCommandMonitorServiceClient(conn).
-		Version(ctx, &cmdmanv1pb.VersionRequest{})
+	defer client.Close()
+	return client.Version(ctx)
 }
 
-// monitorVersionSkew compares what a monitor answered to the Version RPC with
-// lib, the caller's cmdmanlib version. warn reports a skew worth telling the
-// user about: an unimplemented RPC, or a monitor library that is older than
-// lib or no semantic version at all. checkErr reports that no comparison was
+// monitorVersionSkew compares what a monitor answered to the version call with
+// lib, the caller's cmdmanlib version, and protocol, the caller's protocol
+// version. warn reports a skew worth telling the user about: an unimplemented
+// call, another protocol version, or a monitor library that is older than lib
+// or no semantic version at all. checkErr reports that no comparison was
 // possible, e.g. because the monitor is gone or lib itself does not parse.
 func monitorVersionSkew(
 	lib string,
-	resp *cmdmanv1pb.VersionResponse,
+	protocol uint32,
+	resp monitor.VersionInfo,
 	err error,
 ) (skew VersionSkew, warn bool, checkErr error) {
-	skew = VersionSkew{LibraryVersion: lib}
+	skew = VersionSkew{LibraryVersion: lib, ProtocolVersion: protocol}
 	if err != nil {
-		if status.Code(err) == codes.Unimplemented {
+		if errors.Is(err, monitor.ErrUnimplemented) {
 			skew.Unreported = true
 			return skew, true, nil
 		}
 		return skew, false, err
 	}
+	skew.MonitorLibraryVersion = resp.LibraryVersion
+	skew.MonitorBinaryVersion = resp.BinaryVersion
+	skew.MonitorProtocolVersion = resp.ProtocolVersion
+	if skew.MonitorProtocolVersion != protocol {
+		return skew, true, nil
+	}
 	if !semver.IsValid(lib) {
 		return skew, false, fmt.Errorf("library version %q is not a semantic version", lib)
 	}
-	skew.MonitorLibraryVersion = resp.GetLibraryVersion()
-	skew.MonitorBinaryVersion = resp.GetBinaryVersion()
 	if !semver.IsValid(skew.MonitorLibraryVersion) {
 		return skew, true, nil
 	}

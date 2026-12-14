@@ -8,9 +8,9 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/internal/libver"
 	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/wire"
 )
 
 // writeExecutable writes an executable file named name into dir.
@@ -116,8 +116,9 @@ func TestMonitorServerVersion(t *testing.T) {
 	m := &Monitor{}
 	WithBinaryVersion("v9.9.9")(m)
 
-	resp, err := (&monitorServer{monitor: m}).Version(t.Context(), &pb.VersionRequest{})
+	resp, err := serveTestMonitor(t, m).Version(t.Context())
 	assert.NilError(t, err)
-	assert.Equal(t, resp.GetLibraryVersion(), libver.Version)
-	assert.Equal(t, resp.GetBinaryVersion(), "v9.9.9")
+	assert.Equal(t, resp.LibraryVersion, libver.Version)
+	assert.Equal(t, resp.BinaryVersion, "v9.9.9")
+	assert.Equal(t, resp.ProtocolVersion, wire.ProtocolVersion)
 }

@@ -133,7 +133,7 @@ func WithExitCommand(argv []string) RunOption {
 }
 
 // RunMonitor is the main entry point for the monitor process.
-// It reads config, starts the command, and serves gRPC until the command exits.
+// It reads config, starts the command, and serves its sockets until the command exits.
 func RunMonitor(
 	ctx context.Context,
 	id string,
@@ -163,8 +163,8 @@ func RunMonitor(
 // monitor holds, the PID lock among it, and then starts the exit command.
 func (m *Monitor) run(ctx context.Context) error {
 	err := m.serve(ctx)
-	// GracefulStop has already closed the listener and the socket file goes with
-	// it, so Close reports errors for both on every normal shutdown.
+	// stopServing has already closed the listeners, so Close reports errors for
+	// them on every normal shutdown.
 	_ = m.Close()
 	// The exit command reads the state files and takes the PID lock, so it starts
 	// only once the run end is written and the lock is free. A monitor that never
@@ -185,21 +185,19 @@ func (m *Monitor) serve(ctx context.Context) error {
 	if err := m.init(); err != nil {
 		return err
 	}
-	if err := m.listen(); err != nil {
-		return err
-	}
 	return m.start(ctx)
 }
 
 func (m *Monitor) runLoop(ctx context.Context) (err error) {
-	// The supervisor calls GracefulStop once this returns, and that waits for
-	// every in-flight RPC. Attach, Subscribe and WatchRuntimeState all park on
-	// one of these two broadcasters, so an exit that left either open would
-	// hold shutdown open forever. Both Close calls are idempotent; the paths
+	// The supervisor stops serving once this returns, and that waits a while
+	// for the streams to finish. Attach clients, log subscriptions and
+	// runtime-state watches all park on the output or the state broadcast, so
+	// an exit that left either open would make every shutdown wait out its
+	// grace. Both Close calls are idempotent; the paths
 	// below still close outputBridge first, where closing it before the exit is
 	// announced lets a viewer drain the output the run ended with.
 	defer func() {
-		m.outputBridge.Close()
+		m.closeOutput()
 		m.stateChangeBridge.Close()
 	}()
 
@@ -252,7 +250,7 @@ func (m *Monitor) runLoop(ctx context.Context) (err error) {
 				// an empty FinishedAt is what tells the fold not to auto-remove the
 				// command for it. FinishedAt may still hold an earlier run's end.
 				m.stateJSON.FinishedAt = ""
-				m.outputBridge.Close()
+				m.closeOutput()
 				m.setExited(-1)
 				return nil
 			}
@@ -286,7 +284,7 @@ func (m *Monitor) runLoop(ctx context.Context) (err error) {
 		}
 	}
 
-	m.outputBridge.Close()
+	m.closeOutput()
 	m.setExited(exitCode)
 	return nil
 }
@@ -671,6 +669,17 @@ func (m *Monitor) wirePipe(
 	}, nil
 }
 
+// outputReadSize is the most one read of the command's output returns, and so
+// the largest log line or attach chunk the monitor produces.
+const outputReadSize = 32 << 10
+
+// closeOutput ends the run's output for every live viewer: the log
+// subscribers and the attach clients.
+func (m *Monitor) closeOutput() {
+	m.outputBridge.Close()
+	m.attachHub.close()
+}
+
 // readOutput reads f to its end on a goroutine of its own and hands every chunk
 // to the run's output tagged with gen. The channel it returns is closed once
 // the read is over; it is a channel and not an errgroup or a WaitGroup because
@@ -683,7 +692,7 @@ func (m *Monitor) readOutput(
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		buf := make([]byte, 32*1024)
+		buf := make([]byte, outputReadSize)
 		for {
 			n, err := f.Read(buf)
 			if n > 0 {
@@ -763,6 +772,7 @@ func (m *Monitor) logCommandOutput(gen uint64, stream logdriver.Stream, data []b
 		}
 		m.outputBridge.Send(line)
 	}
+	m.attachHub.send(data)
 	// Mirror TTY output into the server-side screen last, so a vt hazard never
 	// delays the ring/log/broadcaster writes above. feed is panic-guarded.
 	if m.cfg.Tty {

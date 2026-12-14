@@ -4,8 +4,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"google.golang.org/protobuf/proto"
+	"capnproto.org/go/capnp/v3"
+
+	"github.com/ngicks/cmdman/common/wire"
 	"gotest.tools/v3/assert"
 )
 
@@ -195,22 +196,25 @@ func TestCommandRuntimeState_SanitizesInvalidUTF8(t *testing.T) {
 	assert.Equal(t, notif.Body, "body �")
 }
 
-// TestProtoRuntimeState_MarshalsMangledTitle pins the consequence the
-// sanitizing exists for: one invalid-UTF-8 latched string used to fail
-// proto.Marshal of every Status / WatchRuntimeState response, blanking all
-// runtime columns for the command instead of just degrading the title. The
-// mangled fragment is latched directly — the vendored parser no longer
-// produces one from a glyph title, and the guard must hold either way.
-func TestProtoRuntimeState_MarshalsMangledTitle(t *testing.T) {
+// TestEncodeRuntimeState_MangledTitle pins that one invalid-UTF-8 latched
+// string never fails the encoding of a status or runtime-state message, which
+// would blank all runtime columns for the command instead of just degrading
+// the title. The mangled fragment is latched directly — the vendored parser no
+// longer produces one from a glyph title, and the guard must hold either way.
+func TestEncodeRuntimeState_MangledTitle(t *testing.T) {
 	st, feed := runtimeStateFeed(t)
 
 	feed("\x1b]0;✳ done\x07")
 	st.latchTitle("\xe2")
 
-	_, err := proto.Marshal(&pb.StatusResponse{
-		RuntimeState: protoRuntimeState(st.snapshot().view()),
-	})
+	_, seg, err := capnp.NewMessage(capnp.SingleSegment(nil))
 	assert.NilError(t, err)
+	rs, err := wire.NewRootRuntimeState(seg)
+	assert.NilError(t, err)
+	assert.NilError(t, encodeRuntimeState(rs, st.snapshot().view()))
+	got, err := decodeRuntimeState(rs)
+	assert.NilError(t, err)
+	assert.Equal(t, got.Title, st.snapshot().Title)
 }
 
 func TestCommandRuntimeState_LatchesBell(t *testing.T) {

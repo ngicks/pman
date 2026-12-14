@@ -2,14 +2,12 @@ package cmdman
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/common/model"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	grpcstatus "google.golang.org/grpc/status"
 )
 
 // CaptureScreenRequest selects what a capture renders.
@@ -98,51 +96,41 @@ func (s *Service) CaptureScreen(
 		return nil, errNoScreenToCapture(idOrName)
 	}
 
-	conn, err := s.connectMonitor(ctx, stateJSON)
-	if err != nil {
-		return nil, fmt.Errorf("%q: %w", idOrName, err)
-	}
-	defer conn.Close()
-
-	resp, err := cmdmanv1pb.NewCommandMonitorServiceClient(conn).CaptureScreen(
-		ctx,
-		&cmdmanv1pb.CaptureScreenRequest{
-			Escapes:                req.Escapes,
-			AltScreen:              req.AltScreen,
-			Quiet:                  req.Quiet,
-			PreserveTrailingSpaces: req.PreserveTrailingSpaces,
-			HasStart:               start.set,
-			StartLine:              start.line,
-			StartExtreme:           start.extreme,
-			HasEnd:                 end.set,
-			EndLine:                end.line,
-			EndExtreme:             end.extreme,
-		},
-		// A whole-history capture of a wide, styled screen can exceed gRPC's
-		// default 4MiB receive cap; the emulator holds at most 10k history
-		// lines, so 64MiB comfortably bounds the worst case.
-		grpc.MaxCallRecvMsgSize(64<<20),
-	)
+	client, err := s.connectMonitor(ctx, stateJSON)
 	if err != nil {
 		return nil, captureScreenRPCError(idOrName, err)
 	}
-	return resp.Content, nil
+	defer client.Close()
+
+	content, reason, err := client.CaptureScreen(ctx, monitor.CaptureOptions{
+		Escapes:                req.Escapes,
+		AltScreen:              req.AltScreen,
+		Quiet:                  req.Quiet,
+		PreserveTrailingSpaces: req.PreserveTrailingSpaces,
+		HasStart:               start.set,
+		StartLine:              start.line,
+		StartExtreme:           start.extreme,
+		HasEnd:                 end.set,
+		EndLine:                end.line,
+		EndExtreme:             end.extreme,
+	})
+	if err != nil {
+		return nil, captureScreenRPCError(idOrName, err)
+	}
+	if reason != "" {
+		// The monitor writes its reasons - no alternate screen, screen
+		// unavailable - as sentences for the end user.
+		return nil, fmt.Errorf("capture screen of %q: %s", idOrName, reason)
+	}
+	return content, nil
 }
 
 // captureScreenRPCError names what a failed capture means to the user. An
 // unreachable monitor is a run that ended between the state read and the call,
-// which is the same answer as a command that was already stopped. The monitor's
-// own precondition failures - no alternate screen, screen unavailable - are
-// already written as sentences for the end user, so they are passed through
-// rather than buried under the gRPC status text.
+// which is the same answer as a command that was already stopped.
 func captureScreenRPCError(idOrName string, err error) error {
-	switch grpcstatus.Code(err) {
-	case codes.Unavailable:
+	if errors.Is(err, monitor.ErrMonitorUnavailable) {
 		return errNoScreenToCapture(idOrName)
-	case codes.FailedPrecondition:
-		return fmt.Errorf(
-			"capture screen of %q: %s", idOrName, grpcstatus.Convert(err).Message(),
-		)
 	}
 	return fmt.Errorf("capture screen of %q: %w", idOrName, err)
 }

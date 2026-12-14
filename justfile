@@ -23,8 +23,8 @@ tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
 
 # Regenerate generated sources: the partial variant of config.Config
-# (`kama run` with common/kama.yaml), the Cap'n Proto code of common/wire,
-# the protobuf code and the sqlc queries.
+# (`kama run` with common/kama.yaml), the Cap'n Proto code of common/wire
+# and the sqlc queries.
 # go generate in common is limited to config and wire because
 # common/third_party carries upstream generators whose output is not part of
 # the copies.
@@ -33,7 +33,6 @@ tidy:
 generate:
     cd common && go generate ./config
     cd common && go generate ./wire
-    cd cmdmanlib/api && buf generate
     cd cmdmanlib && go generate ./cmdman/...
 
 # Build every module, then the cmdman binary into bin/cmdman and its monitor

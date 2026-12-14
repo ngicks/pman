@@ -1,5 +1,5 @@
 // Package monitor implements the per-command monitor process: it supervises a
-// single child command, serves the command's gRPC control socket, and manages
+// single child command, serves the command's control and attach sockets, and manages
 // scrollback, log fan-out, terminal emulation, and restart policy. The Service
 // in cmdman spawns one detached monitor per command.
 package monitor
@@ -24,9 +24,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"google.golang.org/grpc"
 
-	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/eventlog"
 	"github.com/ngicks/cmdman/common/logdriver"
@@ -71,7 +69,8 @@ type Monitor struct {
 	state    model.EventType
 	exitCode int
 
-	lis net.Listener
+	lis       net.Listener
+	attachLis net.Listener
 
 	// procMu guards the per-run process state below. runOnce publishes ptmx,
 	// stdin and cmd once the child is wired and clears them once it has been
@@ -115,6 +114,7 @@ type Monitor struct {
 
 	outputMu          sync.Mutex
 	outputBridge      *broadcaster[logdriver.LogLine]
+	attachHub         *attachHub
 	stateChangeBridge *broadcaster[monitorStateChange]
 	logWriter         logdriver.Writer
 	terminalState     *terminalPaneState
@@ -135,14 +135,13 @@ type Monitor struct {
 	// scrollback that may have rotated mid-sequence. nil for non-TTY commands.
 	screen *screenTracker
 
-	grpcServer *grpc.Server
-	sockPath   string
+	sockPath       string
+	attachSockPath string
+	serving        *serveState
 
-	// wg tracks per-request goroutines spawned by RPC handlers (e.g. the
-	// Attach stream-recv pump). RPC handlers that need to spawn a helper
-	// goroutine register it here instead of joining inside the handler.
-	// The supervisor waits on this group between GracefulStop (which is
-	// what unblocks gRPC Recv calls) and resource teardown.
+	// wg joins the accept loops and the goroutine of every connection. The
+	// shutdown waits on it once it has closed the listeners and the
+	// connections, which is what ends each of them.
 	wg sync.WaitGroup
 
 	// runAnomalies collects what went wrong as the latest run ended. It is
@@ -229,7 +228,9 @@ func newMonitor(
 		Config:            cfg,
 		Logger:            logger,
 		outputBridge:      newBroadcaster[logdriver.LogLine](),
+		attachHub:         newAttachHub(),
 		stateChangeBridge: newBroadcaster[monitorStateChange](),
+		serving:           newServeState(),
 		terminalState:     newTerminalPaneState(),
 		runtimeState:      runtimeState,
 		hooks:             hooks,
@@ -343,59 +344,36 @@ func (m *Monitor) init() (err error) {
 		return fmt.Errorf("write pid file: %w", err)
 	}
 
-	// Start gRPC server.
-	m.sockPath, err = m.Config.MonitorSocketPath(m.ID)
+	m.sockPath, err = m.Config.PmonSocketPath(m.ID)
 	if err != nil {
 		return err
+	}
+	m.attachSockPath, err = m.Config.AttachSocketPath(m.ID)
+	if err != nil {
+		return err
+	}
+
+	m.cleanUp = append(m.cleanUp, cleanUp...)
+	cleanUp = nil
+
+	// The sockets listen before the state names them, so a client that read
+	// the state never finds a socket that is not there yet.
+	if err := m.listen(); err != nil {
+		return fmt.Errorf("listen socket: %w", err)
 	}
 	m.stateJSON.SocketPath = m.sockPath
 	if err := m.writeState(model.EventTypeStarting, nil); err != nil {
 		return fmt.Errorf("update state to starting: %w", err)
 	}
 
-	m.cleanUp = append(m.cleanUp, cleanUp...)
-
-	return nil
-}
-
-func (m *Monitor) listen() error {
-	lis, err := listenMonitorSocket(m.sockPath)
-	if err != nil {
-		return fmt.Errorf("listen socket: %w", err)
-	}
-	m.lis = lis
-
-	m.cleanUp = append(
-		m.cleanUp,
-		func() error {
-			return os.Remove(m.sockPath)
-		},
-		func() error {
-			return m.lis.Close()
-		},
-	)
-
 	return nil
 }
 
 func (m *Monitor) start(ctx context.Context) error {
-	m.grpcServer = grpc.NewServer()
-	pb.RegisterCommandMonitorServiceServer(m.grpcServer, &monitorServer{monitor: m})
-
-	go func() {
-		if err := m.grpcServer.Serve(m.lis); err != nil {
-			m.Logger.Error("grpc serve error", slog.String("error", err.Error()))
-		}
-	}()
-	defer func() {
-		// GracefulStop closes the listener and tears down active streams,
-		// which is what unblocks any goroutine still parked in
-		// stream.Recv() inside an RPC handler. Once that returns, every
-		// helper goroutine registered on m.wg can finish, so wait on it
-		// before any resource cleanup runs.
-		m.grpcServer.GracefulStop()
-		m.wg.Wait()
-	}()
+	m.startServing()
+	// The run loop closes the output and the state broadcasts before it
+	// returns, so the streams are already finishing by the time this runs.
+	defer m.stopServing()
 
 	// Handle SIGTERM for graceful shutdown.
 	sigCtx, sigStop := signal.NotifyContext(ctx, syscall.SIGTERM)
@@ -767,15 +745,4 @@ func (m *Monitor) GetState() (model.EventType, int, int) {
 		pid = cmd.Process.Pid
 	}
 	return state, exitCode, pid
-}
-
-func listenMonitorSocket(sockPath string) (net.Listener, error) {
-	if sockPath == "" {
-		return nil, fmt.Errorf("socket path is empty")
-	}
-	if err := os.MkdirAll(filepath.Dir(sockPath), 0o700); err != nil {
-		return nil, err
-	}
-	_ = os.Remove(sockPath)
-	return net.Listen("unix", sockPath)
 }

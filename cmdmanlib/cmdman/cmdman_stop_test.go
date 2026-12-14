@@ -12,9 +12,9 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/wire"
 )
 
 // A monitor the stop cannot reach may have ended its run cleanly since the
@@ -225,7 +225,7 @@ func TestStopWait(t *testing.T) {
 // to exited on SIGKILL only. forceKilled is what the exited state says about
 // the SIGKILL.
 type sigkillOnlyMonitor struct {
-	cmdmanv1pb.UnimplementedCommandMonitorServiceServer
+	unimplementedMonitor
 	st          *store.Store
 	id          string
 	forceKilled bool
@@ -240,28 +240,22 @@ type receivedStop struct {
 	timeout time.Duration
 }
 
-func (f *sigkillOnlyMonitor) Stop(
-	_ context.Context,
-	req *cmdmanv1pb.StopRequest,
-) (*cmdmanv1pb.StopResponse, error) {
+func (f *sigkillOnlyMonitor) Stop(_ context.Context, call wire.Monitor_stop) error {
+	req := call.Args()
 	f.mu.Lock()
 	f.stops = append(f.stops, receivedStop{
 		at:      time.Now(),
-		signal:  req.Signal,
-		timeout: req.GetTimeout().AsDuration(),
+		signal:  req.Signal(),
+		timeout: time.Duration(req.TimeoutNanos()),
 	})
 	f.mu.Unlock()
-	if syscall.Signal(req.Signal) != syscall.SIGKILL {
-		return &cmdmanv1pb.StopResponse{}, nil
+	if syscall.Signal(req.Signal()) != syscall.SIGKILL {
+		return nil
 	}
 	exitCode := 137
-	err := f.st.UpdateCommandState(f.id, model.EventTypeExited, &exitCode, &model.CommandState{
+	return f.st.UpdateCommandState(f.id, model.EventTypeExited, &exitCode, &model.CommandState{
 		ForceKilled: f.forceKilled,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &cmdmanv1pb.StopResponse{}, nil
 }
 
 func (f *sigkillOnlyMonitor) received() []receivedStop {

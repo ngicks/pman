@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"time"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/pkg/hrstr"
-	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // defaultStopTimeout is how long a stop waits for the command to go down before
@@ -330,19 +328,13 @@ func (s *Service) sendStop(
 		return err
 	}
 
-	conn, err := s.connectMonitor(ctx, stateJSON)
+	client, err := s.connectMonitor(ctx, stateJSON)
 	if err != nil {
 		return fmt.Errorf("%q: %w", id, err)
 	}
-	defer conn.Close()
+	defer client.Close()
 
-	client := cmdmanv1pb.NewCommandMonitorServiceClient(conn)
-	req := &cmdmanv1pb.StopRequest{Signal: sig}
-	if timeout > 0 {
-		req.Timeout = durationpb.New(timeout)
-	}
-	_, err = client.Stop(ctx, req)
-	return err
+	return client.Stop(ctx, sig, max(timeout, 0))
 }
 
 func (s *Service) waitForStopped(

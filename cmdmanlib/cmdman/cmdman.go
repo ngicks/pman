@@ -1,6 +1,6 @@
 // Package cmdman is the command-daemon service that backs the cmdman
 // binary: it persists command definitions, spawns per-command monitor
-// processes, and exposes control over a Unix-domain gRPC socket. The
+// processes, and controls them over their Unix-domain sockets. The
 // CLI under cmd/cmdman is a thin wiring layer on top of this package.
 package cmdman
 
@@ -14,16 +14,11 @@ import (
 	"os"
 	"sync"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/eventlog"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/go-common/contextkey"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/status"
 )
 
 type Service struct {
@@ -47,7 +42,7 @@ func NewService(cfg CmdmanConfig, opts ...ServiceOption) *Service {
 }
 
 func isMonitorUnavailable(err error) bool {
-	return status.Code(err) == codes.Unavailable
+	return errors.Is(err, monitor.ErrMonitorUnavailable)
 }
 
 // eventLog lazily opens (and caches) the process-wide event log writer.
@@ -166,70 +161,66 @@ func (s *Service) OpenAttachSession(
 	ctx context.Context,
 	idOrName string,
 ) (*Session, error) {
-	conn, err := s.connectMonitorByName(ctx, idOrName)
+	client, id, err := s.connectMonitorByName(ctx, idOrName)
 	if err != nil {
 		return nil, err
 	}
 
-	client := cmdmanv1pb.NewCommandMonitorServiceClient(conn)
-	stream, err := client.Attach(ctx)
-	if err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("attach: %w", err)
+	session := &Session{client: client}
+	// The size goes ahead of the stream: a viewer that sizes its own terminal
+	// emulator needs it before the replay.
+	if rows, cols, ok, err := client.PtySize(ctx); err == nil && ok {
+		session.sizeReport = &AttachMessage{Resize: true, Rows: int(rows), Cols: int(cols)}
 	}
 
-	return &Session{
-		conn:   conn,
-		client: client,
-		stream: stream,
-	}, nil
+	attachPath, err := s.cfg.AttachSocketPath(id)
+	if err != nil {
+		client.Close()
+		return nil, err
+	}
+	session.stream, err = monitor.DialAttach(ctx, attachPath)
+	if err != nil {
+		client.Close()
+		return nil, fmt.Errorf("attach: %w", err)
+	}
+	return session, nil
 }
 
+// connectMonitorByName resolves idOrName and connects to its monitor. It
+// returns the command's id next to the client.
 func (s *Service) connectMonitorByName(
 	ctx context.Context,
 	idOrName string,
-) (*grpc.ClientConn, error) {
+) (*monitor.Client, string, error) {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
-		return nil, fmt.Errorf("open store: %w", err)
+		return nil, "", fmt.Errorf("open store: %w", err)
 	}
 	id, _, _, err := st.GetCommandConfig(idOrName)
 	if err != nil {
-		return nil, fmt.Errorf("resolve command: %w", err)
+		return nil, "", fmt.Errorf("resolve command: %w", err)
 	}
 	_, _, stateJSON, err := s.commandState(ctx, st, id)
 	if err != nil {
-		return nil, fmt.Errorf("get state: %w", err)
+		return nil, "", fmt.Errorf("get state: %w", err)
 	}
 
-	conn, err := s.connectMonitor(ctx, stateJSON)
+	client, err := s.connectMonitor(ctx, stateJSON)
 	if err != nil {
 		if idOrName != id {
-			return nil, fmt.Errorf("%q(%q): %w", idOrName, id, err)
+			return nil, "", fmt.Errorf("%q(%q): %w", idOrName, id, err)
 		}
-		return nil, fmt.Errorf("%q: %w", id, err)
+		return nil, "", fmt.Errorf("%q: %w", id, err)
 	}
 
-	return conn, nil
+	return client, id, nil
 }
 
 func (s *Service) connectMonitor(
-	_ context.Context,
+	ctx context.Context,
 	state *model.CommandState,
-) (conn *grpc.ClientConn, err error) {
-	if state.SocketPath == "" {
-		return nil, fmt.Errorf("no socket path for command")
-	}
-
-	conn, err = grpc.NewClient(
-		"unix://"+state.SocketPath,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("connect to monitor: %w", err)
-	}
-
-	return conn, nil
+) (*monitor.Client, error) {
+	return monitor.Dial(ctx, state.SocketPath)
 }
 
 func resolveTargets(st *store.Store, args []string, labels map[string]string) ([]string, error) {

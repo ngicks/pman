@@ -236,9 +236,10 @@ func (m *Model) stopPreview() {
 		m.commands.preview.stream = nil
 	}
 	if m.commands.preview.raw != nil {
-		// Close off the update loop: a raw stream wraps a grpc attach session, and
-		// conn.Close() can block. Closing unblocks the drain goroutine (its Recv
-		// errors / Chunks() closes); the orphaned emulator is then GC'd.
+		// Close off the update loop: a raw stream wraps an attach session, whose
+		// Close tears down a control connection and can block. Closing unblocks
+		// the drain goroutine (its Recv errors / Chunks() closes); the orphaned
+		// emulator is then GC'd.
 		closeRawAsync(m.commands.preview.raw)
 		m.commands.preview.raw = nil
 	}
@@ -247,7 +248,7 @@ func (m *Model) stopPreview() {
 }
 
 // closeRawAsync releases a raw attach stream off the update loop so a blocking
-// grpc conn.Close() can never stall bubbletea's Update/View goroutine. Each
+// Close can never stall bubbletea's Update/View goroutine. Each
 // opened stream is closed exactly once (the underlying Close is idempotent).
 func closeRawAsync(s RawStream) {
 	go func(s RawStream) { _ = s.Close() }(s)

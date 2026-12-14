@@ -10,14 +10,9 @@ import (
 	"testing"
 	"time"
 
-	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/monstate"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/status"
 	"gotest.tools/v3/assert"
 )
 
@@ -181,8 +176,8 @@ func TestMonitorGracefulShutdown(t *testing.T) {
 }
 
 // A run whose config file disappears is a terminal path like any other: it must
-// close what clients park on. A stream left open would hold the GracefulStop
-// that the supervisor waits on, and the monitor would never exit.
+// close what clients park on. A stream left open would hold the shutdown for
+// its whole grace.
 func TestMonitorShutsDownWhenConfigReadFails(t *testing.T) {
 	dir := t.TempDir()
 	appCfg := testConfig(t, dir)
@@ -220,20 +215,17 @@ func TestMonitorShutsDownWhenConfigReadFails(t *testing.T) {
 		return err == nil && state == model.EventTypeRunning
 	}, "monitor never reached running")
 
-	sockPath, err := appCfg.MonitorSocketPath(id)
+	sockPath, err := appCfg.PmonSocketPath(id)
 	assert.NilError(t, err)
-	conn, err := grpc.NewClient(
-		"unix://"+sockPath,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	client, err := Dial(ctx, sockPath)
 	assert.NilError(t, err)
-	defer conn.Close()
+	defer client.Close()
 
-	watch, err := pb.NewCommandMonitorServiceClient(conn).
-		WatchRuntimeState(ctx, &pb.WatchRuntimeStateRequest{})
+	watch, err := client.WatchRuntimeState(ctx)
 	assert.NilError(t, err)
+	defer watch.Close()
 	// The unconditional first snapshot proves the handler is registered and
-	// parked - which is exactly what GracefulStop waits for.
+	// parked - which is exactly what the shutdown waits for.
 	_, err = watch.Recv()
 	assert.NilError(t, err)
 
@@ -350,10 +342,9 @@ func TestMonitorRunSeedsCwdFromConfiguredDir(t *testing.T) {
 		return m.runtimeState.snapshot().CwdSet
 	}, "the run never seeded its cwd")
 	assert.Equal(t, m.runtimeState.snapshot().Cwd, cwdURL(dir))
-	// Status and WatchRuntimeState carry the parsed path, so the directory a
+	// The status and runtime-state calls carry the parsed path, so the directory a
 	// reader sees is the one the command was configured with.
 	assert.Equal(t, m.runtimeState.snapshot().view().Cwd, dir)
-	assert.Equal(t, protoRuntimeState(m.runtimeState.snapshot().view()).Cwd, dir)
 
 	select {
 	case err := <-runErr:
@@ -422,7 +413,7 @@ func TestMonitorSubscribeCapturesOffsetAndLiveRecordsUnderLock(t *testing.T) {
 		terminalState:     newTerminalPaneState(),
 	}
 
-	sub := m.subscribeOutput(false)
+	sub := m.subscribeOutput()
 	defer sub.Unsub()
 	assert.Equal(t, sub.Offset, "before")
 
@@ -441,7 +432,7 @@ func TestMonitorSubscribeCapturesOffsetAndLiveRecordsUnderLock(t *testing.T) {
 		t.Fatal("timed out waiting for live record")
 	}
 
-	sub2 := m.subscribeOutput(false)
+	sub2 := m.subscribeOutput()
 	defer sub2.Unsub()
 	assert.Equal(t, sub2.Offset, "after")
 	select {
@@ -456,6 +447,7 @@ func TestMonitorSubscribeWithScrollbackIncludesTerminalStateReplay(t *testing.T)
 	m := &Monitor{
 		ring:              newRingBuffer(16),
 		outputBridge:      newBroadcaster[logdriver.LogLine](),
+		attachHub:         newAttachHub(),
 		stateChangeBridge: newBroadcaster[monitorStateChange](),
 		terminalState:     newTerminalPaneState(),
 		runtimeState:      runtimeState,
@@ -466,13 +458,12 @@ func TestMonitorSubscribeWithScrollbackIncludesTerminalStateReplay(t *testing.T)
 	runtimeState.latchTitle("build")
 	_, _ = m.ring.Write([]byte("tail-only\n"))
 
-	sub := m.subscribeOutput(true)
-	defer sub.Unsub()
+	scrollback, terminalState := m.subscribeAttach(newAttachClient())
 
-	assert.Equal(t, string(sub.Scrollback), "tail-only\n")
+	assert.Equal(t, string(scrollback), "tail-only\n")
 	assert.Equal(
 		t,
-		string(sub.TerminalState),
+		string(terminalState),
 		"\x1b[?1000;1006;2004h\x1b]2;build\x07",
 	)
 }
@@ -487,6 +478,7 @@ func TestMonitorSubscribeReplaysLatchedCwdAfterTitle(t *testing.T) {
 	m := &Monitor{
 		ring:              newRingBuffer(16),
 		outputBridge:      newBroadcaster[logdriver.LogLine](),
+		attachHub:         newAttachHub(),
 		stateChangeBridge: newBroadcaster[monitorStateChange](),
 		terminalState:     newTerminalPaneState(),
 		runtimeState:      runtimeState,
@@ -496,12 +488,11 @@ func TestMonitorSubscribeReplaysLatchedCwdAfterTitle(t *testing.T) {
 	runtimeState.latchTitle("build")
 	runtimeState.latchCwd(testCwdPayload)
 
-	sub := m.subscribeOutput(true)
-	defer sub.Unsub()
+	_, terminalState := m.subscribeAttach(newAttachClient())
 
 	assert.Equal(
 		t,
-		string(sub.TerminalState),
+		string(terminalState),
 		"\x1b[?1000h\x1b]2;build\x07\x1b]7;"+testCwdPayload+"\x1b\\",
 	)
 }
@@ -512,16 +503,16 @@ func TestMonitorSubscribeReplaysLatchedCwdWithoutTitle(t *testing.T) {
 	m := &Monitor{
 		ring:              newRingBuffer(16),
 		outputBridge:      newBroadcaster[logdriver.LogLine](),
+		attachHub:         newAttachHub(),
 		stateChangeBridge: newBroadcaster[monitorStateChange](),
 		terminalState:     newTerminalPaneState(),
 		runtimeState:      runtimeState,
 		cfg:               &model.CommandConfig{Tty: true},
 	}
 
-	sub := m.subscribeOutput(true)
-	defer sub.Unsub()
+	_, terminalState := m.subscribeAttach(newAttachClient())
 
-	assert.Equal(t, string(sub.TerminalState), "\x1b]7;"+testCwdPayload+"\x1b\\")
+	assert.Equal(t, string(terminalState), "\x1b]7;"+testCwdPayload+"\x1b\\")
 }
 
 func TestMonitorSubscribeReplaysExplicitlyClearedTitle(t *testing.T) {
@@ -530,16 +521,16 @@ func TestMonitorSubscribeReplaysExplicitlyClearedTitle(t *testing.T) {
 	m := &Monitor{
 		ring:              newRingBuffer(16),
 		outputBridge:      newBroadcaster[logdriver.LogLine](),
+		attachHub:         newAttachHub(),
 		stateChangeBridge: newBroadcaster[monitorStateChange](),
 		terminalState:     newTerminalPaneState(),
 		runtimeState:      runtimeState,
 		cfg:               &model.CommandConfig{Tty: true},
 	}
 
-	sub := m.subscribeOutput(true)
-	defer sub.Unsub()
+	_, terminalState := m.subscribeAttach(newAttachClient())
 
-	assert.Equal(t, string(sub.TerminalState), "\x1b]2;\x07")
+	assert.Equal(t, string(terminalState), "\x1b]2;\x07")
 }
 
 func TestMonitorStateChangeBroadcastsTerminalStateAndCloses(t *testing.T) {
@@ -595,27 +586,26 @@ func TestMonitorServerCaptureScreen(t *testing.T) {
 	const cols, rows = 20, 3
 
 	for _, tc := range []struct {
-		name     string
-		withTty  bool
-		feed     string
-		req      *pb.CaptureScreenRequest
-		want     string
-		wantCode codes.Code
+		name       string
+		withTty    bool
+		feed       string
+		req        CaptureOptions
+		want       string
+		wantReason string
 	}{
 		{
 			name:    "visible screen",
 			withTty: true,
 			feed:    "a\r\nb\r\n",
-			req:     &pb.CaptureScreenRequest{},
 			want:    "a\nb\n\n",
 		},
 		{
-			// Proves the range fields reach captureOptions: without has_start the
-			// negative start_line would be ignored and history stay out.
+			// Proves the range fields reach captureOptions: without hasStart the
+			// negative startLine would be ignored and history stay out.
 			name:    "history range fields map through",
 			withTty: true,
 			feed:    "a\r\nb\r\nc\r\nd\r\n",
-			req: &pb.CaptureScreenRequest{
+			req: CaptureOptions{
 				HasStart:  true,
 				StartLine: -1,
 				HasEnd:    true,
@@ -626,23 +616,22 @@ func TestMonitorServerCaptureScreen(t *testing.T) {
 			want: "b\nc\n",
 		},
 		{
-			name:     "no alternate screen",
-			withTty:  true,
-			feed:     "a\r\n",
-			req:      &pb.CaptureScreenRequest{AltScreen: true},
-			wantCode: codes.FailedPrecondition,
+			name:       "no alternate screen",
+			withTty:    true,
+			feed:       "a\r\n",
+			req:        CaptureOptions{AltScreen: true},
+			wantReason: "command has no alternate screen",
 		},
 		{
 			name:    "quiet alternate screen captures nothing",
 			withTty: true,
 			feed:    "a\r\n",
-			req:     &pb.CaptureScreenRequest{AltScreen: true, Quiet: true},
+			req:     CaptureOptions{AltScreen: true, Quiet: true},
 			want:    "",
 		},
 		{
-			name:     "no screen mirror",
-			req:      &pb.CaptureScreenRequest{},
-			wantCode: codes.FailedPrecondition,
+			name:       "no screen mirror",
+			wantReason: "terminal screen unavailable",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -653,14 +642,11 @@ func TestMonitorServerCaptureScreen(t *testing.T) {
 				m.screen.feed([]byte(tc.feed))
 			}
 
-			s := &monitorServer{monitor: m}
-			resp, err := s.CaptureScreen(context.Background(), tc.req)
-			if tc.wantCode != codes.OK {
-				assert.Equal(t, status.Code(err), tc.wantCode)
-				return
-			}
+			client := serveTestMonitor(t, m)
+			content, reason, err := client.CaptureScreen(t.Context(), tc.req)
 			assert.NilError(t, err)
-			assert.Equal(t, string(resp.Content), tc.want)
+			assert.Equal(t, reason, tc.wantReason)
+			assert.Equal(t, string(content), tc.want)
 		})
 	}
 }

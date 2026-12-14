@@ -210,15 +210,6 @@ func (c Config) MonitorRuntimeDir(id string) (string, error) {
 	return filepath.Join(c.RuntimeDir, "cmd", id), nil
 }
 
-// MonitorSocketPath returns the configured Unix socket path for a monitor.
-func (c Config) MonitorSocketPath(id string) (string, error) {
-	runtimeDir, err := c.MonitorRuntimeDir(id)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(runtimeDir, "monitor.sock"), nil
-}
-
 // PmonSocketPath returns the configured path of the pmon control socket of
 // command id.
 func (c Config) PmonSocketPath(id string) (string, error) {
