@@ -10,15 +10,14 @@ default:
 # Create or update a local go.work using every module. go.work is not
 # committed, so each checkout creates its own.
 #
-# The go command reads the go.mod of the cmdmanlib version cmdmancli and pmon
-# require even in workspace mode, so their go.mod must name a pushed commit or
-# tag.
+# The go command reads the go.mod of the cmdmanlib version cmdmancli requires
+# even in workspace mode, so its go.mod must name a pushed commit or tag.
 work:
     test -f go.work || go work init
     go work use {{modules}}
 
-# Tidy every module. cmdmancli and pmon resolve cmdmanlib at the version their
-# go.mod requires, so tidying them needs that version to be fetchable.
+# Tidy every module. cmdmancli resolves cmdmanlib at the version its go.mod
+# requires, so tidying it needs that version to be fetchable.
 tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
 
@@ -67,16 +66,16 @@ check: fmt lint vet test
 # Release the three modules in this order:
 #
 #	1. Release cmdmanlib: just release cmdmanlib --release (tag cmdmanlib/vX.Y.Z).
-#	2. In cmdmancli and in pmon, require that tag and commit the change:
+#	2. In cmdmancli, require that tag and commit the change:
 #	   go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z && go mod tidy
 #	3. Release pmon: just release pmon --release.
 #	4. Release cmdmancli: just release cmdmancli --release.
 #
-# cmdman warns when a monitor links an older cmdmanlib than cmdman does, so
-# ship pmon and cmdman built from the same cmdmanlib release.
+# cmdman warns when a monitor links an older common module than cmdman does,
+# so ship pmon and cmdman built from the same common release.
 #
-# Between releases, cmdmancli and pmon require cmdmanlib by the pseudo-version
-# of a pushed commit.
+# Between releases, cmdmancli requires cmdmanlib by the pseudo-version of a
+# pushed commit.
 #
 # Examples:
 #

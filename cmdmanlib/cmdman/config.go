@@ -3,12 +3,11 @@ package cmdman
 import "github.com/ngicks/cmdman/common/config"
 
 // CmdmanConfig is an alias for config.Config. The config type and its helpers
-// were hoisted into the leaf package cmdman/config so that both cmdman and
-// cmdman/monitor can depend on it without an import cycle; this alias keeps the
-// cmdman API surface unchanged for existing callers.
+// live in common/config so that both cmdman and the pmon monitor can depend on
+// it; this alias keeps the cmdman API surface unchanged for existing callers.
 type CmdmanConfig = config.Config
 
-// Environment variable names, re-exported from cmdman/config.
+// Environment variable names, re-exported from common/config.
 const (
 	ENV_CMDMAN_DATA_DIR     = config.ENV_CMDMAN_DATA_DIR
 	ENV_CMDMAN_RUNTIME_DIR  = config.ENV_CMDMAN_RUNTIME_DIR

@@ -8,13 +8,8 @@ import (
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/monstate"
+	"github.com/ngicks/cmdman/common/pidlock"
 	"gotest.tools/v3/assert"
-
-	// Register the k8s-file log driver (model.DefaultLogDriver) for tests that
-	// run the monitor loop directly via RunMonitor. In the cmdman binary the
-	// driver is registered transitively through cmdman; the monitor
-	// package's own test binary needs this blank import to make it available.
-	_ "github.com/ngicks/cmdman/common/logdriver/k8sfile"
 )
 
 // stateFiles reads what the monitors of commands under cfg recorded in their
@@ -61,4 +56,23 @@ func testConfig(t *testing.T, dir string) config.Config {
 	cfg.DefaultWorkingDir = dir
 	assert.NilError(t, cfg.Validate())
 	return cfg
+}
+
+// isStaleMonitor reports whether no monitor of id under cfg holds its PID lock.
+func isStaleMonitor(cfg config.Config, id string) (bool, error) {
+	pidPath, err := cfg.MonitorPIDPath(id)
+	if err != nil {
+		return false, err
+	}
+	return pidlock.Stale(pidPath)
+}
+
+// holdPIDLock takes the PID lock of id under cfg the way cmdman does to keep
+// a monitor of id from coming up.
+func holdPIDLock(cfg config.Config, id string) (release func(), held bool, err error) {
+	pidPath, err := cfg.MonitorPIDPath(id)
+	if err != nil {
+		return nil, false, err
+	}
+	return pidlock.Hold(pidPath)
 }

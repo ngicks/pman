@@ -1,4 +1,4 @@
-package monitor
+package pmonctl
 
 import (
 	"context"
@@ -10,11 +10,9 @@ import (
 	"github.com/ngicks/cmdman/common/model"
 )
 
-// This file holds the platform-independent parts of monitor spawning. The
-// OS-specific detach strategy lives in mon_spawn_<os>.go (currently only the
-// POSIX double-fork in mon_spawn_posix.go): SpawnMonitor and DaemonizeMonitor
-// are defined there so a Windows implementation can be added as a sibling file
-// with no change to this one.
+// This file holds the platform-independent parts of monitor spawning.
+// SpawnMonitor lives in mon_spawn_<os>.go so a Windows implementation can be
+// added as a sibling file with no change to this one.
 
 // StateMark is a command's state record as read right before a monitor is
 // spawned for it. [WaitForState] tells the spawned run apart from it.

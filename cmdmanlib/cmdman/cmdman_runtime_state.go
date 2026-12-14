@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -127,7 +127,7 @@ func (s *Service) runtimeState(
 	return &rs
 }
 
-func runtimeStateFromMonitor(state monitor.RuntimeState) RuntimeState {
+func runtimeStateFromMonitor(state pmonclient.RuntimeState) RuntimeState {
 	return RuntimeState{
 		Title:      state.Title,
 		Status:     state.ReportedStatus,

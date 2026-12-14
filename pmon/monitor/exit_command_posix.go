@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/ngicks/cmdman/common/pmoncmd"
 )
 
 // spawnExitCommand starts argv detached and does not wait for it: it gets a
@@ -21,7 +23,7 @@ func spawnExitCommand(_ context.Context, argv []string) error {
 	// The marker would make an exit command that is itself a pmon run the
 	// monitor loop instead of daemonizing.
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, envMonitorDaemon+"=")
+		return strings.HasPrefix(kv, pmoncmd.EnvDaemon+"=")
 	})
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {

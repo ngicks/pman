@@ -42,8 +42,8 @@ func runSupervised(
 	return res.Stderr
 }
 
-// The monitor binary built from the same cmdmanlib as cmdman reports the same
-// library version, so a start through it prints no version warning.
+// The monitor binary built from the same common module as cmdman reports the
+// same library version, so a start through it prints no version warning.
 func TestPmonFoundOnPath(t *testing.T) {
 	ctx := t.Context()
 	env := newTestEnv(t)

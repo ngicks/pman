@@ -9,16 +9,18 @@ import (
 	"time"
 
 	"gotest.tools/v3/assert"
+
+	"github.com/ngicks/cmdman/common/pmoncmd"
 )
 
 // The exit command outlives the monitor: spawnExitCommand returns without
 // waiting, and the command leads a session of its own without the daemon
 // marker in its environment.
 func TestSpawnExitCommandDetaches(t *testing.T) {
-	t.Setenv(envMonitorDaemon, "1")
+	t.Setenv(pmoncmd.EnvDaemon, "1")
 	out := filepath.Join(t.TempDir(), "out")
 	script := `sleep 0.3; ` +
-		`echo "$$ $(cut -d' ' -f6 /proc/$$/stat) ${` + envMonitorDaemon + `:-unset}" > ` +
+		`echo "$$ $(cut -d' ' -f6 /proc/$$/stat) ${` + pmoncmd.EnvDaemon + `:-unset}" > ` +
 		out + `.tmp && mv ` + out + `.tmp ` + out
 
 	start := time.Now()

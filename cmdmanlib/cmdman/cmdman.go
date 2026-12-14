@@ -14,10 +14,11 @@ import (
 	"os"
 	"sync"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/eventlog"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 	"github.com/ngicks/go-common/contextkey"
 )
 
@@ -42,7 +43,7 @@ func NewService(cfg CmdmanConfig, opts ...ServiceOption) *Service {
 }
 
 func isMonitorUnavailable(err error) bool {
-	return errors.Is(err, monitor.ErrMonitorUnavailable)
+	return errors.Is(err, pmonclient.ErrMonitorUnavailable)
 }
 
 // eventLog lazily opens (and caches) the process-wide event log writer.
@@ -107,7 +108,7 @@ func (s *Service) commandState(
 	st *store.Store,
 	id string,
 ) (model.EventType, *int, *model.CommandState, error) {
-	return monitor.FoldedCommandState(ctx, st, s.cfg, id)
+	return pmonctl.FoldedCommandState(ctx, st, s.cfg, id)
 }
 
 // FoldAndCleanup folds the state files of command id's monitor into the store
@@ -128,7 +129,7 @@ func (s *Service) FoldAndCleanup(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
-	if err := monitor.FoldAndCleanup(ctx, st, s.cfg, id); err != nil {
+	if err := pmonctl.FoldAndCleanup(ctx, st, s.cfg, id); err != nil {
 		return fmt.Errorf("fold %s: %w", id, err)
 	}
 	return nil
@@ -178,7 +179,7 @@ func (s *Service) OpenAttachSession(
 		client.Close()
 		return nil, err
 	}
-	session.stream, err = monitor.DialAttach(ctx, attachPath)
+	session.stream, err = pmonclient.DialAttach(ctx, attachPath)
 	if err != nil {
 		client.Close()
 		return nil, fmt.Errorf("attach: %w", err)
@@ -191,7 +192,7 @@ func (s *Service) OpenAttachSession(
 func (s *Service) connectMonitorByName(
 	ctx context.Context,
 	idOrName string,
-) (*monitor.Client, string, error) {
+) (*pmonclient.Client, string, error) {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
 		return nil, "", fmt.Errorf("open store: %w", err)
@@ -219,8 +220,8 @@ func (s *Service) connectMonitorByName(
 func (s *Service) connectMonitor(
 	ctx context.Context,
 	state *model.CommandState,
-) (*monitor.Client, error) {
-	return monitor.Dial(ctx, state.SocketPath)
+) (*pmonclient.Client, error) {
+	return pmonclient.Dial(ctx, state.SocketPath)
 }
 
 func resolveTargets(st *store.Store, args []string, labels map[string]string) ([]string, error) {

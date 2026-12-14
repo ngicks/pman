@@ -13,6 +13,7 @@ import (
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/monstate"
+	"github.com/ngicks/cmdman/common/pmonclient"
 	"gotest.tools/v3/assert"
 )
 
@@ -217,7 +218,7 @@ func TestMonitorShutsDownWhenConfigReadFails(t *testing.T) {
 
 	sockPath, err := appCfg.PmonSocketPath(id)
 	assert.NilError(t, err)
-	client, err := Dial(ctx, sockPath)
+	client, err := pmonclient.Dial(ctx, sockPath)
 	assert.NilError(t, err)
 	defer client.Close()
 
@@ -589,7 +590,7 @@ func TestMonitorServerCaptureScreen(t *testing.T) {
 		name       string
 		withTty    bool
 		feed       string
-		req        CaptureOptions
+		req        pmonclient.CaptureOptions
 		want       string
 		wantReason string
 	}{
@@ -605,7 +606,7 @@ func TestMonitorServerCaptureScreen(t *testing.T) {
 			name:    "history range fields map through",
 			withTty: true,
 			feed:    "a\r\nb\r\nc\r\nd\r\n",
-			req: CaptureOptions{
+			req: pmonclient.CaptureOptions{
 				HasStart:  true,
 				StartLine: -1,
 				HasEnd:    true,
@@ -619,14 +620,14 @@ func TestMonitorServerCaptureScreen(t *testing.T) {
 			name:       "no alternate screen",
 			withTty:    true,
 			feed:       "a\r\n",
-			req:        CaptureOptions{AltScreen: true},
+			req:        pmonclient.CaptureOptions{AltScreen: true},
 			wantReason: "command has no alternate screen",
 		},
 		{
 			name:    "quiet alternate screen captures nothing",
 			withTty: true,
 			feed:    "a\r\n",
-			req:     CaptureOptions{AltScreen: true, Quiet: true},
+			req:     pmonclient.CaptureOptions{AltScreen: true, Quiet: true},
 			want:    "",
 		},
 		{

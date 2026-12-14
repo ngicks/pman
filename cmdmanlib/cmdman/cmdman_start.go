@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
 )
@@ -23,7 +23,7 @@ type StartRequest struct {
 // command runs. A start_pre that fails under on_error fail leaves the command
 // as it is.
 //
-// The monitor runs as the pmon binary [monitor.ResolvePmonPath] finds.
+// The monitor runs as the pmon binary [pmonctl.ResolvePmonPath] finds.
 // A missing binary fails the start before any hook runs, and leaves the
 // command's state as it was. Once the command runs, Start asks the monitor for
 // its versions and hands a [VersionSkew] to the handler of
@@ -37,7 +37,7 @@ func (s *Service) Start(ctx context.Context, req StartRequest) error {
 	if err != nil {
 		return err
 	}
-	pmon, err := monitor.ResolvePmonPath(s.cfg)
+	pmon, err := pmonctl.ResolvePmonPath(s.cfg)
 	if err != nil {
 		return fmt.Errorf("spawn monitor: %w", err)
 	}
@@ -118,11 +118,11 @@ func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 		return err
 	}
 
-	if err := monitor.SpawnMonitor(s.cfg, pmon, id, name); err != nil {
+	if err := pmonctl.SpawnMonitor(s.cfg, pmon, id, name); err != nil {
 		return fmt.Errorf("spawn monitor: %w", err)
 	}
-	since := monitor.StateMark{State: state, MonitorPID: stateJSON.MonitorPID}
-	if finalState, err := monitor.WaitForState(
+	since := pmonctl.StateMark{State: state, MonitorPID: stateJSON.MonitorPID}
+	if finalState, err := pmonctl.WaitForState(
 		ctx, st, s.cfg, id, model.EventTypeRunning, since, 100,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

@@ -1,21 +1,18 @@
-package monitor
+package pmonctl
 
 import (
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"time"
 
 	cmdstore "github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/monstate"
-	"github.com/ngicks/cmdman/common/pkg/flock"
+	"github.com/ngicks/cmdman/common/pidlock"
 	"github.com/ngicks/go-common/contextkey"
 )
 
@@ -253,23 +250,7 @@ func HoldPIDLock(cfg config.Config, id string) (release func(), held bool, err e
 	if err != nil {
 		return nil, false, err
 	}
-	if err := os.MkdirAll(filepath.Dir(pidPath), 0o700); err != nil {
-		return nil, false, fmt.Errorf("create runtime dir: %w", err)
-	}
-	f, err := os.OpenFile(pidPath, os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, false, fmt.Errorf("open pid file %q: %w", pidPath, err)
-	}
-	acquired, err := flock.TryLockExclusive(f)
-	if err != nil {
-		_ = f.Close()
-		return nil, false, fmt.Errorf("lock pid file %q: %w", pidPath, err)
-	}
-	if !acquired {
-		_ = f.Close()
-		return nil, false, nil
-	}
-	return func() { _ = f.Close() }, true, nil
+	return pidlock.Hold(pidPath)
 }
 
 // holdPIDLockWait is [HoldPIDLock] retried while a live monitor holds the
@@ -295,42 +276,12 @@ func holdPIDLockWait(
 	}
 }
 
-// isStaleMonitor reports whether the monitor for id has died. It probes
-// liveness by attempting a non-blocking exclusive flock on the monitor's PID
-// file (cfg.MonitorPIDPath). A live monitor holds that lock for its whole
-// lifetime (see Monitor.init), so:
-//   - lock held by another process (try-lock busy) -> alive (not stale);
-//   - lock acquired here, or the PID file is absent -> stale;
-//   - unexpected open/flock errors are returned to the caller unclassified.
-//
-// Unlike a PID + Signal(0) check, this is immune to PID reuse: a recycled PID
-// cannot resurrect a released advisory lock.
+// isStaleMonitor reports whether the monitor for id has died, by probing the
+// lock on its PID file with [pidlock.Stale].
 func isStaleMonitor(cfg config.Config, id string) (bool, error) {
 	pidPath, err := cfg.MonitorPIDPath(id)
 	if err != nil {
 		return false, err
 	}
-
-	// Do not create the file: absence means the monitor already exited (it
-	// removes its PID file on shutdown) and is therefore stale.
-	f, err := os.OpenFile(pidPath, os.O_RDWR, 0o644)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return true, nil
-		}
-		return false, fmt.Errorf("open pid file %q: %w", pidPath, err)
-	}
-	defer f.Close()
-
-	acquired, err := flock.TryLockExclusive(f)
-	if err != nil {
-		return false, fmt.Errorf("lock pid file %q: %w", pidPath, err)
-	}
-	if acquired {
-		// No monitor holds the lock; release it and treat the entry as stale.
-		_ = flock.Unlock(f)
-		return true, nil
-	}
-	// The lock is busy, so a live monitor is holding it.
-	return false, nil
+	return pidlock.Stale(pidPath)
 }

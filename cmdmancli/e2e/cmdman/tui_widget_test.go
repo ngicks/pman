@@ -82,7 +82,9 @@ func TestTUIWidget_SwitcherSelectionLandsInProjectWindow(t *testing.T) {
 	// Which spelling of the work directory the stamp is hashed from is not what
 	// this pins — TestMergeProjectInfosStampsIdentity does that.
 	want := compose.ProjectSelection{WorkDir: wd, Project: project}.ProjectIdentity()
-	if got := tmuxWindowOptionTmpdir(t, tmuxTmpdir, window, "@cmdman_window"); got != want {
+	if got := waitForTmuxWindowOption(
+		t, tmuxTmpdir, window, "@cmdman_window", want, 10*time.Second,
+	); got != want {
 		t.Errorf("window identity = %q, want %q", got, want)
 	}
 	wid := tmuxWindowIDTmpdir(t, tmuxTmpdir, window)
@@ -336,8 +338,8 @@ func TestTUIWidget_LauncherStartsFromAnywhere(t *testing.T) {
 	// identity is computed from the directory the project was created in, which
 	// is not the one the launcher process is standing in.
 	want := compose.ProjectSelection{WorkDir: wd, Project: project}.ProjectIdentity()
-	if got := tmuxWindowOptionTmpdir(
-		t, tmuxTmpdir, window, "@cmdman_window",
+	if got := waitForTmuxWindowOption(
+		t, tmuxTmpdir, window, "@cmdman_window", want, 10*time.Second,
 	); got != want {
 		t.Errorf("dashboard identity = %q, want %q (built under the wrong work dir?)", got, want)
 	}
@@ -662,6 +664,26 @@ func tmuxWindowOptionTmpdir(t *testing.T, tmuxTmpdir, windowName, option string)
 	}
 	t.Fatalf("window %q not found; listing:\n%s", windowName, listing)
 	return ""
+}
+
+// waitForTmuxWindowOption polls option of the window named windowName until it
+// reads want or deadline passes, and returns the last value read. The tmux
+// driver stamps its options with commands of their own after new-window, so a
+// window that has just appeared may not carry them yet.
+func waitForTmuxWindowOption(
+	t *testing.T,
+	tmuxTmpdir, windowName, option, want string,
+	deadline time.Duration,
+) string {
+	t.Helper()
+	end := time.Now().Add(deadline)
+	for {
+		got := tmuxWindowOptionTmpdir(t, tmuxTmpdir, windowName, option)
+		if got == want || !time.Now().Before(end) {
+			return got
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // waitForTmuxWindow polls the default-socket server under tmuxTmpdir until a

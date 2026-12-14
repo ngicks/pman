@@ -1,4 +1,4 @@
-package monitor
+package pmonctl
 
 import (
 	"context"

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/pkg/hrstr"
@@ -296,7 +296,7 @@ func (s *Service) settleUnreachableMonitor(
 	if err != nil {
 		return false, errors.Join(retErr, fmt.Errorf("get command state: %w", err))
 	}
-	if monitor.DiedUnexpectedly(stateJSON) {
+	if pmonctl.DiedUnexpectedly(stateJSON) {
 		// Stale cleanup got here first. Its failed state records the monitor's
 		// death, not the end of the run, so whatever ignored the stop's signal may
 		// still be running.
@@ -305,7 +305,7 @@ func (s *Service) settleUnreachableMonitor(
 	if state == model.EventTypeExited || state == model.EventTypeFailed {
 		return false, nil
 	}
-	marked, err := monitor.MarkMonitorDied(ctx, st, s.cfg, id)
+	marked, err := pmonctl.MarkMonitorDied(ctx, st, s.cfg, id)
 	if err != nil {
 		return true, errors.Join(retErr, err)
 	}

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 // CaptureScreenRequest selects what a capture renders.
@@ -102,7 +102,7 @@ func (s *Service) CaptureScreen(
 	}
 	defer client.Close()
 
-	content, reason, err := client.CaptureScreen(ctx, monitor.CaptureOptions{
+	content, reason, err := client.CaptureScreen(ctx, pmonclient.CaptureOptions{
 		Escapes:                req.Escapes,
 		AltScreen:              req.AltScreen,
 		Quiet:                  req.Quiet,
@@ -129,7 +129,7 @@ func (s *Service) CaptureScreen(
 // unreachable monitor is a run that ended between the state read and the call,
 // which is the same answer as a command that was already stopped.
 func captureScreenRPCError(idOrName string, err error) error {
-	if errors.Is(err, monitor.ErrMonitorUnavailable) {
+	if errors.Is(err, pmonclient.ErrMonitorUnavailable) {
 		return errNoScreenToCapture(idOrName)
 	}
 	return fmt.Errorf("capture screen of %q: %w", idOrName, err)

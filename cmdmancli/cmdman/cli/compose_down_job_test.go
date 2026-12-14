@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,7 +15,8 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl/pmontest"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
@@ -73,20 +73,18 @@ func startDownJobInProcess(
 ) (start func(context.Context, string) error, starts func() int) {
 	t.Helper()
 
+	runner := pmontest.NewRunner(t)
 	monitorCtx, stopMonitors := context.WithCancel(context.Background())
 	var monitors errgroup.Group
 	t.Cleanup(func() {
 		stopMonitors()
 		assert.NilError(t, monitors.Wait())
 	})
-	logger := slog.New(
-		slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}),
-	)
 
 	var count atomic.Int32
 	return func(ctx context.Context, id string) error {
 		count.Add(1)
-		monitors.Go(func() error { return monitor.RunMonitor(monitorCtx, id, cfg, logger) })
+		monitors.Go(func() error { return runner.Run(monitorCtx, cfg, id) })
 		deadline := time.Now().Add(10 * time.Second)
 		for time.Now().Before(deadline) {
 			entries, err := svc.List(ctx, cmdman.ListRequest{AllStates: true})
@@ -133,7 +131,7 @@ func setJobState(
 func holdMonitorLock(t *testing.T, cfg cmdman.CmdmanConfig, id string) {
 	t.Helper()
 
-	release, held, err := monitor.HoldPIDLock(cfg, id)
+	release, held, err := pmonctl.HoldPIDLock(cfg, id)
 	assert.NilError(t, err)
 	assert.Assert(t, held)
 	t.Cleanup(release)

@@ -1,4 +1,4 @@
-package monitor
+package pmonclient
 
 import (
 	"bufio"

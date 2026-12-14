@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
 )
@@ -110,7 +110,7 @@ func (b hookBackend) CreateCommand(
 }
 
 func (b hookBackend) StartCommand(ctx context.Context, id string) error {
-	pmon, err := monitor.ResolvePmonPath(b.s.cfg)
+	pmon, err := pmonctl.ResolvePmonPath(b.s.cfg)
 	if err != nil {
 		return fmt.Errorf("spawn monitor: %w", err)
 	}

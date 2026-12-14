@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/logdriver/k8sfile"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 // LogsRequest defines a log read operation.
@@ -355,7 +355,7 @@ func (s *Service) bridgeReread(
 	cfg *model.CommandConfig,
 	opts map[string]string,
 	lastOffset any,
-	captured *monitor.LogOffset,
+	captured *pmonclient.LogOffset,
 	out chan<- logdriver.Record,
 ) error {
 	if captured.Driver != string(logdriver.DriverK8sFile) {

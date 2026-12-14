@@ -9,7 +9,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/cmdman/common/monstate"
 )
@@ -92,7 +92,7 @@ func TestFoldAndCleanupWaitsForTheMonitorsLock(t *testing.T) {
 		Name: "once", Argv: []string{"true"}, AutoRemove: true,
 	})
 	writeExitedRun(t, dir, 0)
-	release, held, err := monitor.HoldPIDLock(svc.Config(), id)
+	release, held, err := pmonctl.HoldPIDLock(svc.Config(), id)
 	assert.NilError(t, err)
 	assert.Assert(t, held)
 

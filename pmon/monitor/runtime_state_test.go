@@ -212,9 +212,9 @@ func TestEncodeRuntimeState_MangledTitle(t *testing.T) {
 	rs, err := wire.NewRootRuntimeState(seg)
 	assert.NilError(t, err)
 	assert.NilError(t, encodeRuntimeState(rs, st.snapshot().view()))
-	got, err := decodeRuntimeState(rs)
+	got, err := rs.Title()
 	assert.NilError(t, err)
-	assert.Equal(t, got.Title, st.snapshot().Title)
+	assert.Equal(t, got, st.snapshot().Title)
 }
 
 func TestCommandRuntimeState_LatchesBell(t *testing.T) {

@@ -12,9 +12,9 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/pkg/loggerfactory"
+	"github.com/ngicks/cmdman/common/pmoncmd"
 	"github.com/ngicks/cmdman/pmon/pmon"
 )
 
@@ -42,16 +42,16 @@ func run(ctx context.Context, args []string) error {
 }
 
 func parseArgs(args []string) (pmon.Option, error) {
-	fs := pflag.NewFlagSet(monitor.PmonBinaryName, pflag.ContinueOnError)
+	fs := pflag.NewFlagSet(pmoncmd.BinaryName, pflag.ContinueOnError)
 	var opt pmon.Option
-	fs.StringVar(&opt.Id, "id", "", "ID of the command to supervise")
-	fs.StringVar(&opt.Name, "name", "", "Name of the command to supervise")
-	fs.StringVar(&opt.ExitCommand, "exit-command", "",
+	fs.StringVar(&opt.Id, pmoncmd.FlagId, "", "ID of the command to supervise")
+	fs.StringVar(&opt.Name, pmoncmd.FlagName, "", "Name of the command to supervise")
+	fs.StringVar(&opt.ExitCommand, pmoncmd.FlagExitCommand, "",
 		"Executable to start once, detached, when the monitor exits")
 	// StringArray keeps each value whole; a StringSlice would split at commas.
-	fs.StringArrayVar(&opt.ExitCommandArgs, "exit-command-arg", nil,
+	fs.StringArrayVar(&opt.ExitCommandArgs, pmoncmd.FlagExitCommandArg, nil,
 		"Argument of the exit command; repeat for each argument")
-	fs.StringVar(&opt.ConfigPath, "config", "",
+	fs.StringVar(&opt.ConfigPath, pmoncmd.FlagConfig, "",
 		"Config file path; overrides $"+config.ENV_CMDMAN_CONF+" and the default location")
 	fs.BoolVar(&opt.Version, "version", false, "Print the versions and exit")
 	opt.Log = loggerfactory.RegisterFlags(fs)

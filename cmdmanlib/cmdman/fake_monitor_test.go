@@ -11,7 +11,7 @@ import (
 	"capnproto.org/go/capnp/v3/rpc"
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/common/pmonclient"
 	"github.com/ngicks/cmdman/common/wire"
 )
 
@@ -127,7 +127,7 @@ func serveFakeMonitor(t *testing.T, srv wire.Monitor_Server) string {
 }
 
 // writeStatus fills the results of a status call.
-func writeStatus(call wire.Monitor_status, state string, rs monitor.RuntimeState) error {
+func writeStatus(call wire.Monitor_status, state string, rs pmonclient.RuntimeState) error {
 	res, err := call.AllocResults()
 	if err != nil {
 		return err

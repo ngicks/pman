@@ -1,4 +1,7 @@
-package monitor
+// Package pmonclient is the client of a pmon monitor's two sockets: the
+// Cap'n Proto control socket ([Dial], [Client]) and the raw attach socket
+// ([DialAttach], [AttachStream]).
+package pmonclient
 
 import (
 	"context"
@@ -121,7 +124,8 @@ func (c *Client) Close() error {
 
 // VersionInfo is what a monitor reports about its versions.
 type VersionInfo struct {
-	// LibraryVersion is the cmdmanlib version linked into the monitor.
+	// LibraryVersion is the version of the common module linked into the
+	// monitor.
 	LibraryVersion string
 	// BinaryVersion is the version of the monitor binary itself.
 	BinaryVersion string

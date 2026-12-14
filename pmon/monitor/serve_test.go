@@ -14,20 +14,18 @@ import (
 	"testing"
 	"time"
 
-	"capnproto.org/go/capnp/v3"
-	"capnproto.org/go/capnp/v3/rpc"
 	"github.com/creack/pty"
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/cmdman/common/attachframe"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 // serveTestMonitor serves m on fresh sockets, filling in what a bare Monitor
 // literal leaves out, and returns a client of its control socket.
-func serveTestMonitor(t *testing.T, m *Monitor) *Client {
+func serveTestMonitor(t *testing.T, m *Monitor) *pmonclient.Client {
 	t.Helper()
 	if m.Logger == nil {
 		m.Logger = slog.New(slog.DiscardHandler)
@@ -67,15 +65,15 @@ func serveTestMonitor(t *testing.T, m *Monitor) *Client {
 		_ = m.Close()
 	})
 
-	client, err := Dial(t.Context(), m.sockPath)
+	client, err := pmonclient.Dial(t.Context(), m.sockPath)
 	assert.NilError(t, err)
 	t.Cleanup(func() { _ = client.Close() })
 	return client
 }
 
-func dialTestAttach(t *testing.T, m *Monitor) *AttachStream {
+func dialTestAttach(t *testing.T, m *Monitor) *pmonclient.AttachStream {
 	t.Helper()
-	a, err := DialAttach(t.Context(), m.attachSockPath)
+	a, err := pmonclient.DialAttach(t.Context(), m.attachSockPath)
 	assert.NilError(t, err)
 	t.Cleanup(func() { _ = a.Close() })
 	return a
@@ -87,7 +85,7 @@ func feedOutput(m *Monitor, data string) {
 }
 
 // readAttachUntil reads a until the received output contains want.
-func readAttachUntil(t *testing.T, a *AttachStream, want string) string {
+func readAttachUntil(t *testing.T, a *pmonclient.AttachStream, want string) string {
 	t.Helper()
 	var got bytes.Buffer
 	for !strings.Contains(got.String(), want) {
@@ -114,7 +112,7 @@ func TestAttachTwoClientsBothReceiveOutput(t *testing.T) {
 	readAttachUntil(t, second, "live\n")
 
 	m.closeOutput()
-	for _, a := range []*AttachStream{first, second} {
+	for _, a := range []*pmonclient.AttachStream{first, second} {
 		_, _, err := a.Read()
 		assert.Assert(t, errors.Is(err, io.EOF), "err = %v", err)
 	}
@@ -164,7 +162,7 @@ func TestAttachDropsSlowClientAndKeepsFastOne(t *testing.T) {
 	for {
 		_, _, err := slow.Read()
 		if err != nil {
-			assert.Assert(t, errors.Is(err, ErrAttachCut), "slow client: %v", err)
+			assert.Assert(t, errors.Is(err, pmonclient.ErrAttachCut), "slow client: %v", err)
 			break
 		}
 	}
@@ -206,18 +204,20 @@ func TestAttachStdinFrames(t *testing.T) {
 func TestAttachClientCloseFrameEndsConnection(t *testing.T) {
 	m := &Monitor{}
 	serveTestMonitor(t, m)
-	a := dialTestAttach(t, m)
-
-	a.writeMu.Lock()
-	err := attachframe.WriteEnd(a.conn, attachframe.StreamOne)
-	a.writeMu.Unlock()
+	conn, err := net.Dial("unix", m.attachSockPath)
 	assert.NilError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+
+	assert.NilError(t, attachframe.WriteEnd(conn, attachframe.StreamOne))
+	buf := make([]byte, attachframe.MaxPayload)
 	for {
-		_, _, err := a.Read()
+		_, p, err := attachframe.Read(conn, buf)
 		if err != nil {
-			assert.Assert(t, errors.Is(err, ErrAttachCut), "err = %v", err)
+			assert.Assert(t,
+				errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF), "err = %v", err)
 			break
 		}
+		assert.Assert(t, len(p) > 0, "the monitor ended the output instead of the connection")
 	}
 }
 
@@ -240,7 +240,7 @@ func TestSubscribeLogsBackpressureDoesNotBlockOtherCalls(t *testing.T) {
 		time.Sleep(10 * time.Microsecond)
 	}
 
-	other, err := Dial(t.Context(), m.sockPath)
+	other, err := pmonclient.Dial(t.Context(), m.sockPath)
 	assert.NilError(t, err)
 	defer other.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
@@ -343,7 +343,7 @@ func TestReportedStatusRoundTrip(t *testing.T) {
 	assert.Equal(t, st.Runtime.ReportedStatus, "waiting")
 
 	err = client.SetReportedStatus(t.Context(), "", "")
-	var remote *RemoteError
+	var remote *pmonclient.RemoteError
 	assert.Assert(t, errors.As(err, &remote), "err = %v", err)
 	assert.Equal(t, remote.Message, "unknown status unspecified")
 
@@ -353,91 +353,12 @@ func TestReportedStatusRoundTrip(t *testing.T) {
 	assert.Equal(t, status, "")
 }
 
-func TestClientErrorMapping(t *testing.T) {
-	t.Run("missing socket", func(t *testing.T) {
-		_, err := Dial(t.Context(), filepath.Join(t.TempDir(), "pmon.sock"))
-		assert.Assert(t, errors.Is(err, ErrMonitorUnavailable), "err = %v", err)
-		_, err = DialAttach(t.Context(), filepath.Join(t.TempDir(), "attach"))
-		assert.Assert(t, errors.Is(err, ErrMonitorUnavailable), "err = %v", err)
-	})
-
-	t.Run("stale socket file", func(t *testing.T) {
-		sockPath := filepath.Join(t.TempDir(), "pmon.sock")
-		lis, err := net.Listen("unix", sockPath)
-		assert.NilError(t, err)
-		lis.(*net.UnixListener).SetUnlinkOnClose(false)
-		assert.NilError(t, lis.Close())
-
-		_, err = Dial(t.Context(), sockPath)
-		assert.Assert(t, errors.Is(err, ErrMonitorUnavailable), "err = %v", err)
-	})
-
-	t.Run("server gone mid-call", func(t *testing.T) {
-		sockPath := filepath.Join(t.TempDir(), "pmon.sock")
-		lis, err := net.Listen("unix", sockPath)
-		assert.NilError(t, err)
-		defer lis.Close()
-
-		entered := make(chan struct{})
-		go func() {
-			conn, err := lis.Accept()
-			if err != nil {
-				return
-			}
-			srv := &stallingStatusServer{
-				monitor: &Monitor{},
-				entered: entered,
-			}
-			rc := rpc.NewConn(rpc.NewStreamTransport(conn), &rpc.Options{
-				BootstrapClient: capnp.Client(wire.Monitor_ServerToClient(srv)),
-			})
-			<-entered
-			// The monitor process dies: its end of the socket closes without
-			// a word on the protocol.
-			_ = conn.Close()
-			<-rc.Done()
-		}()
-
-		client, err := Dial(t.Context(), sockPath)
-		assert.NilError(t, err)
-		defer client.Close()
-		_, err = client.Status(t.Context())
-		assert.Assert(t, errors.Is(err, ErrMonitorUnavailable), "err = %v", err)
-	})
-
-	t.Run("unimplemented", func(t *testing.T) {
-		client := serveTestMonitor(t, &Monitor{})
-		ans, release := capnp.Client(client.mon).SendCall(t.Context(), capnp.Send{
-			Method: capnp.Method{
-				InterfaceID:   wire.Monitor_TypeID,
-				MethodID:      999,
-				InterfaceName: "pmon.capnp:Monitor",
-				MethodName:    "fromTheFuture",
-			},
-		})
-		defer release()
-		_, err := ans.Struct()
-		assert.Assert(t, errors.Is(mapError(err), ErrUnimplemented), "err = %v", err)
-	})
-}
-
-type stallingStatusServer struct {
-	monitorServer
-	entered chan struct{}
-}
-
-func (s *stallingStatusServer) Status(ctx context.Context, _ wire.Monitor_status) error {
-	close(s.entered)
-	<-ctx.Done()
-	return ctx.Err()
-}
-
 func TestRuntimeStateStreamCapsText(t *testing.T) {
 	m := &Monitor{}
 	client := serveTestMonitor(t, m)
 
 	err := client.SetReportedStatus(t.Context(), "working", strings.Repeat("d", streamFlowLimit))
-	var remote *RemoteError
+	var remote *pmonclient.RemoteError
 	assert.Assert(t, errors.As(err, &remote), "err = %v", err)
 
 	watch, err := client.WatchRuntimeState(t.Context())
@@ -488,7 +409,7 @@ func TestMonitorExitIgnoresIdleConnection(t *testing.T) {
 
 	sockPath, err := appCfg.PmonSocketPath(id)
 	assert.NilError(t, err)
-	client, err := Dial(t.Context(), sockPath)
+	client, err := pmonclient.Dial(t.Context(), sockPath)
 	assert.NilError(t, err)
 	defer client.Close()
 	_, err = client.Version(t.Context())

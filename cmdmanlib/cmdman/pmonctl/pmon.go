@@ -1,18 +1,18 @@
-package monitor
+package pmonctl
 
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 
 	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/pmoncmd"
 )
 
 // PmonBinaryName is the file name of the monitor binary. A configuration
 // without [config.Config.PmonPath] looks it up on PATH.
-const PmonBinaryName = "pmon"
+const PmonBinaryName = pmoncmd.BinaryName
 
 // ErrPmonNotFound reports that no runnable pmon binary was found.
 var ErrPmonNotFound = errors.New(PmonBinaryName + " not found")
@@ -54,12 +54,7 @@ func ResolvePmonPath(cfg config.Config) (string, error) {
 }
 
 // PmonArgv returns the command line that runs the pmon binary at pmon
-// as the monitor of command id, named name, under cfg.
-//
-// The dirs and --config travel as flags so the monitor supervises the same
-// store no matter what its own environment would resolve. The child inherits
-// $CMDMAN_CONF but not --config, and without it the file-only settings the
-// monitor reads (config.DefaultHooks) would fall back to the default location.
+// as the monitor of command id, named name, under cfg (see [pmoncmd.Argv]).
 //
 // The exit command is the argv of cfg's [config.ReexecArgv.Cleanup] builder.
 // Without the builder the monitor gets none, and the state files it leaves are
@@ -71,39 +66,5 @@ func PmonArgv(cfg config.Config, pmon, id, name string) ([]string, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	return pmonArgv(cfg, pmon, id, name, exitArgv), nil
-}
-
-func pmonArgv(cfg config.Config, pmon, id, name string, exitArgv []string) []string {
-	argv := []string{
-		pmon,
-		"--data-dir", cfg.DataDir,
-		"--runtime-dir", cfg.RuntimeDir,
-	}
-	if cfg.ConfigPath != "" {
-		argv = append(argv, "--config", cfg.ConfigPath)
-	}
-	argv = append(argv, "--id", id, "--name", name)
-	if len(exitArgv) > 0 {
-		argv = append(argv, "--exit-command", exitArgv[0])
-		for _, a := range exitArgv[1:] {
-			// The = form keeps an argument that starts with a dash a value.
-			argv = append(argv, "--exit-command-arg="+a)
-		}
-	}
-	return argv
-}
-
-// newMonitorCmd builds an exec.Cmd that runs argv, a command line of
-// [pmonArgv]. extraEnv is appended to the inherited environment; pass nil to
-// inherit it unchanged.
-func newMonitorCmd(cfg config.Config, argv []string, extraEnv []string) (*exec.Cmd, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-	cmd := exec.Command(argv[0], argv[1:]...)
-	if extraEnv != nil {
-		cmd.Env = append(os.Environ(), extraEnv...)
-	}
-	return cmd, nil
+	return pmoncmd.Argv(cfg, pmon, id, name, exitArgv), nil
 }

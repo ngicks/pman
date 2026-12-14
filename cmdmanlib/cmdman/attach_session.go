@@ -6,14 +6,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 // Session is an attach session to one command: the monitor's attach stream
 // for output and stdin, and its control connection for signals and resizes.
 type Session struct {
-	client *monitor.Client
-	stream *monitor.AttachStream
+	client *pmonclient.Client
+	stream *pmonclient.AttachStream
 	// sizeReport is the PTY size taken before the stream connected, handed out
 	// as the first message.
 	sizeReport *AttachMessage

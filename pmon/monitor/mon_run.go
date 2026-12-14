@@ -115,7 +115,7 @@ func (m *Monitor) runAnomalyWarnings() []string {
 type RunOption func(*Monitor)
 
 // WithBinaryVersion sets the version of the binary the monitor runs as. The
-// Version RPC reports it next to the cmdmanlib version.
+// Version RPC reports it next to the version of the common module.
 func WithBinaryVersion(v string) RunOption {
 	return func(m *Monitor) { m.binaryVersion = v }
 }

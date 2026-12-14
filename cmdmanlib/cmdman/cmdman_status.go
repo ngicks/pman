@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 // statusCallTimeout bounds one reported-status RPC. A command reporting about
@@ -128,7 +128,7 @@ func (s *Service) DeleteReportedStatus(ctx context.Context, idOrName string) err
 // its socket after the run ended - which is the same "nothing can hold a
 // status" answer as a command that never started.
 func statusRPCError(op, idOrName string, err error) error {
-	if errors.Is(err, monitor.ErrMonitorUnavailable) {
+	if errors.Is(err, pmonclient.ErrMonitorUnavailable) {
 		return errNoRunningMonitor(idOrName)
 	}
 	return fmt.Errorf("%s of %q: %w", op, idOrName, err)
@@ -141,7 +141,7 @@ func statusRPCError(op, idOrName string, err error) error {
 func (s *Service) dialMonitorForStatus(
 	ctx context.Context,
 	idOrName string,
-) (*monitor.Client, error) {
+) (*pmonclient.Client, error) {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/go-common/contextkey"
 )
@@ -428,7 +428,7 @@ func verifiedStopped(e cmdmanEntry) bool {
 	case model.EventTypeExited:
 		return true
 	case model.EventTypeFailed:
-		return !monitor.DiedUnexpectedly(e.StateJSON)
+		return !pmonctl.DiedUnexpectedly(e.StateJSON)
 	default:
 		return false
 	}

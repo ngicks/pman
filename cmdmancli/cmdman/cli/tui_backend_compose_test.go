@@ -11,7 +11,7 @@ import (
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/common/model"
 )
 
@@ -290,7 +290,7 @@ func TestFindComposeDownFindsTheProjectsJob(t *testing.T) {
 	})
 
 	t.Run("left created while a monitor holds its PID lock", func(t *testing.T) {
-		release, held, err := monitor.HoldPIDLock(cfg, res.ID)
+		release, held, err := pmonctl.HoldPIDLock(cfg, res.ID)
 		if err != nil || !held {
 			t.Fatalf("hold the PID lock: held = %v, err = %v", held, err)
 		}

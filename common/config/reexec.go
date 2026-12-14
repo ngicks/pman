@@ -14,7 +14,7 @@ var ErrNoReexecArgv = errors.New("cmdman config: no re-exec argv builder")
 // runs when a monitor exits. The library names no CLI verb; the host binary
 // knows its own executable, flags and subcommands, and fills every builder.
 // The monitor is no re-exec: it runs as the separate pmon binary, whose
-// command line the monitor package owns.
+// command line the pmoncmd package defines.
 //
 // Each builder returns the whole argv, the executable included. A nil builder
 // makes the feature that needs it fail with [ErrNoReexecArgv].

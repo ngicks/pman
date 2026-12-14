@@ -12,7 +12,7 @@ import (
 
 	"capnproto.org/go/capnp/v3/flowcontrol"
 
-	"github.com/ngicks/cmdman/cmdmanlib/internal/libver"
+	"github.com/ngicks/cmdman/common"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/wire"
 )
@@ -73,7 +73,7 @@ func (s *monitorServer) Version(_ context.Context, call wire.Monitor_version) er
 		return err
 	}
 	res.SetProtocolVersion(wire.ProtocolVersion)
-	if err := res.SetLibraryVersion(libver.Version); err != nil {
+	if err := res.SetLibraryVersion(common.Version()); err != nil {
 		return err
 	}
 	return res.SetBinaryVersion(s.monitor.binaryVersion)

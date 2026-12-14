@@ -1,4 +1,4 @@
-package monitor
+package pmonctl
 
 import (
 	"errors"
@@ -8,9 +8,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/internal/libver"
 	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/wire"
 )
 
 // writeExecutable writes an executable file named name into dir.
@@ -110,15 +108,4 @@ func TestPmonArgv(t *testing.T) {
 	}
 	_, err = PmonArgv(cfg, "/bin/pmon", "abc", "")
 	assert.ErrorContains(t, err, "no executable")
-}
-
-func TestMonitorServerVersion(t *testing.T) {
-	m := &Monitor{}
-	WithBinaryVersion("v9.9.9")(m)
-
-	resp, err := serveTestMonitor(t, m).Version(t.Context())
-	assert.NilError(t, err)
-	assert.Equal(t, resp.LibraryVersion, libver.Version)
-	assert.Equal(t, resp.BinaryVersion, "v9.9.9")
-	assert.Equal(t, resp.ProtocolVersion, wire.ProtocolVersion)
 }

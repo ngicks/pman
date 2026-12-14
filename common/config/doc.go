@@ -1,7 +1,7 @@
 // Package config holds cmdman's process-wide configuration (Config), its
 // path-helper methods, the CMDMAN_* environment variable names, and the
-// config-file resolution logic. It is a leaf package so both cmdman and
-// cmdman/monitor can depend on it without a cycle.
+// config-file resolution logic. It is a leaf package so both cmdman and the
+// pmon monitor can depend on it without a cycle.
 //
 // Configuration is layered, lowest precedence first:
 //

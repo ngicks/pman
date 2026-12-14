@@ -1,10 +1,8 @@
-package monitor
+package pmonctl
 
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,7 +14,6 @@ import (
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/pkg/flock"
 	"github.com/ngicks/go-common/contextkey"
 )
 
@@ -53,93 +50,6 @@ func TestStaleEntryCleanup(t *testing.T) {
 	state, _, _, err := st.GetCommandState("stale-1")
 	assert.NilError(t, err)
 	assert.Equal(t, state, model.EventTypeFailed)
-}
-
-func TestIsStaleMonitor(t *testing.T) {
-	cfg := testConfig(t, t.TempDir())
-
-	const id = "probe-1"
-
-	// No PID file: the monitor never started or already exited -> stale.
-	stale, err := isStaleMonitor(cfg, id)
-	assert.NilError(t, err)
-	assert.Assert(t, stale)
-
-	// Simulate a live monitor holding the flock on its PID file.
-	pidPath, err := cfg.MonitorPIDPath(id)
-	assert.NilError(t, err)
-	assert.NilError(t, os.MkdirAll(filepath.Dir(pidPath), 0o700))
-	f, err := os.OpenFile(pidPath, os.O_RDWR|os.O_CREATE, 0o644)
-	assert.NilError(t, err)
-	defer f.Close()
-	acquired, err := flock.TryLockExclusive(f)
-	assert.NilError(t, err)
-	assert.Assert(t, acquired)
-
-	// A held lock reads as alive (not stale), even though a stale PID would
-	// have passed the old Signal(0) check.
-	stale, err = isStaleMonitor(cfg, id)
-	assert.NilError(t, err)
-	assert.Assert(t, !stale)
-
-	// Releasing the lock (monitor crashed without removing its PID file)
-	// reads as stale again.
-	assert.NilError(t, flock.Unlock(f))
-	stale, err = isStaleMonitor(cfg, id)
-	assert.NilError(t, err)
-	assert.Assert(t, stale)
-
-	// An unexpected open failure (here a directory where the PID file should
-	// be, which fails with something other than fs.ErrNotExist) is returned
-	// to the caller, not silently classified as stale.
-	const errID = "probe-err"
-	errPidPath, err := cfg.MonitorPIDPath(errID)
-	assert.NilError(t, err)
-	assert.NilError(t, os.MkdirAll(errPidPath, 0o700))
-	_, err = isStaleMonitor(cfg, errID)
-	assert.Assert(t, err != nil)
-	assert.Assert(t, !errors.Is(err, fs.ErrNotExist))
-}
-
-func TestHoldPIDLock(t *testing.T) {
-	t.Run("keeps a monitor from coming up until released", func(t *testing.T) {
-		cfg := testConfig(t, t.TempDir())
-		const id = "hold-1"
-
-		release, held, err := HoldPIDLock(cfg, id)
-		assert.NilError(t, err)
-		assert.Assert(t, held)
-
-		_, held, err = HoldPIDLock(cfg, id)
-		assert.NilError(t, err)
-		assert.Assert(t, !held, "a second holder took a lock already held")
-
-		release()
-		release, held, err = HoldPIDLock(cfg, id)
-		assert.NilError(t, err)
-		assert.Assert(t, held, "the lock was not given back on release")
-		release()
-	})
-
-	t.Run("reports a live monitor without taking its lock", func(t *testing.T) {
-		cfg := testConfig(t, t.TempDir())
-		const id = "hold-2"
-
-		pidPath, err := cfg.MonitorPIDPath(id)
-		assert.NilError(t, err)
-		assert.NilError(t, os.MkdirAll(filepath.Dir(pidPath), 0o700))
-		f, err := os.OpenFile(pidPath, os.O_RDWR|os.O_CREATE, 0o644)
-		assert.NilError(t, err)
-		defer f.Close()
-		acquired, err := flock.TryLockExclusive(f)
-		assert.NilError(t, err)
-		assert.Assert(t, acquired)
-
-		release, held, err := HoldPIDLock(cfg, id)
-		assert.NilError(t, err)
-		assert.Assert(t, !held)
-		assert.Assert(t, release == nil)
-	})
 }
 
 func TestCleanStaleEntrySkipsProbeError(t *testing.T) {

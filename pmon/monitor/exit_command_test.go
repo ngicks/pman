@@ -109,7 +109,7 @@ func TestMonitorStartsNoExitCommandWhenAnotherMonitorHoldsTheLock(t *testing.T) 
 	exits := recordExitCommands(m)
 	WithExitCommand([]string{"/bin/sh", "-c", "true"})(m)
 
-	release, held, err := HoldPIDLock(m.Config, m.ID)
+	release, held, err := holdPIDLock(m.Config, m.ID)
 	assert.NilError(t, err)
 	assert.Assert(t, held)
 	defer release()

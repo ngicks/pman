@@ -4,16 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl/pmontest"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 	"github.com/ngicks/cmdman/common/wire"
 	"gotest.tools/v3/assert"
 )
@@ -22,7 +22,7 @@ import (
 // serves at once so a test can watch the dial fan-out.
 type fakeMonitor struct {
 	unimplementedMonitor
-	state monitor.RuntimeState
+	state pmonclient.RuntimeState
 	delay time.Duration
 
 	mu       sync.Mutex
@@ -76,7 +76,7 @@ func socketEntries(sockPath string, n int) []store.CommandEntry {
 func TestServiceRuntimeStates(t *testing.T) {
 	t.Run("collects state from every reachable monitor", func(t *testing.T) {
 		sockPath := serveFakeMonitor(t, &fakeMonitor{
-			state: monitor.RuntimeState{
+			state: pmonclient.RuntimeState{
 				Title:          "vim",
 				ReportedStatus: ReportedStatusWaiting,
 				Detail:         "review me",
@@ -101,7 +101,7 @@ func TestServiceRuntimeStates(t *testing.T) {
 		for _, bound := range []int{1, 2} {
 			t.Run(fmt.Sprintf("bound %d", bound), func(t *testing.T) {
 				srv := &fakeMonitor{
-					state: monitor.RuntimeState{Title: "busy"},
+					state: pmonclient.RuntimeState{Title: "busy"},
 					delay: 20 * time.Millisecond,
 				}
 				sockPath := serveFakeMonitor(t, srv)
@@ -123,10 +123,10 @@ func TestServiceRuntimeStates(t *testing.T) {
 
 	t.Run("a slow or missing monitor costs an entry, not the listing", func(t *testing.T) {
 		slow := serveFakeMonitor(t, &fakeMonitor{
-			state: monitor.RuntimeState{Title: "wedged"},
+			state: pmonclient.RuntimeState{Title: "wedged"},
 			delay: time.Minute,
 		})
-		quick := serveFakeMonitor(t, &fakeMonitor{state: monitor.RuntimeState{Title: "alive"}})
+		quick := serveFakeMonitor(t, &fakeMonitor{state: pmonclient.RuntimeState{Title: "alive"}})
 
 		entries := []store.CommandEntry{
 			{ID: "slow", StateJSON: &model.CommandState{SocketPath: slow}},
@@ -184,9 +184,10 @@ func startTestMonitor(
 	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
 
 	ctx, cancel := context.WithCancel(context.Background())
+	monitors := pmontest.NewRunner(t)
 	runErr := make(chan error, 1)
 	go func() {
-		runErr <- monitor.RunMonitor(ctx, id, appCfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		runErr <- monitors.Run(ctx, appCfg, id)
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -196,7 +197,7 @@ func startTestMonitor(
 	var stateJSON *model.CommandState
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		state, _, sj, err := monitor.FoldedCommandState(t.Context(), st, appCfg, id)
+		state, _, sj, err := pmonctl.FoldedCommandState(t.Context(), st, appCfg, id)
 		assert.NilError(t, err)
 		if state == model.EventTypeRunning && sj.SocketPath != "" {
 			stateJSON = sj
@@ -208,7 +209,7 @@ func startTestMonitor(
 	return appCfg, id, stateJSON
 }
 
-func monitorClient(t *testing.T, svc *Service, id string) *monitor.Client {
+func monitorClient(t *testing.T, svc *Service, id string) *pmonclient.Client {
 	t.Helper()
 	client, _, err := svc.connectMonitorByName(t.Context(), id)
 	assert.NilError(t, err)
@@ -289,6 +290,6 @@ func TestServiceReportedStatusWithoutTty(t *testing.T) {
 	assert.Equal(t, resp.Runtime.ReportedStatus, ReportedStatusDone)
 
 	err = client.SetReportedStatus(t.Context(), "", "")
-	var remote *monitor.RemoteError
+	var remote *pmonclient.RemoteError
 	assert.Assert(t, errors.As(err, &remote), "err = %v", err)
 }

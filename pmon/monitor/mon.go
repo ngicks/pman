@@ -328,7 +328,7 @@ func (m *Monitor) init() (err error) {
 	// A command removed while this monitor was on its way up is one nobody wants
 	// to run any more, and its removal took the config file with it. The check
 	// sits behind the lock so that a remover holding the lock across its removal
-	// (see HoldPIDLock) has either finished or kept this monitor out.
+	// (see pidlock.Hold) has either finished or kept this monitor out.
 	if _, err := os.Stat(model.CommandConfigPath(m.CommandDir)); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("command %q no longer exists", m.ID)

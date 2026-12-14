@@ -14,7 +14,7 @@ import (
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
 )
@@ -310,7 +310,7 @@ func TestFollowComposeDownJobThatALaunchLetsGo(t *testing.T) {
 
 	t.Run("a monitor holding the PID lock", func(t *testing.T) {
 		follow(t, func(id, _ string) func() {
-			release, held, err := monitor.HoldPIDLock(cfg, id)
+			release, held, err := pmonctl.HoldPIDLock(cfg, id)
 			assert.NilError(t, err)
 			assert.Assert(t, held)
 			return release

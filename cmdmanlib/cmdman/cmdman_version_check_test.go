@@ -7,13 +7,13 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 func TestMonitorVersionSkew(t *testing.T) {
 	const protocol = 1
-	answer := func(lib string) monitor.VersionInfo {
-		return monitor.VersionInfo{
+	answer := func(lib string) pmonclient.VersionInfo {
+		return pmonclient.VersionInfo{
 			LibraryVersion:  lib,
 			BinaryVersion:   "v0.0.1",
 			ProtocolVersion: protocol,
@@ -23,7 +23,7 @@ func TestMonitorVersionSkew(t *testing.T) {
 	otherProtocol.ProtocolVersion = protocol + 1
 	cases := map[string]struct {
 		lib      string
-		resp     monitor.VersionInfo
+		resp     pmonclient.VersionInfo
 		err      error
 		warn     bool
 		checkErr bool
@@ -40,12 +40,12 @@ func TestMonitorVersionSkew(t *testing.T) {
 		},
 		"unimplemented": {
 			lib:  "v0.1.3",
-			err:  fmt.Errorf("%w: x", monitor.ErrUnimplemented),
+			err:  fmt.Errorf("%w: x", pmonclient.ErrUnimplemented),
 			warn: true,
 		},
 		"monitor unavailable": {
 			lib:      "v0.1.3",
-			err:      fmt.Errorf("%w: x", monitor.ErrMonitorUnavailable),
+			err:      fmt.Errorf("%w: x", pmonclient.ErrMonitorUnavailable),
 			checkErr: true,
 		},
 		"no socket": {lib: "v0.1.3", err: errors.New("no socket path"), checkErr: true},
@@ -56,7 +56,7 @@ func TestMonitorVersionSkew(t *testing.T) {
 			assert.Equal(t, warn, tc.warn)
 			assert.Equal(t, checkErr != nil, tc.checkErr, "checkErr = %v", checkErr)
 			assert.Equal(t, skew.LibraryVersion, tc.lib)
-			assert.Equal(t, skew.Unreported, errors.Is(tc.err, monitor.ErrUnimplemented))
+			assert.Equal(t, skew.Unreported, errors.Is(tc.err, pmonclient.ErrUnimplemented))
 		})
 	}
 }
@@ -69,8 +69,8 @@ func TestVersionSkewString(t *testing.T) {
 		MonitorBinaryVersion:  "v0.1.2",
 	}
 	assert.Equal(t, older.String(),
-		"the monitor of abc (pmon v0.1.2) links cmdmanlib v0.1.2,"+
-			" older than this cmdman's cmdmanlib v0.1.3; update pmon")
+		"the monitor of abc (pmon v0.1.2) links common v0.1.2,"+
+			" older than this cmdman's common v0.1.3; update pmon")
 
 	protocol := VersionSkew{
 		CommandId:              "abc",
@@ -87,5 +87,5 @@ func TestVersionSkewString(t *testing.T) {
 	unreported := VersionSkew{CommandId: "abc", LibraryVersion: "v0.1.3", Unreported: true}
 	assert.Equal(t, unreported.String(),
 		"the monitor of abc does not report its version; pmon is likely older"+
-			" than this cmdman (cmdmanlib v0.1.3)")
+			" than this cmdman (common v0.1.3)")
 }
