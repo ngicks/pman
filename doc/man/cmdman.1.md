@@ -33,12 +33,24 @@ cmdman looks up `pmon` on `PATH`. A start that finds no runnable binary
 fails before any lifecycle hook runs, and the command keeps its state. A set
 path that names no runnable binary is an error even when `PATH` holds one.
 
-Once a started command runs, cmdman asks its monitor for the cmdmanlib version
-the monitor links. When that version is older than the one cmdman links, or the
-monitor does not report one, `start`, `run`, `restart` and the compose verbs
-that start commands print a warning to standard error after they finish. The
-start still succeeds. A monitor that links a newer cmdmanlib causes no warning.
-`pmon --version` prints both versions of the binary.
+`pmon` links the `common` module of cmdman and nothing else of cmdman. It
+opens no database. It records the command's state in files that cmdman reads
+into its database.
+
+Once a started command runs, cmdman asks its monitor for the `common` version
+the monitor links and for the protocol version it speaks. When that version is
+older than the one cmdman links, when the protocol versions differ, or when the
+monitor does not report its version, `start`, `run`, `restart` and the compose
+verbs that start commands print a warning to standard error after they finish.
+The start still succeeds. A monitor that links a newer `common` causes no
+warning. `pmon --version` prints the version of `pmon` and of the `common`
+module it links.
+
+When a monitor exits, it starts cmdman once more as its exit command. That
+cmdman process reads the monitor's state files into the database and removes a
+command created with `--rm` whose run exited. When the exit command fails or
+cannot run, the next cmdman verb that reads the command's state does the same
+work.
 
 ## State Model
 
@@ -137,6 +149,21 @@ and command data directories. `--runtime-dir` selects ephemeral state: the IPC
 endpoints used to communicate with live monitors, and the event log. Every
 command that needs to address the same cmdman installation must use the same
 pair.
+
+Each command keeps these files:
+
+```text
+<runtime-dir>/cmd/<id>/pmon.sock      control socket of the monitor
+<runtime-dir>/cmd/<id>/attach         raw output and input stream socket for attach
+<runtime-dir>/cmd/<id>/pid            PID file the monitor locks while it lives
+<data-dir>/commands/<id>/config.json  command definition
+<data-dir>/commands/<id>/state.json   state the monitor records
+<data-dir>/commands/<id>/exits.jsonl  exit history, one line per run end
+```
+
+The monitor writes `state.json` and `exits.jsonl`, and cmdman copies them into
+the state database. Both files are private to cmdman and `pmon`, and their
+format may change between versions.
 
 The event log is cleared with the runtime dir, e.g. on reboot, so
 `events --since` cannot reach history recorded before it was cleared.

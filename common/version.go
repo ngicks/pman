@@ -1,6 +1,6 @@
 // Package common holds what both cmdmanlib and the pmon monitor need: the
-// domain model, the configuration, the log driver, the event log and a few
-// generic helpers.
+// domain model, the configuration, the log driver, the event log, the
+// monitor's protocol and client, its state files and a few generic helpers.
 package common
 
 import "github.com/ngicks/cmdman/common/internal/libver"

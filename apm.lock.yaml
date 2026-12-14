@@ -1,6 +1,6 @@
 lockfile_version: '4'
-generated_at: '2026-12-10T07:41:07.314483+00:00'
-apm_version: 0.40.0
+generated_at: '2026-12-14T01:44:43.520946+00:00'
+apm_version: 0.40.1
 manifest_targets:
 - claude
 - codex
@@ -87,16 +87,6 @@ dependencies:
   - .codex/agents/ng-reviewer-tests.toml
   - .codex/agents/ng-reviewer.toml
   - .codex/agents/ng-test-runner.toml
-  - .opencode/agents/ng-command-invoker.md
-  - .opencode/agents/ng-explorer.md
-  - .opencode/agents/ng-implementer.md
-  - .opencode/agents/ng-reviewer-bugs.md
-  - .opencode/agents/ng-reviewer-conventions.md
-  - .opencode/agents/ng-reviewer-docs.md
-  - .opencode/agents/ng-reviewer-history.md
-  - .opencode/agents/ng-reviewer-tests.md
-  - .opencode/agents/ng-reviewer.md
-  - .opencode/agents/ng-test-runner.md
   deployed_file_hashes:
     .agents/skills/ng-command-invoker/LICENSE: sha256:43b748a7ffd6f89808c4d672d8139926a67586756134d9b0d0aee2e9f8d97ca3
     .agents/skills/ng-command-invoker/SKILL.md: sha256:f4048af82a2d5836b9ac77dbcdfd010ced96708476972c122fb55d18f6e16942
@@ -142,16 +132,6 @@ dependencies:
     .codex/agents/ng-reviewer-tests.toml: sha256:6d3cc133c13215b971bfeb390665465e347e87ff9bc0688627bb83b768022d80
     .codex/agents/ng-reviewer.toml: sha256:7cc402ef023fc3c8a19af765868fa09fb5a57f6310a77812fb03749a13712944
     .codex/agents/ng-test-runner.toml: sha256:e6371dd107dbeb2a7367752793283832a304f89ece82069b457af2a0c005f366
-    .opencode/agents/ng-command-invoker.md: sha256:2ebc19b040196a2bdcc1e7185897acf83e4392c3ec02747b72de32030d8185d8
-    .opencode/agents/ng-explorer.md: sha256:29095f6a95997443a7e0958045272966ee81b3b5c76252a66e2ac8178599f42c
-    .opencode/agents/ng-implementer.md: sha256:edbd390d6b95052dce0d7ce8b9065bf275a08d77fa3f97dad8f8225861b03438
-    .opencode/agents/ng-reviewer-bugs.md: sha256:1cb824935d9e7b61a4e03f0a452bffff095bc2c91a34953cb2b7931fa806fa76
-    .opencode/agents/ng-reviewer-conventions.md: sha256:2e066159357b5cec9d61d93dccf4a52fb4865e9d570539e029906a10c0fadc8f
-    .opencode/agents/ng-reviewer-docs.md: sha256:acf00b2a5f703851c0f9ca1f61fb32aae1ca6ee92150f74a5c8f36f606a9c4c4
-    .opencode/agents/ng-reviewer-history.md: sha256:734811732cf0f522d260ece778ef81c253c1c47e09752d2de39663311c55c134
-    .opencode/agents/ng-reviewer-tests.md: sha256:1bf1141531d8828f029370a74a8394b65df3bb580c68a3ea4ff5911479d63dd0
-    .opencode/agents/ng-reviewer.md: sha256:bc508eaeca1dca36271dc8a6f2d5e07f503f47b6abbc8dabe28e85092d4c7aee
-    .opencode/agents/ng-test-runner.md: sha256:2b6b1188560b9749dd3910fd4fe3479398ceac59ee5d993f71a2a070167e250c
   content_hash: sha256:255bd2e3fcb2a4a4323be71c6cc70de4d360b360b382cd08a83370d701f0eff6
   declared_license: MIT
   carried_licenses:
@@ -458,7 +438,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:a1a0e114f1295cdacb5f7b9d98537da0cfdb6f2fc6fcfa1f8fd0fdd5ddf2ab82
+  content_hash: sha256:f73212de3d4bcd768fb8cdf88b33f6ce72bccf4057a9dc7d62600cb61025dda1
 - kind: project-relative
   target: claude
   value: .claude/rules/project-overview.local.md
@@ -467,7 +447,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:5df958b3bec2b875e4cc5a8310daa3028b2f7fc0c1b66b10574aa0e0c2a46af3
+  content_hash: sha256:41064b11aece0f94ab28f8257726537a008aef81e3bc3142a53c47653791d8ce
 - kind: project-relative
   target: claude
   value: .claude/skills/go-check-outdated-patterns
@@ -1422,96 +1402,6 @@ deployments:
   - ngicks/agents-package/pkg/cc-workers
   active_owner: ngicks/agents-package/pkg/cc-workers
   content_hash: sha256:e6371dd107dbeb2a7367752793283832a304f89ece82069b457af2a0c005f366
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-command-invoker.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:2ebc19b040196a2bdcc1e7185897acf83e4392c3ec02747b72de32030d8185d8
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-explorer.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:29095f6a95997443a7e0958045272966ee81b3b5c76252a66e2ac8178599f42c
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-implementer.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:edbd390d6b95052dce0d7ce8b9065bf275a08d77fa3f97dad8f8225861b03438
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-reviewer-bugs.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:1cb824935d9e7b61a4e03f0a452bffff095bc2c91a34953cb2b7931fa806fa76
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-reviewer-conventions.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:2e066159357b5cec9d61d93dccf4a52fb4865e9d570539e029906a10c0fadc8f
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-reviewer-docs.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:acf00b2a5f703851c0f9ca1f61fb32aae1ca6ee92150f74a5c8f36f606a9c4c4
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-reviewer-history.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:734811732cf0f522d260ece778ef81c253c1c47e09752d2de39663311c55c134
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-reviewer-tests.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:1bf1141531d8828f029370a74a8394b65df3bb580c68a3ea4ff5911479d63dd0
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-reviewer.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:bc508eaeca1dca36271dc8a6f2d5e07f503f47b6abbc8dabe28e85092d4c7aee
-- kind: project-relative
-  target: opencode
-  value: .opencode/agents/ng-test-runner.md
-  runtime: null
-  scope: project
-  owners:
-  - ngicks/agents-package/pkg/cc-workers
-  active_owner: ngicks/agents-package/pkg/cc-workers
-  content_hash: sha256:2b6b1188560b9749dd3910fd4fe3479398ceac59ee5d993f71a2a070167e250c
 local_deployed_files:
 - .agents/skills/go-cmdman-review-checklist
 - .agents/skills/go-cmdman-review-checklist/SKILL.md
@@ -1521,6 +1411,6 @@ local_deployed_files:
 - .claude/skills/go-cmdman-review-checklist/SKILL.md
 local_deployed_file_hashes:
   .agents/skills/go-cmdman-review-checklist/SKILL.md: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e
-  .claude/rules/base.local.md: sha256:a1a0e114f1295cdacb5f7b9d98537da0cfdb6f2fc6fcfa1f8fd0fdd5ddf2ab82
-  .claude/rules/project-overview.local.md: sha256:5df958b3bec2b875e4cc5a8310daa3028b2f7fc0c1b66b10574aa0e0c2a46af3
+  .claude/rules/base.local.md: sha256:f73212de3d4bcd768fb8cdf88b33f6ce72bccf4057a9dc7d62600cb61025dda1
+  .claude/rules/project-overview.local.md: sha256:41064b11aece0f94ab28f8257726537a008aef81e3bc3142a53c47653791d8ce
   .claude/skills/go-cmdman-review-checklist/SKILL.md: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e

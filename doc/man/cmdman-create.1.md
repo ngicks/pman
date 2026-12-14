@@ -76,8 +76,8 @@ command. The removal is not undone when the new command fails to be created.
   stop can take up to twice the timeout before `SIGKILL`. Only the `stop` key
   of [cmdman-compose(5)](./cmdman-compose.5.md) sets a stop command.
 - `-t, --tty`: allocate a PTY; required for `attach` and `send-keys`.
-- `--rm`: remove the command record after its terminal exit. The monitor runs
-  no lifecycle hook for this removal, so `--rm` is rejected together with a
+- `--rm`: remove the command record after its terminal exit. cmdman runs no
+  lifecycle hook for this removal, so `--rm` is rejected together with a
   lifecycle hook that declares a `resource` or sets a `stop_*` or `remove_*`
   event.
 - `--scrollback-bytes N`: in-memory output replay limit for attaching clients.

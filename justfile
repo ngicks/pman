@@ -63,22 +63,30 @@ check: fmt lint vet test
 
 # Cut a release of one module with kama bump-libver, tagged <module>/<version>.
 #
-# Release the three modules in this order:
+# Release the four modules in this order: common first, then cmdmanlib and
+# pmon, then cmdmancli.
 #
-#	1. Release cmdmanlib: just release cmdmanlib --release (tag cmdmanlib/vX.Y.Z).
-#	2. In cmdmancli, require that tag and commit the change:
+#	1. Release common: just release common --release (tag common/vX.Y.Z).
+#	2. In cmdmanlib, cmdmancli and pmon, drop the replace of common, require
+#	   that tag and commit the change:
+#	   go get github.com/ngicks/cmdman/common@vX.Y.Z && go mod tidy
+#	3. Release cmdmanlib and pmon:
+#	   just release cmdmanlib --release, just release pmon --release.
+#	4. In cmdmancli, require the cmdmanlib tag and commit the change:
 #	   go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z && go mod tidy
-#	3. Release pmon: just release pmon --release.
-#	4. Release cmdmancli: just release cmdmancli --release.
+#	5. Release cmdmancli: just release cmdmancli --release.
 #
 # cmdman warns when a monitor links an older common module than cmdman does,
 # so ship pmon and cmdman built from the same common release.
 #
-# Between releases, cmdmancli requires cmdmanlib by the pseudo-version of a
-# pushed commit.
+# Until common has a fetchable version, cmdmanlib, cmdmancli and pmon require
+# it through `replace github.com/ngicks/cmdman/common => ../common`. Between
+# releases, cmdmancli requires cmdmanlib by the pseudo-version of a pushed
+# commit.
 #
 # Examples:
 #
+#	just release common --release
 #	just release cmdmancli --release
 #	just release pmon --release
 #	just release cmdmanlib --dry-run --release

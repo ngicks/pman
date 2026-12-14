@@ -5,7 +5,7 @@ common module (no `go.mod` of their own, no `replace` directives — a
 `replace` would make `go install github.com/ngicks/cmdman/cmdmancli/cmd/cmdman@<version>`
 refuse the module) and are imported by their
 `github.com/ngicks/cmdman/common/third_party/...` paths. The directory
-is not under `internal/` because the cmdmanlib and cmdmancli modules import
+is not under `internal/` because the cmdmancli and pmon modules import
 the copies, and Go forbids importing another module's internal packages. Treat the
 copies as a build detail of cmdman, not as an API for anyone else.
 `.golangci.yaml` excludes the directory from lint and formatting so the
@@ -26,8 +26,8 @@ PR [charmbracelet/x#946](https://github.com/charmbracelet/x/pull/946)
 parser treated `0x9C` — an 8-bit C1 String Terminator that is also a
 valid UTF-8 continuation byte — as ST inside OSC/DCS/SOS/PM/APC string
 data, cutting titles like `✳ done` (U+2733 = `E2 9C B3`) mid-rune. The
-monitor latched the invalid fragment, which broke proto marshaling of
-every runtime-state response.
+monitor latched the invalid fragment as the command's title and served
+it in every runtime-state response.
 
 ## charmbracelet-x-vt
 
