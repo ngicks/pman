@@ -75,20 +75,41 @@ func TestResolvePmonPathNotFound(t *testing.T) {
 
 func TestPmonArgv(t *testing.T) {
 	cfg := config.Config{DataDir: "/data", RuntimeDir: "/run"}
-	assert.DeepEqual(t, PmonArgv(cfg, "/bin/pmon", "abc"), []string{
-		"/bin/pmon", "--data-dir", "/data", "--runtime-dir", "/run", "--id", "abc",
+	argv, err := PmonArgv(cfg, "/bin/pmon", "abc", "web")
+	assert.NilError(t, err)
+	// Without a Cleanup builder the monitor gets no exit command.
+	assert.DeepEqual(t, argv, []string{
+		"/bin/pmon", "--data-dir", "/data", "--runtime-dir", "/run", "--id", "abc", "--name", "web",
 	})
 
 	// --config reaches the monitor only when the user passed it: the child
 	// inherits $CMDMAN_CONF but not the flag.
 	cfg.ConfigPath = "/etc/cmdman.json"
-	assert.DeepEqual(t, PmonArgv(cfg, "/bin/pmon", "abc"), []string{
+	cfg.Reexec.Cleanup = func(cfg config.Config, id string) ([]string, error) {
+		return []string{"/bin/cmdman", "--data-dir", cfg.DataDir, "__cleanup", "--id", id}, nil
+	}
+	argv, err = PmonArgv(cfg, "/bin/pmon", "abc", "")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv, []string{
 		"/bin/pmon",
 		"--data-dir", "/data",
 		"--runtime-dir", "/run",
 		"--config", "/etc/cmdman.json",
 		"--id", "abc",
+		"--name", "",
+		"--exit-command", "/bin/cmdman",
+		"--exit-command-arg=--data-dir",
+		"--exit-command-arg=/data",
+		"--exit-command-arg=__cleanup",
+		"--exit-command-arg=--id",
+		"--exit-command-arg=abc",
 	})
+
+	cfg.Reexec.Cleanup = func(config.Config, string) ([]string, error) {
+		return nil, errors.New("no executable")
+	}
+	_, err = PmonArgv(cfg, "/bin/pmon", "abc", "")
+	assert.ErrorContains(t, err, "no executable")
 }
 
 func TestMonitorServerVersion(t *testing.T) {

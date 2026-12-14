@@ -120,7 +120,7 @@ func waitForCommandRunning(t *testing.T, cfg CmdmanConfig, id string) {
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		state, _, stateJSON, err := st.GetCommandState(id)
+		state, _, stateJSON, err := monitor.FoldedCommandState(t.Context(), st, cfg, id)
 		if err == nil && state == model.EventTypeRunning && stateJSON.SocketPath != "" {
 			return
 		}

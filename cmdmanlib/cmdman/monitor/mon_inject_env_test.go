@@ -8,7 +8,6 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/model"
 )
@@ -19,12 +18,6 @@ import (
 func TestMonitorInjectEnvDisabledExemptsHooks(t *testing.T) {
 	dir := t.TempDir()
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
 
 	id := "test-monitor-inject-env-off"
 	commandDir, err := appCfg.CommandDir(id)
@@ -42,9 +35,7 @@ func TestMonitorInjectEnvDisabledExemptsHooks(t *testing.T) {
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	m, err := newMonitor(t.Context(), id, appCfg, logger)
@@ -72,12 +63,6 @@ func TestMonitorInjectEnvDisabledExemptsHooks(t *testing.T) {
 func TestMonitorInjectEnvReplacesInheritedContext(t *testing.T) {
 	dir := t.TempDir()
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
 
 	id := "test-monitor-inject-env-on"
 	commandDir, err := appCfg.CommandDir(id)
@@ -95,9 +80,7 @@ func TestMonitorInjectEnvReplacesInheritedContext(t *testing.T) {
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	m, err := newMonitor(t.Context(), id, appCfg, logger)

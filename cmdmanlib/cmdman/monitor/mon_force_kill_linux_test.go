@@ -294,10 +294,10 @@ func TestMonitorForcedKillDoesNotCarryOverToTheNextRun(t *testing.T) {
 	// The state the run persists as it begins has dropped the first run's
 	// forced kill.
 	waitUntil(t, 10*time.Second, func() bool {
-		state, _, _, err := m.store.GetCommandState(m.ID)
+		state, _, _, err := stateFiles{m.Config}.GetCommandState(m.ID)
 		return err == nil && state == model.EventTypeRunning
 	}, "the second run never reported running")
-	_, _, running, err := m.store.GetCommandState(m.ID)
+	_, _, running, err := stateFiles{m.Config}.GetCommandState(m.ID)
 	assert.NilError(t, err)
 	assert.Assert(t, !running.ForceKilled, "the second run began force-killed")
 	assert.Assert(t, !m.forceKilled.Load(), "the second run began with the forced kill latched")
@@ -316,7 +316,7 @@ func TestMonitorForcedKillDoesNotCarryOverToTheNextRun(t *testing.T) {
 	exited := lastEventOfType(t, path, model.EventTypeExited)
 	_, ok := exited.Attrs["force_killed"]
 	assert.Assert(t, !ok, "the second run's exited event says force_killed: %v", exited.Attrs)
-	_, _, stateJSON, err := m.store.GetCommandState(m.ID)
+	_, _, stateJSON, err := stateFiles{m.Config}.GetCommandState(m.ID)
 	assert.NilError(t, err)
 	assert.Assert(t, !stateJSON.ForceKilled, "the second run's state says it was force-killed")
 	assert.Assert(t, len(stateJSON.Warnings) == 0, "the second run warns: %v", stateJSON.Warnings)
@@ -353,7 +353,7 @@ func assertForcedKillRecorded(t *testing.T, m *Monitor) {
 	exited := lastEventOfType(t, path, model.EventTypeExited)
 	assert.Equal(t, exited.Attrs["force_killed"], "true")
 
-	_, _, stateJSON, err := m.store.GetCommandState(m.ID)
+	_, _, stateJSON, err := stateFiles{m.Config}.GetCommandState(m.ID)
 	assert.NilError(t, err)
 	assert.Assert(t, stateJSON.ForceKilled, "the state does not say the run was force-killed")
 	assert.DeepEqual(t, stateJSON.Warnings, []string{anomalyForceKilled.msg})
@@ -372,7 +372,7 @@ func assertNoForcedKill(t *testing.T, m *Monitor) {
 	_, ok := exited.Attrs["force_killed"]
 	assert.Assert(t, !ok, "the exited event says force_killed: %v", exited.Attrs)
 
-	_, _, stateJSON, err := m.store.GetCommandState(m.ID)
+	_, _, stateJSON, err := stateFiles{m.Config}.GetCommandState(m.ID)
 	assert.NilError(t, err)
 	assert.Assert(t, !stateJSON.ForceKilled, "the state says the run was force-killed")
 	assert.Assert(t, len(stateJSON.Warnings) == 0, "the state warns: %v", stateJSON.Warnings)

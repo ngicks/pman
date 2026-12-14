@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
 	"golang.org/x/sync/errgroup"
 	"gotest.tools/v3/assert"
@@ -27,12 +26,6 @@ import (
 func TestMonitorRPCsAcrossRunEnd(t *testing.T) {
 	dir := t.TempDir()
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
 
 	id := "test-monitor-rpc-across-run-end"
 	commandDir, err := appCfg.CommandDir(id)
@@ -47,9 +40,7 @@ func TestMonitorRPCsAcrossRunEnd(t *testing.T) {
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	m, err := newMonitor(t.Context(), id, appCfg, logger)

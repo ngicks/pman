@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/model"
 	"golang.org/x/sys/unix"
@@ -393,15 +392,10 @@ func newSurvivorMonitor(
 	t *testing.T,
 	dir, id string,
 	env []string,
-) (*Monitor, config.Config, *store.Store) {
+) (*Monitor, config.Config, stateFiles) {
 	t.Helper()
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	t.Cleanup(func() { st.Close() })
+	st := stateFiles{appCfg}
 
 	// os.Args[0] can be relative to the directory the tests were started in,
 	// and the command runs elsewhere.
@@ -419,9 +413,7 @@ func newSurvivorMonitor(
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      commandDir,
 	}
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	m, err := newMonitor(t.Context(), id, appCfg, logger)

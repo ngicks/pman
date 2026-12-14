@@ -135,7 +135,7 @@ func TestServiceSendKeys(t *testing.T) {
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		state, _, stateJSON, err := st.GetCommandState(id)
+		state, _, stateJSON, err := monitor.FoldedCommandState(t.Context(), st, appCfg, id)
 		assert.NilError(t, err)
 		if state == model.EventTypeRunning && stateJSON.SocketPath != "" {
 			break

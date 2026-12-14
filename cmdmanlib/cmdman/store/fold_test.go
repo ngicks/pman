@@ -149,10 +149,15 @@ func TestFoldMonitorFilesSameSecondNanosecondLines(t *testing.T) {
 	_, err := st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
 
+	// The monitor replaces state.json after each exit line, as it does for the
+	// run end of a restart.
 	appendExits(t, dir, monstate.Exit{Timestamp: "2026-12-10T09:00:00.200000001Z", ExitCode: 0})
+	next := exitedState(0)
+	next.Detail.RestartCount = 1
+	assert.NilError(t, monstate.WriteState(dir, next))
 	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.Assert(t, res.Advanced, "a new exit line alone advances the fold")
+	assert.Assert(t, res.Advanced)
 
 	history, err := st.GetExitHistory(id)
 	assert.NilError(t, err)
@@ -181,6 +186,10 @@ func TestFoldMonitorFilesWithoutStateFileChangesNothing(t *testing.T) {
 
 // A monitor that dies between appending the exit line and replacing state.json
 // leaves a line the state does not reflect yet.
+// The monitor appends an exit line before it replaces state.json. A line whose
+// state.json never followed, from a monitor that died between the two writes,
+// waits for the next change of state.json: writing the "monitor died" state is
+// that change.
 func TestFoldMonitorFilesExitLineAheadOfState(t *testing.T) {
 	st := testStore(t)
 	dir := t.TempDir()
@@ -194,11 +203,59 @@ func TestFoldMonitorFilesExitLineAheadOfState(t *testing.T) {
 	appendExits(t, dir, monstate.Exit{Timestamp: "2026-12-10T09:00:00.100000000Z", ExitCode: 7})
 	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeRunning, Advanced: true})
-
+	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeRunning})
 	history, err := st.GetExitHistory(id)
 	assert.NilError(t, err)
-	assert.Equal(t, len(history), 1)
+	assert.Equal(t, len(history), 0)
+
+	assert.NilError(t, monstate.WriteState(dir, monstate.State{
+		State:  model.EventTypeFailed,
+		Detail: model.CommandState{Error: "monitor died unexpectedly"},
+	}))
+	res, err = st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeFailed, Advanced: true})
+	history, err = st.GetExitHistory(id)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, history, []ExitRecord{
+		{Timestamp: "2026-12-10T09:00:00.100000000Z", ExitCode: 7},
+	})
+}
+
+// A fold that finds the row equal to state.json reads neither exits.jsonl nor
+// the exit history. An exits.jsonl that cannot be read shows which folds read
+// it.
+func TestFoldMonitorFilesSkipsExitsWhileRowMatchesStateFile(t *testing.T) {
+	st := testStore(t)
+	dir := t.TempDir()
+	const id = "fold-skip"
+	insertFoldTestCommand(t, st, id, model.EventTypeRunning)
+	file := exitedState(0)
+	assert.NilError(t, monstate.WriteState(dir, file))
+	_, err := st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.NilError(t, err)
+
+	assert.NilError(t, os.Mkdir(filepath.Join(dir, monstate.ExitsFileName), 0o700))
+	res, err := st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, res, FoldResult{State: model.EventTypeExited})
+
+	// A state.json that differs in its detail alone is a change.
+	file.Detail.RestartCount = 1
+	assert.NilError(t, monstate.WriteState(dir, file))
+	_, err = st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.Assert(t, err != nil, "the fold of a changed state file did not read exits.jsonl")
+
+	// So is an exit code alone.
+	assert.NilError(t, os.Remove(filepath.Join(dir, monstate.ExitsFileName)))
+	_, err = st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.NilError(t, err)
+	assert.NilError(t, os.Mkdir(filepath.Join(dir, monstate.ExitsFileName), 0o700))
+	code := 1
+	file.ExitCode = &code
+	assert.NilError(t, monstate.WriteState(dir, file))
+	_, err = st.FoldMonitorFiles(t.Context(), id, dir)
+	assert.Assert(t, err != nil, "the fold of a changed exit code did not read exits.jsonl")
 }
 
 func TestFoldMonitorFilesTornFiles(t *testing.T) {

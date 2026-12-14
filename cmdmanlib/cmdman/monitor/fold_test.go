@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gotest.tools/v3/assert"
 
@@ -88,10 +89,10 @@ func TestFoldAndCleanupAutoRemovesExitedRun(t *testing.T) {
 	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id), "a gone record is no error")
 }
 
-func TestFoldAndCleanupSkipsAutoRemoveWhileLockIsHeld(t *testing.T) {
+func TestFoldAndCleanupWaitsForTheLockOfAnExitingMonitor(t *testing.T) {
 	st := testStore(t)
 	cfg := testConfig(t, t.TempDir())
-	const id = "fold-rm-locked"
+	const id = "fold-rm-exiting"
 	dir := insertFoldCommand(t, st, cfg, id, model.EventTypeRunning, true)
 	writeExited(t, dir, 0)
 
@@ -100,8 +101,29 @@ func TestFoldAndCleanupSkipsAutoRemoveWhileLockIsHeld(t *testing.T) {
 	release, held, err := HoldPIDLock(cfg, id)
 	assert.NilError(t, err)
 	assert.Assert(t, held)
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		release()
+	}()
 
 	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+	assertGone(t, st, cfg, id, dir)
+}
+
+func TestFoldAndCleanupSkipsAutoRemoveWhileLockIsHeld(t *testing.T) {
+	st := testStore(t)
+	cfg := testConfig(t, t.TempDir())
+	const id = "fold-rm-locked"
+	dir := insertFoldCommand(t, st, cfg, id, model.EventTypeRunning, true)
+	writeExited(t, dir, 0)
+
+	release, held, err := HoldPIDLock(cfg, id)
+	assert.NilError(t, err)
+	assert.Assert(t, held)
+
+	start := time.Now()
+	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+	assert.Assert(t, time.Since(start) < autoRemoveLockWait+time.Second)
 	state, _, _, err := st.GetCommandState(id)
 	assert.NilError(t, err)
 	assert.Equal(t, state, model.EventTypeExited)
@@ -110,6 +132,28 @@ func TestFoldAndCleanupSkipsAutoRemoveWhileLockIsHeld(t *testing.T) {
 	release()
 	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
 	assertGone(t, st, cfg, id, dir)
+}
+
+// A monitor whose own shutdown cut the run short records it as exited without
+// a finish time. The monitor never saw the command end, and the command stays.
+func TestFoldAndCleanupKeepsARunTheMonitorCutShort(t *testing.T) {
+	st := testStore(t)
+	cfg := testConfig(t, t.TempDir())
+	const id = "fold-rm-cut"
+	dir := insertFoldCommand(t, st, cfg, id, model.EventTypeRunning, true)
+	code := -1
+	assert.NilError(t, monstate.WriteState(dir, monstate.State{
+		State:    model.EventTypeExited,
+		ExitCode: &code,
+	}))
+
+	assert.NilError(t, FoldAndCleanup(t.Context(), st, cfg, id))
+	state, exitCode, _, err := st.GetCommandState(id)
+	assert.NilError(t, err)
+	assert.Equal(t, state, model.EventTypeExited)
+	assert.Equal(t, *exitCode, -1)
+	_, err = os.Stat(dir)
+	assert.NilError(t, err)
 }
 
 func TestFoldAndCleanupKeepsCommandsTheFilesDoNotEnd(t *testing.T) {
@@ -212,6 +256,44 @@ func TestMarkMonitorDiedWritesExistingStateFile(t *testing.T) {
 
 	// A later fold must not bring the running state back.
 	state, _, stateJSON, err := FoldedCommandState(t.Context(), st, cfg, id)
+	assert.NilError(t, err)
+	assert.Equal(t, state, model.EventTypeFailed)
+	assert.Assert(t, DiedUnexpectedly(stateJSON))
+}
+
+// A monitor that died between appending an exit line and replacing state.json
+// leaves the line behind a state file the store already holds. Marking the
+// monitor dead records the line.
+func TestMarkMonitorDiedRecordsAnExitLineTheStateFileDoesNotShow(t *testing.T) {
+	st := testStore(t)
+	cfg := testConfig(t, t.TempDir())
+	const id = "stale-orphan-exit"
+	dir := insertFoldCommand(t, st, cfg, id, model.EventTypeCreated, false)
+	assert.NilError(t, monstate.WriteState(dir, monstate.State{
+		State:  model.EventTypeRunning,
+		Detail: model.CommandState{MonitorPID: 99999999},
+	}))
+	state, _, _, err := FoldedCommandState(t.Context(), st, cfg, id)
+	assert.NilError(t, err)
+	assert.Equal(t, state, model.EventTypeRunning)
+
+	assert.NilError(t, monstate.AppendExit(dir, monstate.NewExit(time.Now(), 3)))
+	// The row equals state.json, so this fold leaves the line alone.
+	_, _, _, err = FoldedCommandState(t.Context(), st, cfg, id)
+	assert.NilError(t, err)
+	history, err := st.GetExitHistory(id)
+	assert.NilError(t, err)
+	assert.Equal(t, len(history), 0)
+
+	marked, err := MarkMonitorDied(t.Context(), st, cfg, id)
+	assert.NilError(t, err)
+	assert.Assert(t, marked)
+
+	history, err = st.GetExitHistory(id)
+	assert.NilError(t, err)
+	assert.Equal(t, len(history), 1)
+	assert.Equal(t, history[0].ExitCode, 3)
+	state, _, stateJSON, err := st.GetCommandState(id)
 	assert.NilError(t, err)
 	assert.Equal(t, state, model.EventTypeFailed)
 	assert.Assert(t, DiedUnexpectedly(stateJSON))

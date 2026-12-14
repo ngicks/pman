@@ -8,15 +8,35 @@ import (
 )
 
 // ReexecArgv returns the builders with which cmdmanlib re-executes this binary:
-// the attach, logs and tui widget commands a multiplexer pane runs. The wiring
+// the attach, logs and tui widget commands a multiplexer pane runs, and the
+// cleanup command pmon runs when a monitor exits. The wiring
 // layer stores the result on [config.Config.Reexec] right after loading the
 // configuration.
 func ReexecArgv() config.ReexecArgv {
 	return config.ReexecArgv{
-		Attach: attachPaneArgv,
-		Logs:   logsPaneArgv,
-		Widget: widgetPaneArgv,
+		Cleanup: cleanupArgv,
+		Attach:  attachPaneArgv,
+		Logs:    logsPaneArgv,
+		Widget:  widgetPaneArgv,
 	}
+}
+
+// cleanupArgv is
+// `cmdman [--config C] [--data-dir D] [--runtime-dir R] __cleanup --id <id>`.
+// The monitor's environment is not the one this process loaded its config
+// from, so --config travels too: without it the cleanup could resolve another
+// store.
+func cleanupArgv(cfg config.Config, id string) ([]string, error) {
+	prefix, err := paneArgvPrefix(cfg)
+	if err != nil {
+		return nil, err
+	}
+	argv := []string{prefix[0]}
+	if cfg.ConfigPath != "" {
+		argv = append(argv, "--config", cfg.ConfigPath)
+	}
+	argv = append(argv, prefix[1:]...)
+	return append(argv, "__cleanup", "--id", id), nil
 }
 
 // attachPaneArgv is `cmdman [--data-dir D] [--runtime-dir R] attach <id>`.

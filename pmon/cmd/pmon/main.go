@@ -31,9 +31,26 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
+	opt, err := parseArgs(args)
+	if err != nil {
+		if errors.Is(err, pflag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	return pmon.Run(ctx, opt, os.Stdout, os.Stderr)
+}
+
+func parseArgs(args []string) (pmon.Option, error) {
 	fs := pflag.NewFlagSet(monitor.PmonBinaryName, pflag.ContinueOnError)
 	var opt pmon.Option
 	fs.StringVar(&opt.Id, "id", "", "ID of the command to supervise")
+	fs.StringVar(&opt.Name, "name", "", "Name of the command to supervise")
+	fs.StringVar(&opt.ExitCommand, "exit-command", "",
+		"Executable to start once, detached, when the monitor exits")
+	// StringArray keeps each value whole; a StringSlice would split at commas.
+	fs.StringArrayVar(&opt.ExitCommandArgs, "exit-command-arg", nil,
+		"Argument of the exit command; repeat for each argument")
 	fs.StringVar(&opt.ConfigPath, "config", "",
 		"Config file path; overrides $"+config.ENV_CMDMAN_CONF+" and the default location")
 	fs.BoolVar(&opt.Version, "version", false, "Print the versions and exit")
@@ -41,16 +58,13 @@ func run(ctx context.Context, args []string) error {
 	new(config.ConfigPartial).RegisterFlags(fs, "")
 
 	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, pflag.ErrHelp) {
-			return nil
-		}
-		return err
+		return pmon.Option{}, err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("unexpected arguments: %q", fs.Args())
+		return pmon.Option{}, fmt.Errorf("unexpected arguments: %q", fs.Args())
 	}
 	if err := opt.Flags.FromFlagSet(fs, ""); err != nil {
-		return err
+		return pmon.Option{}, err
 	}
-	return pmon.Run(ctx, opt, os.Stdout, os.Stderr)
+	return opt, nil
 }

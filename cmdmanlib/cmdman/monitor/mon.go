@@ -6,10 +6,10 @@ package monitor
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -27,22 +27,21 @@ import (
 	"google.golang.org/grpc"
 
 	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	cmdstore "github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/eventlog"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/monstate"
 	"github.com/ngicks/cmdman/common/pkg/flock"
 )
 
 // Monitor is the per-command monitor process.
 type Monitor struct {
 	ID string
-	// Name is the command's name, "" for an unnamed command. init reads it from
-	// the store because the per-command config file does not carry it.
+	// Name is the command's name, "" for an unnamed command, set by
+	// [WithName]. The per-command config file does not carry it.
 	Name       string
 	CommandDir string
-	DBPath     string
 	Config     config.Config
 	Logger     *slog.Logger
 
@@ -50,12 +49,27 @@ type Monitor struct {
 	// [WithBinaryVersion]. The Version RPC reports it.
 	binaryVersion string
 
+	// exitCommand is the argv set by [WithExitCommand], nil for none.
+	// spawnExitCommandFn starts it; a test replaces it to see the call. ownsRun
+	// is set once init holds the PID lock and found the config file, which is
+	// what makes this monitor the one whose exit the command stands for.
+	exitCommand        []string
+	spawnExitCommandFn func(ctx context.Context, argv []string) error
+	ownsRun            bool
+
 	cleanUp []func() error
 
-	store     *cmdstore.Store
-	cfg       *model.CommandConfig
+	cfg *model.CommandConfig
+	// stateJSON is the detail of state.json. It is only touched on the
+	// goroutine that drives the runs.
 	stateJSON *model.CommandState
 	evtLog    *eventlog.Writer
+
+	// stateMu guards the state and exit code last written to state.json, which
+	// the Status RPC answers from.
+	stateMu  sync.Mutex
+	state    model.EventType
+	exitCode int
 
 	lis net.Listener
 
@@ -189,19 +203,8 @@ func newMonitor(
 		return nil, err
 	}
 
-	dbPath, err := cfg.DBPath()
+	commandCfg, err := model.ReadCommandConfig(commandDir)
 	if err != nil {
-		return nil, err
-	}
-
-	st, err := cmdstore.OpenStore(ctx, dbPath, true)
-	if err != nil {
-		return nil, fmt.Errorf("open store: %w", err)
-	}
-
-	commandCfg, err := cmdstore.ReadCommandConfig(commandDir)
-	if err != nil {
-		_ = st.Close()
 		return nil, fmt.Errorf("read config: %w", err)
 	}
 
@@ -223,7 +226,6 @@ func newMonitor(
 	return &Monitor{
 		ID:                id,
 		CommandDir:        commandDir,
-		DBPath:            dbPath,
 		Config:            cfg,
 		Logger:            logger,
 		outputBridge:      newBroadcaster[logdriver.LogLine](),
@@ -231,18 +233,18 @@ func newMonitor(
 		terminalState:     newTerminalPaneState(),
 		runtimeState:      runtimeState,
 		hooks:             hooks,
-		store:             st,
 		cfg:               commandCfg,
 		evtLog:            evtLog,
 		sweepFn:           sweepRunSurvivors,
 		awaitFn:           awaitRunSurvivors,
 		ring:              newRingBuffer(commandCfg.ScrollbackBytes),
+		// Nothing of the state a previous monitor of the command recorded carries
+		// over: the restart count, the warnings and the forced kill all describe
+		// that monitor's runs.
 		stateJSON: &model.CommandState{
 			MonitorPID: os.Getpid(),
 		},
-		cleanUp: []func() error{
-			st.Close,
-		},
+		spawnExitCommandFn: spawnExitCommand,
 	}, nil
 }
 
@@ -322,29 +324,17 @@ func (m *Monitor) init() (err error) {
 		func() error { return os.Remove(pidPath) },
 	)
 
-	// A record removed while this monitor was on its way up belongs to a command
-	// nobody wants to run any more, and the state writes below would go nowhere: an
-	// update of a missing row succeeds without touching anything. The check sits
-	// behind the lock so that a remover holding the lock across its removal (see
-	// HoldPIDLock) has either finished or kept this monitor out.
-	if _, _, _, err := m.store.GetCommandState(m.ID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+	// A command removed while this monitor was on its way up is one nobody wants
+	// to run any more, and its removal took the config file with it. The check
+	// sits behind the lock so that a remover holding the lock across its removal
+	// (see HoldPIDLock) has either finished or kept this monitor out.
+	if _, err := os.Stat(model.CommandConfigPath(m.CommandDir)); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("command %q no longer exists", m.ID)
 		}
-		return fmt.Errorf("get command state: %w", err)
+		return fmt.Errorf("stat config: %w", err)
 	}
-	if m.Name, err = m.store.CommandName(m.ID); err != nil {
-		return fmt.Errorf("get command name: %w", err)
-	}
-
-	if err := m.store.UpdateCommandState(
-		m.ID,
-		model.EventTypeStarting,
-		nil,
-		m.stateJSON,
-	); err != nil {
-		return fmt.Errorf("update state to starting: %w", err)
-	}
+	m.ownsRun = true
 
 	if err := f.Truncate(0); err != nil {
 		return err
@@ -359,13 +349,8 @@ func (m *Monitor) init() (err error) {
 		return err
 	}
 	m.stateJSON.SocketPath = m.sockPath
-	if err := m.store.UpdateCommandState(
-		m.ID,
-		model.EventTypeStarting,
-		nil,
-		m.stateJSON,
-	); err != nil {
-		return fmt.Errorf("update state with socket: %w", err)
+	if err := m.writeState(model.EventTypeStarting, nil); err != nil {
+		return fmt.Errorf("update state to starting: %w", err)
 	}
 
 	m.cleanUp = append(m.cleanUp, cleanUp...)
@@ -461,7 +446,7 @@ func (m *Monitor) setRunning() {
 	// runOnce already cleared the previous run's anomalies, warnings and forced
 	// kill at its top, ahead of any setup that could fail, so nothing to reset
 	// here.
-	// Append the event before flipping the DB state so observers polling
+	// Append the event before flipping the state file so observers polling
 	// state cannot see "running" without the corresponding event on disk.
 	m.emitEvent(model.Event{
 		Time:  time.Now().UTC(),
@@ -469,12 +454,7 @@ func (m *Monitor) setRunning() {
 		ID:    m.ID,
 		State: model.EventTypeRunning,
 	})
-	if err := m.store.UpdateCommandState(
-		m.ID,
-		model.EventTypeRunning,
-		nil,
-		m.stateJSON,
-	); err != nil {
+	if err := m.writeState(model.EventTypeRunning, nil); err != nil {
 		m.Logger.Error("update state to running failed", slog.String("error", err.Error()))
 	}
 	m.publishStateChange(model.EventTypeRunning, 0)
@@ -482,7 +462,7 @@ func (m *Monitor) setRunning() {
 
 func (m *Monitor) setExited(exitCode int) {
 	ec := exitCode
-	// Append the exit event before flipping the DB state so observers
+	// Append the exit event before flipping the state file so observers
 	// that wait for state="exited" are guaranteed to find the event on
 	// disk, not racing with a still-in-flight Append.
 	m.emitEvent(model.Event{
@@ -495,7 +475,9 @@ func (m *Monitor) setExited(exitCode int) {
 	})
 	m.stateJSON.Warnings = m.runAnomalyWarnings()
 	m.stateJSON.ForceKilled = m.forceKilled.Load()
-	_ = m.store.UpdateCommandState(m.ID, model.EventTypeExited, &exitCode, m.stateJSON)
+	if err := m.writeState(model.EventTypeExited, &ec); err != nil {
+		m.Logger.Error("update state to exited failed", slog.String("error", err.Error()))
+	}
 	m.publishStateChange(model.EventTypeExited, exitCode)
 	m.stateChangeBridge.Close()
 }
@@ -513,22 +495,28 @@ func (m *Monitor) setFailed(errMsg string) {
 	})
 	m.stateJSON.Warnings = m.runAnomalyWarnings()
 	m.stateJSON.ForceKilled = m.forceKilled.Load()
-	_ = m.store.UpdateCommandState(m.ID, model.EventTypeFailed, nil, m.stateJSON)
+	if err := m.writeState(model.EventTypeFailed, nil); err != nil {
+		m.Logger.Error("update state to failed failed", slog.String("error", err.Error()))
+	}
 	m.publishStateChange(model.EventTypeFailed, 0)
 	m.stateChangeBridge.Close()
 }
 
-func (m *Monitor) maybeAutoRemove() error {
-	if m.cfg.Annotations[cmdstore.AnnotationAutoRemove] == "true" {
-		m.Logger.Info("auto-removing command")
-		if err := m.store.DeleteCommand(m.ID); err != nil {
-			return fmt.Errorf("auto-remove db: %w", err)
-		}
-		if err := os.RemoveAll(m.cfg.CommandDir); err != nil {
-			m.Logger.Warn("auto-remove dir failed", slog.String("error", err.Error()))
-		}
+// writeState replaces state.json with state, exitCode and the detail in
+// stateJSON, and remembers state and exitCode for the Status RPC.
+func (m *Monitor) writeState(state model.EventType, exitCode *int) error {
+	m.stateMu.Lock()
+	m.state = state
+	m.exitCode = 0
+	if exitCode != nil {
+		m.exitCode = *exitCode
 	}
-	return nil
+	m.stateMu.Unlock()
+	return monstate.WriteState(m.CommandDir, monstate.State{
+		State:    state,
+		ExitCode: exitCode,
+		Detail:   *m.stateJSON,
+	})
 }
 
 // QueueStdin sends data to the running command's stdin.
@@ -768,11 +756,9 @@ func (m *Monitor) escalateStop() {
 
 // GetState returns the current command state.
 func (m *Monitor) GetState() (model.EventType, int, int) {
-	state, ec, _, _ := m.store.GetCommandState(m.ID)
-	exitCode := 0
-	if ec != nil {
-		exitCode = *ec
-	}
+	m.stateMu.Lock()
+	state, exitCode := m.state, m.exitCode
+	m.stateMu.Unlock()
 	m.procMu.Lock()
 	cmd := m.cmd
 	m.procMu.Unlock()

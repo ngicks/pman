@@ -217,7 +217,7 @@ func startTestMonitor(
 	var stateJSON *model.CommandState
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		state, _, sj, err := st.GetCommandState(id)
+		state, _, sj, err := monitor.FoldedCommandState(t.Context(), st, appCfg, id)
 		assert.NilError(t, err)
 		if state == model.EventTypeRunning && sj.SocketPath != "" {
 			stateJSON = sj

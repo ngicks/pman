@@ -52,11 +52,27 @@ func (s *Store) FoldMonitorFiles(
 	if err != nil {
 		return FoldResult{}, fmt.Errorf("fold %s: %w", id, err)
 	}
-	exits, err := monstate.ReadExits(commandDir, time.Time{})
+	want, err := foldedRow(id, file)
 	if err != nil {
 		return FoldResult{}, fmt.Errorf("fold %s: %w", id, err)
 	}
-	want, err := foldedRow(id, file)
+
+	// A row equal to state.json was folded from this very file, and that fold
+	// read every exit line appended before the file was written. The monitor
+	// appends exits before it replaces state.json, so an unchanged file means no
+	// exit line the store lacks, short of a monitor that died between the two
+	// writes; writing the "monitor died" state replaces the file and the fold
+	// of that file records the line. Every listing folds every command, and
+	// this keeps the common case at one file read and one row read.
+	row, err := s.queries.GetCommandState(ctx, id)
+	if err != nil {
+		return FoldResult{}, fmt.Errorf("fold %s: %w", id, err)
+	}
+	if rowMatches(row, want) {
+		return FoldResult{State: file.State}, nil
+	}
+
+	exits, err := monstate.ReadExits(commandDir, time.Time{})
 	if err != nil {
 		return FoldResult{}, fmt.Errorf("fold %s: %w", id, err)
 	}
@@ -152,9 +168,7 @@ func planFold(
 		return foldPlan{}, err
 	}
 	var plan foldPlan
-	plan.updateRow = row.State != want.State ||
-		row.Exitcode != want.Exitcode ||
-		row.Json != want.Json
+	plan.updateRow = !rowMatches(row, want)
 
 	if len(exits) == 0 {
 		return plan, nil
@@ -195,6 +209,15 @@ func newestExit(ctx context.Context, q *query.Queries, id string) (time.Time, er
 		}
 	}
 	return newest, nil
+}
+
+// rowMatches reports whether row holds exactly what want writes. The JSON is
+// compared as text: both sides come from marshaling a model.CommandState, so
+// equal states give equal text.
+func rowMatches(row query.GetCommandStateRow, want query.UpdateCommandStateParams) bool {
+	return row.State == want.State &&
+		row.Exitcode == want.Exitcode &&
+		row.Json == want.Json
 }
 
 func foldedRow(id string, file monstate.State) (query.UpdateCommandStateParams, error) {

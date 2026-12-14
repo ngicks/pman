@@ -24,6 +24,12 @@ import (
 type Option struct {
 	// Id is the command to supervise.
 	Id string
+	// Name is the name of the command, "" for an unnamed command.
+	Name string
+	// ExitCommand is the executable the monitor starts once, detached, as its
+	// last act, with ExitCommandArgs. "" starts nothing.
+	ExitCommand     string
+	ExitCommandArgs []string
 	// ConfigPath is the --config value, "" when the flag is unset.
 	ConfigPath string
 	// Flags is the configuration layer of the explicitly set flags.
@@ -45,6 +51,9 @@ func Run(ctx context.Context, opt Option, stdout, stderr io.Writer) error {
 	if opt.Id == "" {
 		return errors.New("--id is required")
 	}
+	if opt.ExitCommand == "" && len(opt.ExitCommandArgs) > 0 {
+		return errors.New("--exit-command-arg needs --exit-command")
+	}
 
 	logCfg := opt.Log
 	if logCfg == nil {
@@ -62,8 +71,15 @@ func Run(ctx context.Context, opt Option, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return monitor.DaemonizeMonitor(
-		ctx, opt.Id, cfg, logger, monitor.WithBinaryVersion(libver.Version))
+	runOpts := []monitor.RunOption{
+		monitor.WithBinaryVersion(libver.Version),
+		monitor.WithName(opt.Name),
+	}
+	if opt.ExitCommand != "" {
+		runOpts = append(runOpts, monitor.WithExitCommand(
+			append([]string{opt.ExitCommand}, opt.ExitCommandArgs...)))
+	}
+	return monitor.DaemonizeMonitor(ctx, opt.Id, cfg, logger, runOpts...)
 }
 
 // PrintVersion writes the version of pmon and of the cmdmanlib it

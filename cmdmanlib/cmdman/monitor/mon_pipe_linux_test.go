@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/logdriver/k8sfile"
 	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
@@ -37,12 +36,6 @@ func TestMonitorPipeRunEndsWhileALeftoverHoldsStdout(t *testing.T) {
 	t.Cleanup(func() { killSurvivor(t, holderPidPath) })
 
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
 
 	// The helper inherits the command's stdout and outlives it by minutes, so
 	// nothing but the sweep ever lets go of the run's pipe.
@@ -68,9 +61,7 @@ exit 0
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	m, err := newMonitor(t.Context(), id, appCfg, logger)
@@ -117,12 +108,7 @@ func TestMonitorPipeRunEndsWhenTheOutputReaderStaysBlocked(t *testing.T) {
 	t.Cleanup(func() { killSurvivor(t, holderPidPath) })
 
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
+	st := stateFiles{appCfg}
 
 	script := fmt.Sprintf(
 		`sleep 300 &
@@ -146,9 +132,7 @@ exit 0
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	m, err := newMonitor(t.Context(), id, appCfg, logger)

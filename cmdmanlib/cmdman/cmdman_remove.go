@@ -106,8 +106,9 @@ func (s *Service) rmOne(ctx context.Context, st *store.Store, id string, force b
 		return err
 	}
 
-	// Read before the stop below: a command created with auto-remove deletes
-	// its own record once it stops, and its directory still has to go.
+	// Read before the stop below: the fold of a command created with
+	// auto-remove deletes its record once it stops, and its directory still has
+	// to go.
 	_, _, commandCfg, err := st.GetCommandConfig(id)
 	if errors.Is(err, sql.ErrNoRows) {
 		// The fold behind the state read removed an auto-remove command whose

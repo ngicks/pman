@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
@@ -16,12 +15,7 @@ import (
 func TestRestartPolicyOnFailure(t *testing.T) {
 	dir := t.TempDir()
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
+	st := stateFiles{appCfg}
 
 	id := "test-restart-1"
 	commandDir, err := appCfg.CommandDir(id)
@@ -52,9 +46,7 @@ exit 0
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 
@@ -80,12 +72,7 @@ exit 0
 func TestRestartPolicyAlways(t *testing.T) {
 	dir := t.TempDir()
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
+	st := stateFiles{appCfg}
 
 	id := "test-restart-always"
 	commandDir, err := appCfg.CommandDir(id)
@@ -100,9 +87,7 @@ func TestRestartPolicyAlways(t *testing.T) {
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 
@@ -122,12 +107,7 @@ func TestRestartPolicyAlways(t *testing.T) {
 func TestRestartPolicyOnFailureMaxRetries(t *testing.T) {
 	dir := t.TempDir()
 	appCfg := testConfig(t, dir)
-	dbPath, err := appCfg.DBPath()
-	assert.NilError(t, err)
-
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	defer st.Close()
+	st := stateFiles{appCfg}
 
 	id := "test-restart-maxretries"
 	commandDir, err := appCfg.CommandDir(id)
@@ -146,9 +126,7 @@ func TestRestartPolicyOnFailureMaxRetries(t *testing.T) {
 		CommandDir:      commandDir,
 	}
 
-	assert.NilError(t, st.InsertCommandConfig(id, "", cfg))
-	assert.NilError(t, store.WriteCommandConfig(cfg.CommandDir, cfg))
-	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+	assert.NilError(t, model.WriteCommandConfig(cfg.CommandDir, cfg))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 

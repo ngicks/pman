@@ -167,8 +167,8 @@ func TestRm_ForceRunningCommand(t *testing.T) {
 }
 
 // TestRm_ForceAutoRemoveCommand pins rm --force on a running command created
-// with --rm: the monitor deletes the record itself once the stop lands, and the
-// removal still succeeds.
+// with --rm: the stop's own wait or the monitor's exit command may delete the
+// record once the stop lands, and the removal still succeeds.
 func TestRm_ForceAutoRemoveCommand(t *testing.T) {
 	t.Parallel()
 	ctx := testContext(t)

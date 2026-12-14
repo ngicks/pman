@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	cmdstore "github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
@@ -183,24 +184,7 @@ func markMonitorDied(
 	}
 
 	stateJSON.Error = monitorDiedError
-	// The state files are the truth, so they say the monitor died too, or the
-	// next fold would bring the old state back. A command without state.json
-	// has a monitor that never wrote one, and its row alone holds the state.
-	if locked {
-		present, err := stateFilePresent(commandDir)
-		if err != nil {
-			return false, err
-		}
-		if present {
-			if err := monstate.WriteState(commandDir, monstate.State{
-				State:  model.EventTypeFailed,
-				Detail: *stateJSON,
-			}); err != nil {
-				return false, err
-			}
-		}
-	}
-	if err := st.UpdateCommandState(id, model.EventTypeFailed, nil, stateJSON); err != nil {
+	if err := writeMonitorDied(ctx, st, commandDir, id, stateJSON, locked); err != nil {
 		return false, err
 	}
 	if autoRemove(configJSON) {
@@ -209,6 +193,45 @@ func markMonitorDied(
 		}
 	}
 	return true, nil
+}
+
+// writeMonitorDied records the failure of markMonitorDied with detail
+// stateJSON.
+//
+// The state files are the truth, so they say the monitor died too, or the next
+// fold would bring the old state back. The row then comes from a fold of the
+// rewritten file rather than a direct update: the fold skips exits.jsonl while
+// the row equals state.json, and a monitor that died between appending an exit
+// and replacing state.json left a line only this fold sees.
+//
+// A command without state.json had no monitor that writes one, and its row
+// alone holds the state. Every monitor writes state.json as soon as it holds
+// the PID lock, and only a fold puts starting or running into the row, so a
+// command in either state has the file unless its record is on its way out.
+func writeMonitorDied(
+	ctx context.Context,
+	st *cmdstore.Store,
+	commandDir, id string,
+	stateJSON *model.CommandState,
+	locked bool,
+) error {
+	if locked {
+		present, err := stateFilePresent(commandDir)
+		if err != nil {
+			return err
+		}
+		if present {
+			if err := monstate.WriteState(commandDir, monstate.State{
+				State:  model.EventTypeFailed,
+				Detail: *stateJSON,
+			}); err != nil {
+				return err
+			}
+			_, err := st.FoldMonitorFiles(ctx, id, commandDir)
+			return err
+		}
+	}
+	return st.UpdateCommandState(id, model.EventTypeFailed, nil, stateJSON)
 }
 
 func isStaleCheckState(state model.EventType) bool {
@@ -247,6 +270,29 @@ func HoldPIDLock(cfg config.Config, id string) (release func(), held bool, err e
 		return nil, false, nil
 	}
 	return func() { _ = f.Close() }, true, nil
+}
+
+// holdPIDLockWait is [HoldPIDLock] retried while a live monitor holds the
+// lock, for up to wait. held is false when the lock stayed busy or ctx ended.
+func holdPIDLockWait(
+	ctx context.Context,
+	cfg config.Config,
+	id string,
+	wait time.Duration,
+) (release func(), held bool, err error) {
+	const poll = 20 * time.Millisecond
+	deadline := time.Now().Add(wait)
+	for {
+		release, held, err = HoldPIDLock(cfg, id)
+		if err != nil || held || !time.Now().Before(deadline) {
+			return release, held, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, false, nil
+		case <-time.After(poll):
+		}
+	}
 }
 
 // isStaleMonitor reports whether the monitor for id has died. It probes

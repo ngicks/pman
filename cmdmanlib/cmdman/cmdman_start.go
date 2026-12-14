@@ -102,7 +102,7 @@ func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
-	id, _, cfg, err := st.GetCommandConfig(idOrName)
+	id, name, cfg, err := st.GetCommandConfig(idOrName)
 	if err != nil {
 		return fmt.Errorf("get command config: %w", err)
 	}
@@ -118,7 +118,7 @@ func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 		return err
 	}
 
-	if err := monitor.SpawnMonitor(s.cfg, pmon, id); err != nil {
+	if err := monitor.SpawnMonitor(s.cfg, pmon, id, name); err != nil {
 		return fmt.Errorf("spawn monitor: %w", err)
 	}
 	since := monitor.StateMark{State: state, MonitorPID: stateJSON.MonitorPID}

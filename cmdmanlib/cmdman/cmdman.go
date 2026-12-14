@@ -8,7 +8,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"sync"
 
 	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
@@ -116,6 +119,16 @@ func (s *Service) commandState(
 // and removes the command when it was created with auto-remove and its run has
 // exited. id is an exact id. A command already gone is no error.
 func (s *Service) FoldAndCleanup(ctx context.Context, id string) error {
+	// The state files live in the command dir, so without it there is nothing to
+	// fold. Returning before the store opens keeps a cleanup that starts after
+	// the data dir was removed from creating a database there.
+	dir, err := s.cfg.CommandDir(id)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	st, err := s.openStore(ctx, true)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)

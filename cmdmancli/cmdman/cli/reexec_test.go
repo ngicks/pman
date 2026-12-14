@@ -42,6 +42,33 @@ func TestReexecArgvPanes(t *testing.T) {
 	assert.DeepEqual(t, argv, []string{exe, "attach", "abc"})
 }
 
+func TestReexecArgvCleanup(t *testing.T) {
+	exe := testExecutable(t)
+	cfg := config.Config{
+		DataDir:    "/data",
+		RuntimeDir: "/run",
+		ConfigPath: "/etc/cmdman.json",
+		Reexec:     cli.ReexecArgv(),
+	}
+
+	argv, err := cfg.CleanupArgv("abc")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv, []string{
+		exe,
+		"--config", "/etc/cmdman.json",
+		"--data-dir", "/data",
+		"--runtime-dir", "/run",
+		"__cleanup", "--id", "abc",
+	})
+
+	// --config is forwarded only when the user passed it.
+	cfg.ConfigPath = ""
+	argv, err = cfg.CleanupArgv("abc")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv,
+		[]string{exe, "--data-dir", "/data", "--runtime-dir", "/run", "__cleanup", "--id", "abc"})
+}
+
 func TestReexecArgvWidget(t *testing.T) {
 	exe := testExecutable(t)
 	cfg := config.Config{Reexec: cli.ReexecArgv()}

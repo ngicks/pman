@@ -2,11 +2,12 @@ package monitor
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
+	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/monstate"
 	"gotest.tools/v3/assert"
 
 	// Register the k8s-file log driver (model.DefaultLogDriver) for tests that
@@ -16,14 +17,32 @@ import (
 	_ "github.com/ngicks/cmdman/common/logdriver/k8sfile"
 )
 
-func testStore(t *testing.T) *store.Store {
-	t.Helper()
-	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "test.db")
-	st, err := store.OpenStore(t.Context(), dbPath, true)
-	assert.NilError(t, err)
-	t.Cleanup(func() { st.Close() })
-	return st
+// stateFiles reads what the monitors of commands under cfg recorded in their
+// state files, in the shape the store reports it.
+type stateFiles struct {
+	cfg config.Config
+}
+
+func (s stateFiles) GetCommandState(
+	id string,
+) (model.EventType, *int, *model.CommandState, error) {
+	dir, err := s.cfg.CommandDir(id)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	st, err := monstate.ReadState(dir)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return st.State, st.ExitCode, &st.Detail, nil
+}
+
+func (s stateFiles) GetExitHistory(id string) ([]monstate.Exit, error) {
+	dir, err := s.cfg.CommandDir(id)
+	if err != nil {
+		return nil, err
+	}
+	return monstate.ReadExits(dir, time.Time{})
 }
 
 func testEnv() []string {

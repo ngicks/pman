@@ -8,14 +8,15 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/creack/pty"
-	cmdstore "github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/monstate"
 	"github.com/ngicks/go-common/contextkey"
 )
 
@@ -119,6 +120,18 @@ func WithBinaryVersion(v string) RunOption {
 	return func(m *Monitor) { m.binaryVersion = v }
 }
 
+// WithName sets the name of the command the monitor supervises, "" for an
+// unnamed command. The command's environment and its hooks carry it.
+func WithName(name string) RunOption {
+	return func(m *Monitor) { m.Name = name }
+}
+
+// WithExitCommand sets the argv the monitor starts once it has released its
+// PID lock, as its last act. Nil or empty starts nothing.
+func WithExitCommand(argv []string) RunOption {
+	return func(m *Monitor) { m.exitCommand = slices.Clone(argv) }
+}
+
 // RunMonitor is the main entry point for the monitor process.
 // It reads config, starts the command, and serves gRPC until the command exits.
 func RunMonitor(
@@ -140,19 +153,41 @@ func RunMonitor(
 	if err != nil {
 		return err
 	}
-	defer m.Close()
 	for _, opt := range opts {
 		opt(m)
 	}
+	return m.run(ctx)
+}
 
+// run supervises the command until the monitor is done, releases what the
+// monitor holds, the PID lock among it, and then starts the exit command.
+func (m *Monitor) run(ctx context.Context) error {
+	err := m.serve(ctx)
+	// GracefulStop has already closed the listener and the socket file goes with
+	// it, so Close reports errors for both on every normal shutdown.
+	_ = m.Close()
+	// The exit command reads the state files and takes the PID lock, so it starts
+	// only once the run end is written and the lock is free. A monitor that never
+	// owned the run - the lock was busy, or the command was removed - leaves the
+	// command to the monitor that does.
+	if m.ownsRun && len(m.exitCommand) > 0 {
+		if serr := m.spawnExitCommandFn(ctx, m.exitCommand); serr != nil {
+			m.Logger.WarnContext(ctx, "start exit command",
+				slog.Any("argv", m.exitCommand),
+				slog.String("error", serr.Error()),
+			)
+		}
+	}
+	return err
+}
+
+func (m *Monitor) serve(ctx context.Context) error {
 	if err := m.init(); err != nil {
 		return err
 	}
-
 	if err := m.listen(); err != nil {
 		return err
 	}
-
 	return m.start(ctx)
 }
 
@@ -202,7 +237,7 @@ func (m *Monitor) runLoop(ctx context.Context) (err error) {
 		}
 
 		// Re-read config on each restart iteration.
-		cfg, err := cmdstore.ReadCommandConfig(m.CommandDir)
+		cfg, err := model.ReadCommandConfig(m.CommandDir)
 		if err != nil {
 			err = fmt.Errorf("read config: %w", err)
 			m.setFailed(err.Error())
@@ -213,6 +248,10 @@ func (m *Monitor) runLoop(ctx context.Context) (err error) {
 		exitCode, err = m.runOnce(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
+				// A run the monitor's own shutdown cut short records no exit, and
+				// an empty FinishedAt is what tells the fold not to auto-remove the
+				// command for it. FinishedAt may still hold an earlier run's end.
+				m.stateJSON.FinishedAt = ""
 				m.outputBridge.Close()
 				m.setExited(-1)
 				return nil
@@ -221,8 +260,16 @@ func (m *Monitor) runLoop(ctx context.Context) (err error) {
 			return err
 		}
 
-		m.stateJSON.FinishedAt = time.Now().UTC().Format(time.RFC3339)
-		_ = m.store.InsertCommandExitCode(m.ID, exitCode)
+		finishedAt := time.Now().UTC()
+		m.stateJSON.FinishedAt = finishedAt.Format(time.RFC3339)
+		// The exit line goes first: a reader that sees state.json change finds
+		// every exit that led to it.
+		if err := monstate.AppendExit(
+			m.CommandDir,
+			monstate.NewExit(finishedAt, exitCode),
+		); err != nil {
+			m.Logger.Error("record exit failed", slog.String("error", err.Error()))
+		}
 
 		restart := false
 		switch m.cfg.RestartPolicy {
@@ -241,7 +288,7 @@ func (m *Monitor) runLoop(ctx context.Context) (err error) {
 
 	m.outputBridge.Close()
 	m.setExited(exitCode)
-	return m.maybeAutoRemove()
+	return nil
 }
 
 func (m *Monitor) wireUpCmd(ctx context.Context) (*exec.Cmd, error) {
