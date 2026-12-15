@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver/k8sfile"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/logdriver/k8sfile"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 // LogsRequest defines a log read operation.
@@ -146,7 +146,14 @@ func (s *Service) runStickyStreaming(
 			return
 		}
 
-		state, exitCode, _, err := st.GetCommandState(id)
+		state, exitCode, _, err := s.commandState(ctx, st, id)
+		if final, removed := commandRemoved(err); removed {
+			// A removed command never starts again.
+			if final != nil {
+				sendStickyMeta(ctx, out, metaPrefix, final.State, final.ExitCode)
+			}
+			return
+		}
 		if err != nil {
 			sendRecordErr(ctx, out, fmt.Errorf("sticky logs: get state: %w", err))
 			return
@@ -294,7 +301,10 @@ func (s *Service) streamLogs(
 		lastOffset = followStart
 	}
 
-	state, _, _, err := st.GetCommandState(id)
+	state, _, _, err := s.commandState(ctx, st, id)
+	if _, removed := commandRemoved(err); removed {
+		return
+	}
 	if err != nil {
 		sendRecordErr(ctx, out, fmt.Errorf("get command state: %w", err))
 		return
@@ -303,19 +313,19 @@ func (s *Service) streamLogs(
 		return
 	}
 
-	conn, err := s.connectMonitorByName(ctx, id)
+	client, _, err := s.connectMonitorByName(ctx, id)
 	if err != nil {
 		sendRecordErr(ctx, out, err)
 		return
 	}
-	defer conn.Close()
+	defer client.Close()
 
-	client := pb.NewCommandMonitorServiceClient(conn)
-	sub, err := client.Subscribe(ctx, &pb.SubscribeRequest{})
+	sub, err := client.SubscribeLogs(ctx)
 	if err != nil {
 		sendRecordErr(ctx, out, fmt.Errorf("subscribe logs: %w", err))
 		return
 	}
+	defer sub.Close()
 
 	first, err := sub.Recv()
 	if err != nil {
@@ -324,7 +334,7 @@ func (s *Service) streamLogs(
 		}
 		return
 	}
-	captured := first.GetOffset()
+	captured := first.Offset
 	if captured == nil {
 		sendRecordErr(ctx, out, fmt.Errorf("subscribe logs: missing initial offset"))
 		return
@@ -334,18 +344,17 @@ func (s *Service) streamLogs(
 		return
 	}
 	for {
-		msg, err := sub.Recv()
+		ev, err := sub.Recv()
 		if err != nil {
 			if err != io.EOF && ctx.Err() == nil {
 				sendRecordErr(ctx, out, fmt.Errorf("subscribe logs: %w", err))
 			}
 			return
 		}
-		line := msg.GetLine()
-		if line == nil {
+		if ev.Line == nil {
 			continue
 		}
-		if !sendRecord(ctx, out, logdriver.Record{Line: protoToLogLine(line)}) {
+		if !sendRecord(ctx, out, logdriver.Record{Line: *ev.Line}) {
 			return
 		}
 	}
@@ -356,13 +365,13 @@ func (s *Service) bridgeReread(
 	cfg *model.CommandConfig,
 	opts map[string]string,
 	lastOffset any,
-	captured *pb.SubscribeOffset,
+	captured *pmonclient.LogOffset,
 	out chan<- logdriver.Record,
 ) error {
-	if captured.GetDriver() != string(logdriver.DriverK8sFile) {
+	if captured.Driver != string(logdriver.DriverK8sFile) {
 		return nil
 	}
-	if len(captured.GetOffset()) == 0 {
+	if len(captured.Offset) == 0 {
 		return nil
 	}
 	var from k8sfile.Offset
@@ -374,7 +383,7 @@ func (s *Service) bridgeReread(
 		from = offset
 	}
 	var to k8sfile.Offset
-	if err := to.UnmarshalBinary(captured.GetOffset()); err != nil {
+	if err := to.UnmarshalBinary(captured.Offset); err != nil {
 		return fmt.Errorf("bridge reread: decode offset: %w", err)
 	}
 	r, err := k8sfile.NewRangeReader(ctx, cfg.CommandDir, opts, from, to)
@@ -419,29 +428,5 @@ func sendRecord(ctx context.Context, out chan<- logdriver.Record, rec logdriver.
 		return false
 	case out <- rec:
 		return true
-	}
-}
-
-func protoToLogLine(line *pb.LogLine) logdriver.LogLine {
-	var ts time.Time
-	if line.GetTime() != nil {
-		ts = line.GetTime().AsTime()
-	}
-	return logdriver.LogLine{
-		Time:    ts,
-		Stream:  logStreamFromProto(line.GetStream()),
-		Partial: line.GetPartial(),
-		Line:    line.GetLine(),
-	}
-}
-
-func logStreamFromProto(s pb.LogStream) logdriver.Stream {
-	switch s {
-	case pb.LogStream_LOG_STREAM_STDERR:
-		return logdriver.StreamStderr
-	case pb.LogStream_LOG_STREAM_STDOUT, pb.LogStream_LOG_STREAM_UNSPECIFIED:
-		return logdriver.StreamStdout
-	default:
-		return logdriver.StreamStdout
 	}
 }

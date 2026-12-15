@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // Owner is the command whose lifecycle hooks run.

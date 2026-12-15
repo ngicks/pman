@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/go-common/contextkey"
 )
 
@@ -95,7 +95,12 @@ func (s *Service) removeOne(ctx context.Context, st *store.Store, id string, for
 }
 
 func (s *Service) rmOne(ctx context.Context, st *store.Store, id string, force bool) error {
-	state, _, stateJSON, err := st.GetCommandState(id)
+	state, _, stateJSON, err := s.commandState(ctx, st, id)
+	if _, removed := commandRemoved(err); removed {
+		// The fold behind the read removed an auto-remove command whose run had
+		// exited, its directories included.
+		return nil
+	}
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		// A create that died between writing the config row and the state row
@@ -106,9 +111,15 @@ func (s *Service) rmOne(ctx context.Context, st *store.Store, id string, force b
 		return err
 	}
 
-	// Read before the stop below: a command created with auto-remove deletes
-	// its own record once it stops, and its directory still has to go.
+	// Read before the stop below: the fold of a command created with
+	// auto-remove deletes its record once it stops, and its directory still has
+	// to go.
 	_, _, commandCfg, err := st.GetCommandConfig(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		// The fold behind the state read removed an auto-remove command whose
+		// run had exited.
+		return nil
+	}
 	if err != nil {
 		return err
 	}

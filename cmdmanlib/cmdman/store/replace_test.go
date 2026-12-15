@@ -5,7 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
 
@@ -15,7 +16,7 @@ func replaceTestConfig(commandDir string, argv ...string) *model.CommandConfig {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      commandDir,
 	}

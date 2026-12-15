@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
+	"github.com/ngicks/cmdman/common/logdriver"
 	"github.com/ngicks/go-common/contextkey"
 )
 

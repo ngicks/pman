@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // ReplaceCommand deletes every row of oldID and inserts newID, named name with

@@ -26,6 +26,7 @@ type versionSkewKey struct {
 	unreported     bool
 	libraryVersion string
 	binaryVersion  string
+	protocol       uint32
 }
 
 // Handle records skew. It is safe for concurrent use.
@@ -34,6 +35,7 @@ func (n *VersionSkewNotes) Handle(_ context.Context, skew cmdman.VersionSkew) {
 		unreported:     skew.Unreported,
 		libraryVersion: skew.MonitorLibraryVersion,
 		binaryVersion:  skew.MonitorBinaryVersion,
+		protocol:       skew.MonitorProtocolVersion,
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()

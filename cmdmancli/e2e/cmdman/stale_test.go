@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // TestStale_DetectedOnLs verifies that stale entries (where the monitor
@@ -86,7 +86,7 @@ func TestStale_DetectedOnStop(t *testing.T) {
 	}
 	if err := st.InsertCommandState(id, model.EventTypeRunning, &model.CommandState{
 		MonitorPID: os.Getpid(),
-		SocketPath: filepath.Join(env.runtimeDir, id, "monitor.sock"),
+		SocketPath: filepath.Join(env.runtimeDir, id, "pmon.sock"),
 	}); err != nil {
 		t.Fatalf("insert command state: %v", err)
 	}

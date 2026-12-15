@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/go-common/contextkey"
 )
 

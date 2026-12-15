@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // testReexec stands in for the host binary's re-exec builders. The library

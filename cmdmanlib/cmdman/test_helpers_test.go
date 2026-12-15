@@ -6,7 +6,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 func testEnv() []string {

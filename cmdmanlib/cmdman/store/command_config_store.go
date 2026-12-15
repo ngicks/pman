@@ -4,11 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store/gen/query"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // InsertCommandConfig inserts a new CommandConfig row.
@@ -79,6 +80,10 @@ func (s *Store) GetCommandConfig(
 	return id, name, cfg, nil
 }
 
+// ErrCommandNotFound reports that no command matches a name, an id or an id
+// prefix, or that the command an id named has no record any more.
+var ErrCommandNotFound = errors.New("no command found")
+
 // ResolveID resolves an ID prefix or exact name to a full command ID.
 // If the input matches multiple commands by prefix, an error is returned.
 func (s *Store) ResolveID(idOrName string) (string, error) {
@@ -97,7 +102,7 @@ func (s *Store) ResolveID(idOrName string) (string, error) {
 
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("no command found matching %q", idOrName)
+		return "", fmt.Errorf("%w matching %q", ErrCommandNotFound, idOrName)
 	case 1:
 		return matches[0], nil
 	default:

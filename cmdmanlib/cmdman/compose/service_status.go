@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // StatusOption configures a Status operation.

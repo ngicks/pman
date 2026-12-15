@@ -1,6 +1,0 @@
-version: v2
-modules:
-  - path: schema/proto
-lint:
-  use:
-    - STANDARD

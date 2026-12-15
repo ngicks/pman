@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl"
+	"github.com/ngicks/cmdman/common/config"
 	"github.com/ngicks/go-common/contextkey"
 )
 

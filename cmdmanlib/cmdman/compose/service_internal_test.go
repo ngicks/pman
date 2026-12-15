@@ -12,9 +12,9 @@ import (
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 type testCmdmanSvc struct {

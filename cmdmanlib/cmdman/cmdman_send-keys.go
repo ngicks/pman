@@ -7,8 +7,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 )
 
 // SendKeysRequest defines a send-keys operation against a running command PTY.
@@ -301,14 +299,13 @@ func (s *Service) SendKeys(ctx context.Context, idOrName string, req SendKeysReq
 		return nil
 	}
 
-	conn, err := s.connectMonitorByName(ctx, idOrName)
+	client, _, err := s.connectMonitorByName(ctx, idOrName)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer client.Close()
 
-	client := cmdmanv1pb.NewCommandMonitorServiceClient(conn)
-	if _, err := client.WriteStdin(ctx, &cmdmanv1pb.WriteStdinRequest{Stdin: data}); err != nil {
+	if err := client.WriteStdin(ctx, data); err != nil {
 		return fmt.Errorf("write stdin: %w", err)
 	}
 	return nil

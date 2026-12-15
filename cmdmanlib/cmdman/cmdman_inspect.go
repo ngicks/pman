@@ -4,9 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // InspectOutput is the merged command definition, state, and history.
@@ -29,7 +28,7 @@ type InspectOutput struct {
 	LiveStatus  *LiveStatusInfo    `json:",omitzero"`
 }
 
-// LiveStatusInfo is the live status from the monitor gRPC Status RPC: the
+// LiveStatusInfo is the live status from the monitor's status call: the
 // process facts plus what the command said about itself during this run
 // (RuntimeState, nil when the monitor served none).
 // CLI-output type; see InspectOutput for why it carries no json name tags.
@@ -49,7 +48,10 @@ func (s *Service) Inspect(ctx context.Context, idOrName string) (*InspectOutput,
 	if err != nil {
 		return nil, fmt.Errorf("resolve command: %w", err)
 	}
-	state, exitCode, stateJSON, err := st.GetCommandState(id)
+	state, exitCode, stateJSON, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, idOrName); miss != nil {
+		return nil, fmt.Errorf("resolve command: %w", miss)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get state: %w", err)
 	}
@@ -75,25 +77,21 @@ func (s *Service) Inspect(ctx context.Context, idOrName string) (*InspectOutput,
 }
 
 func (s *Service) getLiveStatus(ctx context.Context, id string) *LiveStatusInfo {
-	conn, err := s.connectMonitorByName(ctx, id)
+	client, _, err := s.connectMonitorByName(ctx, id)
 	if err != nil {
 		return nil
 	}
-	defer conn.Close()
+	defer client.Close()
 
-	client := cmdmanv1pb.NewCommandMonitorServiceClient(conn)
-	resp, err := client.Status(ctx, &cmdmanv1pb.StatusRequest{})
+	resp, err := client.Status(ctx)
 	if err != nil {
 		return nil
 	}
-	live := &LiveStatusInfo{
-		State:    resp.State,
-		ExitCode: resp.ExitCode,
-		PID:      resp.Pid,
+	rs := runtimeStateFromMonitor(resp.Runtime)
+	return &LiveStatusInfo{
+		State:        resp.State,
+		ExitCode:     resp.ExitCode,
+		PID:          resp.Pid,
+		RuntimeState: &rs,
 	}
-	if resp.RuntimeState != nil {
-		rs := runtimeStateFromProto(resp.RuntimeState)
-		live.RuntimeState = &rs
-	}
-	return live
 }

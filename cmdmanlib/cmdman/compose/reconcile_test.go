@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // fullClosure marks every command in the spec as in-closure.

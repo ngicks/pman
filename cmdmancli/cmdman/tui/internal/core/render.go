@@ -8,7 +8,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
-	ansi "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-ansi"
+	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
 )
 
 // Cells measures raw glyphs with East-Asian *Ambiguous* characters pinned to

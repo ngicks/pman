@@ -1,8 +1,8 @@
 package compose
 
 import (
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // Phase is a single lifecycle state in the state trace of a compose lifecycle

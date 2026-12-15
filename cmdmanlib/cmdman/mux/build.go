@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // Resolver maps a cmdman-layer leaf (command name/ID or compose service name)

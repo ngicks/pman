@@ -3,17 +3,17 @@ package cmdman
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver/k8sfile"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl/pmontest"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/logdriver/k8sfile"
+	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
 
@@ -57,13 +57,10 @@ func TestServiceLogsFollowNoDuplicatesAcrossStorageAndLive(t *testing.T) {
 
 	monitorCtx, stopMonitor := context.WithCancel(context.Background())
 	defer stopMonitor()
+	monitors := pmontest.NewRunner(t)
 	monitorErr := make(chan error, 1)
 	go func() {
-		logger := slog.New(slog.NewJSONHandler(
-			os.Stderr,
-			&slog.HandlerOptions{Level: slog.LevelWarn},
-		))
-		monitorErr <- monitor.RunMonitor(monitorCtx, id, appCfg, logger)
+		monitorErr <- monitors.Run(monitorCtx, appCfg, id)
 	}()
 	t.Cleanup(func() {
 		stopMonitor()
@@ -120,7 +117,7 @@ func waitForCommandRunning(t *testing.T, cfg CmdmanConfig, id string) {
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		state, _, stateJSON, err := st.GetCommandState(id)
+		state, _, stateJSON, err := pmonctl.FoldedCommandState(t.Context(), st, cfg, id)
 		if err == nil && state == model.EventTypeRunning && stateJSON.SocketPath != "" {
 			return
 		}

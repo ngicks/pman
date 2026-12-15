@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
 
@@ -95,7 +96,7 @@ func TestExitCodeRangeCheck(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      "/tmp/test",
 	}
@@ -160,7 +161,7 @@ func TestInsertAndGetCommandConfig(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		Labels:          map[string]string{"app": "test", "env": "dev"},
 		CommandDir:      "/tmp/cmd/test-1",
@@ -187,7 +188,7 @@ func TestListCommandsWithLabels(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		Labels:          map[string]string{"app": "web", "env": "prod"},
 		CommandDir:      "/tmp/cmd/1",
@@ -197,7 +198,7 @@ func TestListCommandsWithLabels(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		Labels:          map[string]string{"app": "api", "env": "prod"},
 		CommandDir:      "/tmp/cmd/2",
@@ -226,7 +227,7 @@ func TestDeleteCommand(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      "/tmp/cmd/del-1",
 	}
@@ -249,7 +250,7 @@ func TestConfigJSONMaterialization(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      commandDir,
 	}

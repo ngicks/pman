@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/go-common/contextkey"
 	"golang.org/x/sync/errgroup"
 )

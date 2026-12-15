@@ -2,20 +2,18 @@ package cmdman
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	grpcstatus "google.golang.org/grpc/status"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
 // statusCallTimeout bounds one reported-status RPC. A command reporting about
 // itself from a hook must fail fast when its monitor is gone instead of blocking
-// the command that called it, so these calls are neither WaitForReady nor bound
-// only by the caller's context.
+// the command that called it, so these calls are not bound only by the
+// caller's context.
 const statusCallTimeout = 3 * time.Second
 
 // ReportedStatusInfo is what a command last reported about itself. The zero
@@ -46,19 +44,6 @@ func ParseReportedStatus(s string) (string, error) {
 	)
 }
 
-func reportedStatusProto(name string) cmdmanv1pb.ReportedStatus {
-	switch name {
-	case ReportedStatusWorking:
-		return cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WORKING
-	case ReportedStatusWaiting:
-		return cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WAITING
-	case ReportedStatusDone:
-		return cmdmanv1pb.ReportedStatus_REPORTED_STATUS_DONE
-	default:
-		return cmdmanv1pb.ReportedStatus_REPORTED_STATUS_UNSPECIFIED
-	}
-}
-
 // SetReportedStatus replaces the status the command reports about itself.
 // status is parsed with [ParseReportedStatus]; detail replaces the previous
 // detail, so an empty one clears it.
@@ -83,10 +68,7 @@ func (s *Service) SetReportedStatus(ctx context.Context, idOrName, status, detai
 
 	ctx, cancel := context.WithTimeout(ctx, statusCallTimeout)
 	defer cancel()
-	_, err = cmdmanv1pb.NewCommandMonitorServiceClient(conn).SetReportedStatus(
-		ctx,
-		&cmdmanv1pb.SetReportedStatusRequest{Status: reportedStatusProto(name), Detail: detail},
-	)
+	err = conn.SetReportedStatus(ctx, name, detail)
 	if err != nil {
 		return statusRPCError("set reported status", idOrName, err)
 	}
@@ -113,17 +95,11 @@ func (s *Service) GetReportedStatus(
 
 	ctx, cancel := context.WithTimeout(ctx, statusCallTimeout)
 	defer cancel()
-	resp, err := cmdmanv1pb.NewCommandMonitorServiceClient(conn).GetReportedStatus(
-		ctx,
-		&cmdmanv1pb.GetReportedStatusRequest{},
-	)
+	status, detail, err := conn.GetReportedStatus(ctx)
 	if err != nil {
 		return ReportedStatusInfo{}, nil
 	}
-	return ReportedStatusInfo{
-		Status: reportedStatusName(resp.Status),
-		Detail: resp.Detail,
-	}, nil
+	return ReportedStatusInfo{Status: status, Detail: detail}, nil
 }
 
 // DeleteReportedStatus clears the status the command reported about itself.
@@ -140,10 +116,7 @@ func (s *Service) DeleteReportedStatus(ctx context.Context, idOrName string) err
 
 	ctx, cancel := context.WithTimeout(ctx, statusCallTimeout)
 	defer cancel()
-	_, err = cmdmanv1pb.NewCommandMonitorServiceClient(conn).DeleteReportedStatus(
-		ctx,
-		&cmdmanv1pb.DeleteReportedStatusRequest{},
-	)
+	err = conn.DeleteReportedStatus(ctx)
 	if err != nil {
 		return statusRPCError("delete reported status", idOrName, err)
 	}
@@ -155,7 +128,7 @@ func (s *Service) DeleteReportedStatus(ctx context.Context, idOrName string) err
 // its socket after the run ended - which is the same "nothing can hold a
 // status" answer as a command that never started.
 func statusRPCError(op, idOrName string, err error) error {
-	if grpcstatus.Code(err) == codes.Unavailable {
+	if errors.Is(err, pmonclient.ErrMonitorUnavailable) {
 		return errNoRunningMonitor(idOrName)
 	}
 	return fmt.Errorf("%s of %q: %w", op, idOrName, err)
@@ -168,7 +141,7 @@ func statusRPCError(op, idOrName string, err error) error {
 func (s *Service) dialMonitorForStatus(
 	ctx context.Context,
 	idOrName string,
-) (*grpc.ClientConn, error) {
+) (*pmonclient.Client, error) {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
@@ -177,7 +150,10 @@ func (s *Service) dialMonitorForStatus(
 	if err != nil {
 		return nil, fmt.Errorf("resolve command: %w", err)
 	}
-	_, _, stateJSON, err := st.GetCommandState(id)
+	_, _, stateJSON, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, idOrName); miss != nil {
+		return nil, fmt.Errorf("resolve command: %w", miss)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get state: %w", err)
 	}

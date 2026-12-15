@@ -55,8 +55,7 @@ var forwardedSignals = []os.Signal{
 //
 // Close is invoked by Attach on shutdown to unblock a pending Recv. It
 // must be safe to call alongside (or before) any defer Close the caller
-// wires up — the underlying grpc.ClientConn.Close returns an error on a
-// second call but does not panic.
+// wires up.
 type AttachSession interface {
 	Recv() ([]byte, error)
 	SendStdin([]byte) error
@@ -204,7 +203,7 @@ func Attach(ctx context.Context, session AttachSession, opts AttachOptions) erro
 		// (and ResumeSignals removes it on the way out). When the hooks are
 		// unset (TUI / tests) we forward directly and never touch the global
 		// handler. Suspending — rather than signal.Reset — leaves SIGPIPE and
-		// every other unrelated signal trapped as gRPC's runtime requires.
+		// every other unrelated signal trapped as it was.
 		if opts.PauseSignals != nil && opts.ResumeSignals != nil && opts.PauseSignals(install) {
 			defer opts.ResumeSignals(remove)
 		} else {

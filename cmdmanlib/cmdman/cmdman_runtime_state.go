@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -113,40 +113,26 @@ func (s *Service) runtimeState(
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	conn, err := s.connectMonitor(ctx, state)
+	client, err := s.connectMonitor(ctx, state)
 	if err != nil {
 		return nil
 	}
-	defer conn.Close()
+	defer client.Close()
 
-	resp, err := cmdmanv1pb.NewCommandMonitorServiceClient(conn).
-		Status(ctx, &cmdmanv1pb.StatusRequest{})
-	if err != nil || resp.RuntimeState == nil {
+	resp, err := client.Status(ctx)
+	if err != nil {
 		return nil
 	}
-	rs := runtimeStateFromProto(resp.RuntimeState)
+	rs := runtimeStateFromMonitor(resp.Runtime)
 	return &rs
 }
 
-func runtimeStateFromProto(state *cmdmanv1pb.RuntimeState) RuntimeState {
+func runtimeStateFromMonitor(state pmonclient.RuntimeState) RuntimeState {
 	return RuntimeState{
 		Title:      state.Title,
-		Status:     reportedStatusName(state.Status),
+		Status:     state.ReportedStatus,
 		Detail:     state.Detail,
 		BellUnread: state.BellUnread,
 		Cwd:        state.Cwd,
-	}
-}
-
-func reportedStatusName(s cmdmanv1pb.ReportedStatus) string {
-	switch s {
-	case cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WORKING:
-		return ReportedStatusWorking
-	case cmdmanv1pb.ReportedStatus_REPORTED_STATUS_WAITING:
-		return ReportedStatusWaiting
-	case cmdmanv1pb.ReportedStatus_REPORTED_STATUS_DONE:
-		return ReportedStatusDone
-	default:
-		return ""
 	}
 }

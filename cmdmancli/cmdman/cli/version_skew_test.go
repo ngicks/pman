@@ -33,5 +33,5 @@ func TestVersionSkewNotesPrintsEachSkewOnce(t *testing.T) {
 	assert.Equal(t, out.String(),
 		"warning: "+older("a").String()+"\n"+
 			"warning: the monitor of c does not report its version; pmon is likely"+
-			" older than this cmdman (cmdmanlib v0.1.3)\n")
+			" older than this cmdman (common v0.1.3)\n")
 }

@@ -8,11 +8,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/hrstr"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/hrstr"
 )
 
 // CreateRequest defines a command creation request.

@@ -10,7 +10,7 @@ import (
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/cli"
 	"github.com/ngicks/cmdman/cmdmancli/internal/cmdsignals"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // loadConfig assembles the configuration for cmd: config.Load layers defaults <

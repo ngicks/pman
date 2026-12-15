@@ -15,29 +15,39 @@ A **daemonless** shell-command supervisor in Go. Self-description from `root.go`
 _"podman without pods, the tmux without terminals."_ It starts blocking commands in the
 background, persists their config/state, and lets you control them over CLI and a TUI.
 
-- Three Go modules, no root `go.mod`, Go `1.27.0`:
-  - `cmdmanlib/` = `github.com/ngicks/cmdman/cmdmanlib`, the library: the Service, compose, mux,
-    monitor, store, the IPC contract and the generic `pkg/` packages. It imports no cobra,
+- Four Go modules, no root `go.mod`, Go `1.27.0`. Dependencies point one way:
+  `cmdmancli` → `cmdmanlib` → `common`, `cmdmancli` → `common`, and `pmon` → `common`.
+  - `common/` = `github.com/ngicks/cmdman/common`, what cmdman and the monitor share: the
+    model, the config, the log driver, the event log, the Cap'n Proto wire schema, the attach
+    frame codec, the state file format, the PID lock, the pmon command line, the monitor client
+    and the generic `pkg/` packages. It imports no SQLite, no cobra, no bubbletea and no lipgloss.
+  - `cmdmanlib/` = `github.com/ngicks/cmdman/cmdmanlib`, the library: the Service, compose,
+    lifecycle, mux, the store and `pmonctl`, cmdman's side of the monitor. It imports no cobra,
     bubbletea or lipgloss.
   - `cmdmancli/` = `github.com/ngicks/cmdman/cmdmancli`, the binary: cobra wiring, CLI
     presentation, the TUI and the e2e suite. Its `go.mod` requires `cmdmanlib` by
-    pseudo-version, with no `replace`.
+    pseudo-version.
   - `pmon/` = `github.com/ngicks/cmdman/pmon`, the `pmon` monitor binary: pflag parsing
-    in `cmd/pmon`, the rest in package `pmon/pmon`. It imports no cobra and nothing of
-    `cmdmancli`. Its `go.mod` requires `cmdmanlib` at the same pseudo-version as `cmdmancli`.
+    in `cmd/pmon`, the run in package `pmon/pmon`, the monitor in `pmon/monitor`. It imports
+    `common` and third-party packages only; the import ban test (see Build) enforces it.
+  - `cmdmanlib`, `cmdmancli` and `pmon` require `common` at `v0.0.0` with
+    `replace github.com/ngicks/cmdman/common => ../common`, because no version of `common` is
+    fetchable yet.
   - The uncommitted `go.work` (created by `just work`) joins every module for local work.
 - Two binaries: `cmdmancli/cmd/cmdman` → `bin/cmdman` and `pmon/cmd/pmon` →
   `bin/pmon` (`/bin` is gitignored).
-- Version constants: `cmdmancli/internal/libver/libver.go`, `pmon/internal/libver/libver.go` and
-  `cmdmanlib/internal/libver/libver.go` (currently `v0.1.3-devel`). `cmdman.Version()` in `cmdmanlib/cmdman` exposes the library's to
-  other modules. `kama bump-libver` of the external kamacli module is the release tool: it finds a
+- Version constants: `<module>/internal/libver/libver.go` in each of the four modules
+  (currently `v0.1.3-devel`). `common.Version()` (`common/version.go`) exposes common's
+  version and `cmdman.Version()` (`cmdmanlib/cmdman/version.go`) the library's to other
+  modules. `kama bump-libver` of the external kamacli module is the release tool: it finds a
   constant by its `//kama:textmod libver, format="ver"` directive, rewrites it, commits, tags
   `<module>/<version>`, then bumps to the next `-devel`. `just release <module> [flags]` runs it
   (e.g. `just release cmdmancli --release`; add `--dry-run` to preview).
 - The bubbletea TUI in `cmdmancli/cmdman/tui` is functional end-to-end.
 
-Paths below are relative to the module that holds them: `cmdman/monitor` means
-`cmdmanlib/cmdman/monitor`, and `cmdman/cli` means `cmdmancli/cmdman/cli`.
+Paths below are relative to the module that holds them: `cmdman/pmonctl` means
+`cmdmanlib/cmdman/pmonctl`, `cmdman/cli` means `cmdmancli/cmdman/cli`, and `monitor/` means
+`pmon/monitor/`. Packages of `common` are written with their module, e.g. `common/config`.
 
 ## Runtime architecture — the mental model
 
@@ -47,31 +57,44 @@ Two process roles per command:
 1. **Service / CLI** (short-lived): the `cmdman <verb>` invocation you type. Stateless across
    calls — everything it needs is on disk (SQLite + per-command dirs). Code: `cmdman`,
    the `Service` type in `cmdman/cmdman.go`.
-2. **Monitor** (long-lived, detached): supervises one child command. Code: `Monitor` in the
-   `cmdman/monitor` package (`mon*.go`).
+2. **Monitor** (long-lived, detached): the `pmon` binary, supervising one child command.
+   Code: `Monitor` in the `pmon/monitor` package (`mon*.go`). It never opens SQLite: it
+   records state in files that cmdman folds into the store.
 
-**Spawn path** (`Service.Start` → `monitor/pmon.go`, `monitor/mon_spawn_posix.go`):
+**Spawn path** (`Service.Start` → `cmdman/pmonctl/pmon.go`, `cmdman/pmonctl/mon_spawn_posix.go`):
 
 - The monitor is the separate `pmon` binary (`pmon` module). `Service.Start` first
-  resolves it with `monitor.ResolvePmonPath`: `Config.PmonPath` (file key `pmon_path`, env
+  resolves it with `pmonctl.ResolvePmonPath`: `Config.PmonPath` (file key `pmon_path`, env
   `CMDMAN_PMON_PATH`) wins, else `exec.LookPath("pmon")`; the result is absolute. A miss
-  fails the start with `monitor.ErrPmonNotFound`, before any lifecycle hook runs and before any
+  fails the start with `pmonctl.ErrPmonNotFound`, before any lifecycle hook runs and before any
   state write, so the record keeps its state. There is no fallback to the cmdman binary.
-- `SpawnMonitor` runs `monitor.PmonArgv`: `<pmon> --data-dir D --runtime-dir R [--config C]
-  --id ID`, so the child resolves the same store and the same file-only settings. cmdmanlib
-  owns this command line in one place. `SpawnMonitor` then **waits** for that process.
-- That first process is only the intermediate of a **double-fork**: `DaemonizeMonitor` does
-  `setsid`, re-execs its own `os.Executable()` (never a fresh PATH lookup) as the real daemon
-  with stdio → `/dev/null` and the `__CMDMAN_INTERNAL_MONITOR_DAEMON` marker set, releases it
-  (reparented to init), and exits; reaping the intermediate avoids a zombie and surfaces
-  daemonization errors.
-- The CLI then polls the SQLite store (`WaitForState`, every 50 ms) for the state to flip
-  `starting` → `running`.
+- A start of an `exited` or `failed` command first waits up to `pmonctl.MonitorShutdownWait`
+  for the previous monitor to release the PID lock (`pmonctl.AwaitMonitorExit`), before any
+  lifecycle hook runs. A lock still held after that fails the start with
+  `pmonctl.ErrMonitorShuttingDown`, unless the command is running by then.
+- `SpawnMonitor` runs `pmonctl.PmonArgv`: `<pmon> --data-dir D --runtime-dir R [--config C]
+  --id ID --name NAME [--exit-command PATH [--exit-command-arg=ARG]...]`, so the child
+  resolves the same store and the same file-only settings. `common/pmoncmd` owns the flag
+  names and `pmoncmd.Argv`; cmdman builds the argv with it, `pmon/cmd/pmon` parses it, and the
+  daemon stage rebuilds it. The exit command is the argv of the `config.ReexecArgv.Cleanup`
+  builder (`cmdman __cleanup --id ID` with the dirs and `--config`); without the builder the
+  monitor gets none. `SpawnMonitor` then **waits** for that process.
+- That first process is only the intermediate of a **double-fork**: `monitor.DaemonizeMonitor`
+  (`monitor/daemonize_posix.go`) does `setsid`, re-execs its own `os.Executable()` (never a
+  fresh PATH lookup) as the real daemon with stdio → `/dev/null` and the
+  `__CMDMAN_INTERNAL_MONITOR_DAEMON` marker (`pmoncmd.EnvDaemon`) set, releases it (reparented
+  to init), and exits; reaping the intermediate avoids a zombie and surfaces daemonization
+  errors.
+- The CLI then polls (`pmonctl.WaitForState`, every 50 ms), folding the monitor's state files
+  into the store at each poll, until the state flips `starting` → `running`.
 - Version check (`cmdman/cmdman_version_check.go`): after a start reaches `running`, the
-  Service calls the monitor's `Version` RPC. A monitor whose cmdmanlib is older than the
-  caller's (`golang.org/x/mod/semver`), or one answering `Unimplemented`, becomes a
-  `cmdman.VersionSkew` handed to the `cmdman.WithVersionSkewHandler` service option and logged
-  at warn. Any other RPC error (the monitor is already gone) is a debug log. The check never
+  Service calls the monitor's `version` method. It compares the `common` versions of both
+  sides (`common.Version()`, `golang.org/x/mod/semver`) and the protocol versions
+  (`wire.ProtocolVersion`). A monitor whose `common` is older than the caller's or no semantic
+  version, one that speaks another protocol version, or one answering with an unimplemented
+  exception (`pmonclient.ErrUnimplemented`) becomes a `cmdman.VersionSkew` handed to the
+  `cmdman.WithVersionSkewHandler` service option and logged at warn. Any other error (the
+  monitor is already gone) is a debug log. The check never
   fails a start. The CLI wiring (`startingService` in `./cmd`) installs `cli.VersionSkewNotes`
   for `start` / `run` / `restart` and compose `up` / `start` / `restart` / `scale`, which print
   one stderr line per distinct skew after the verb ends. The TUI installs no handler.
@@ -82,14 +105,23 @@ Two process roles per command:
 
 **Monitor lifecycle** (`monitor/mon_run.go`, `monitor/mon.go`):
 
-- `RunMonitor` opens the store, takes an exclusive `flock` on a PID file (dedupe guard),
-  writes its PID + socket path into the state JSON, listens on a Unix socket, serves gRPC.
-- `runLoop` re-reads config from disk each iteration (live edits apply on restart) and honors
+- `RunMonitor` takes an exclusive `flock` on the PID file (dedupe guard), then checks that the
+  command's `config.json` still exists; a missing one means the command was removed, and the
+  monitor exits without running it. It writes its PID into the PID file, listens on
+  `pmon.sock` and `attach`, and writes `state.json` (`starting`, with the socket path). It takes
+  the command name from `--name` and opens no store.
+- State files (`common/monstate`, in `<data-dir>/commands/<id>/`): `state.json` is replaced
+  atomically (temp file, then rename) on every change; `exits.jsonl` gets one line per run end
+  before `state.json` changes. The event goes to the event log before `state.json` changes,
+  and the run end is written before the PID lock is released. The `status` method answers from
+  the monitor's memory.
+- `runLoop` re-reads `config.json` each iteration (live edits apply on restart) and honors
   `RestartPolicy` (`no` / `on-failure[:N]` / `always`).
 - `runOnce` wires the child: PTY (`creack/pty`) when `Tty`, else pipes; sets `Setsid` (its own
   session on both paths) and a `cmd.Cancel` hook that signals the whole **process group**. Hooks
   keep `Setpgid` and stay in the monitor's session. Output fans out to: ring buffer
-  (scrollback) + log-driver file + a broadcaster (live streams).
+  (scrollback) + log-driver file + a broadcaster of log lines (`subscribeLogs`) + the attach
+  hub (raw attach clients).
 - Stop (`Monitor.StopProcess`; from `cmdman stop` / `restart` / `rm --force`, the stop phase of
   compose stop / down / restart / recreate, and the TUI). The grace is `-t` when given, else
   `CommandConfig.StopTimeout` (`create --stop-timeout`, compose `stop_grace_period`), else 10 s
@@ -130,13 +162,43 @@ Two process roles per command:
     than joined, so `cmd.Wait` returns at reap time on both paths. Three anomalies
     (`reader_detached`, `survivors_unreaped`, `force_killed`) surface as event attrs and
     `CommandState.Warnings`.
-- Shutdown: SIGTERM → ctx cancel → signal child's process group → `grpcServer.GracefulStop()`
-  → `wg.Wait()`.
+- Shutdown (`monitor/serve.go`): SIGTERM → ctx cancel → signal child's process group → the run
+  loop closes the output and state broadcasts → `stopServing` closes both listeners, waits up to
+  `shutdownGrace` (5 s) for the streams to finish and their clients to hang up, closes the
+  connections left → `wg.Wait()` joins the accept loops and the per-connection goroutines.
+  `Close` then releases the PID lock and removes the sockets and the PID file.
+- Exit command (`monitor/exit_command_posix.go`): after `Close`, a monitor that owned the run
+  starts the `--exit-command` argv once, detached, and does not wait. A restart under the
+  restart policy does not run it.
 
-**Stale cleanup** (`monitor/mon_clean.go`): `Service.List` flips DB entries whose monitor PID is
-dead (`kill -0`) to `failed`. It re-reads the state after the probe, so a monitor that recorded
-its run's end just before exiting is not marked dead. A monitor whose record is gone when it takes
-its PID lock exits without running the command.
+**The fold** (`cmdman/pmonctl/fold.go`, `store.FoldMonitorFiles` in `cmdman/store/fold.go`): the
+state files are the truth and SQLite is a copy. A fold overwrites the `CommandState` row with
+`state.json` and inserts every `exits.jsonl` line whose timestamp is not the instant of a stored
+`CommandExitCode` row of the command, in one transaction; a repeated fold changes nothing. A fold
+that has to write reads the files again after `BEGIN IMMEDIATE` and writes that read. A command without
+`state.json` keeps its row; `created` is written by cmdman alone. Every Service read that needs
+state folds first: `List` through `CleanStaleEntries`, the start wait through `WaitForState`,
+and the stop waits, `wait`, `inspect` and `logs` through `Service.commandState` →
+`pmonctl.FoldedCommandState`. A failed fold is logged and the row is read as it is.
+
+**Auto-remove**: the monitor removes nothing. `pmonctl.FoldAndCleanup` removes the record and
+its directories under the PID lock when a fold lands on `exited` for an auto-remove command. It
+runs from the hidden `cmdman __cleanup --id ID` (`Service.FoldAndCleanup`), the exit command
+pmon starts, and from every fold on read. `__cleanup` waits up to 7 s
+(`pmonctl.MonitorShutdownWait`) for the PID lock; a fold on read only tries the lock and leaves
+a busy one to a later fold. A failed or missing exit command leaves the work to the next fold.
+`FoldedCommandState` reports a command without a record as a `*pmonctl.RemovedError`. The error
+wraps `store.ErrCommandNotFound`. `ResolveID` returns the same sentinel for an unknown command.
+`RemovedError.Final` holds the exited state that the read's own fold saw before the removal.
+`wait` reads the exit code from it, and the stop path reads the forced kill from it.
+
+**Stale cleanup** (`cmdman/pmonctl/mon_clean.go`): `Service.List` calls `CleanStaleEntries`. For
+each `starting` or `running` command it probes the PID lock (`pidlock.Stale`; a lock nobody holds
+or a missing PID file means a dead monitor), then takes the lock (`HoldPIDLock`), folds the state
+files once more and marks the command `failed` ("monitor died unexpectedly") only when the state
+is still `starting` or `running`. The second fold keeps a monitor that recorded its run's end
+just before exiting from being marked dead. `MarkMonitorDied` (the stop path, when the socket is
+unreachable) writes `state.json` too, so the next fold does not bring the old state back.
 
 **TUI compose down job** (`cli/compose_down_job.go`, `cli/compose_down_follow.go`): `D` then `y`
 in a widget launches a supervised command `<workdir-hash>-<project>.down` running
@@ -145,7 +207,7 @@ survives the widget. It carries `compose.LabelJob*` labels, never the project la
 hides it from command lists. Launches serialize on a flock at
 `<runtime-dir>/compose-jobs/<name>.lock`: a running job, or one that ended after the request, is
 reused; any other record is replaced only while the launcher holds its PID lock
-(`monitor.HoldPIDLock`). Widgets follow the job's JSON log and exit event for the summary. A
+(`pmonctl.HoldPIDLock`). Widgets follow the job's JSON log and exit event for the summary. A
 `created` record whose job lock and PID lock are both free never ran: find reports it finished
 and the follow ends with "compose down job did not start"; a failed start removes the record.
 
@@ -166,7 +228,7 @@ and the follow ends with "compose down job did not start"; a failed start remove
   `CMDMAN_RESOURCE_KEY/VALUE`, plus `LifecycleContext.EnvAliases`. Progress reaches callers
   through `LifecycleOption.Observer` (`cli.LifecycleHookPrinter` for plain verbs, compose maps
   it to progress events); a failed hook is a `*lifecycle.HookError`. Monitor restarts under
-  `RestartPolicy` and `--rm` self-removal run no lifecycle hooks, so `ValidateCreate` rejects
+  `RestartPolicy` and the auto-remove of `--rm` run no lifecycle hooks, so `ValidateCreate` rejects
   auto-remove with a resource or a `stop_*`/`remove_*` event. `Create` with `Replace` removes
   a hooked old command through the hooked remove path first (`removeReplaced`).
 - Compose translates `hooks:` into `CreateRequest.LifecycleHooks` (part of the config hash), sets
@@ -179,22 +241,47 @@ the TUI's popup child: the parent opens a multiplexer popup running it and the t
 IPC socket. Cancellable stdio for `attach` / `logs` / `events` comes from the external
 `github.com/ngicks/go-common/iopipe`.
 
-## IPC — gRPC over a per-command Unix socket
+## IPC — Cap'n Proto control and raw attach frames over per-command Unix sockets
 
-- Proto: `cmdmanlib/api/schema/proto/cmdman/v1/cmdman.proto` (proto package `cmdman.v1`) →
-  generated into `cmdmanlib/api/gen/proto/go/...` via **`buf generate`** (config in
-  `cmdmanlib/api/buf.gen.yaml`).
-- Socket: `<runtime-dir>/cmd/<id>/monitor.sock`; path is stored in `model.CommandState.SocketPath`
-  so any CLI process discovers it without a registry. Transport uses `insecure` creds (local socket).
-- Service `CommandMonitorService`:
-  - `Attach` — bidi stream: scrollback replay + live stdout; receives stdin bytes / resize events.
-  - `Subscribe` — server stream of structured `LogLine` records (used by `logs`).
-  - `WriteStdin` / `Signal` / `Stop` (suppresses restart) / `Status`.
-  - `Version` — the cmdmanlib version linked into the monitor and the monitor binary's own
-    version (`monitor.WithBinaryVersion`); the Service's post-start version check reads it.
+- Sockets: `<runtime-dir>/cmd/<id>/pmon.sock` (control) and `<runtime-dir>/cmd/<id>/attach`
+  (raw attach stream), from `config.Config.PmonSocketPath` / `AttachSocketPath`. The control
+  socket path is stored in `model.CommandState.SocketPath`, so any CLI process discovers it
+  without a registry.
+- Schema: `common/wire/pmon.capnp` (`capnproto.org/go/capnp/v3`), generated into
+  `common/wire/pmon.capnp.go` by `go generate ./wire` in `common`. `wire.ProtocolVersion`
+  versions the schema and the attach frame together.
+- Client: `common/pmonclient`. `Dial` opens one RPC connection and bootstraps the `Monitor`
+  capability; `DialAttach` opens one attach connection.
+- `Monitor` methods: `version` (`libraryVersion` = the monitor's `common` version,
+  `binaryVersion` from `monitor.WithBinaryVersion`, `protocolVersion`), `status` (from the
+  monitor's memory), `stop` (suppresses restart), `signal`, `writeStdin`, `resize`, `ptySize`,
+  `captureScreen`, `setReportedStatus` / `getReportedStatus` / `deleteReportedStatus`,
+  `subscribeLogs`, `watchRuntimeState`.
+- Streams are calls on a sink capability the client passes in: `LogSink` (`offset`, `line`,
+  `done`) for `logs`, `RuntimeStateSink` (`state`, `done`) for the TUI's live rows. The `-> stream`
+  methods give no backpressure on their own, so the monitor sets a
+  `flowcontrol.NewFixedLimiter(streamFlowLimit)` (1 MiB) on every sink. Each control connection
+  gets its own server object, and the streaming or blocking handlers call `call.Go()`, so a
+  stalled subscriber holds up no other call (`monitor/mon_server.go`).
+- Attach stream (`common/attachframe`, `monitor/attach_server.go`): a frame is a 2-byte
+  big-endian header, the top bit naming the stream and the low 15 bits the payload size
+  (`MaxPayload` = 32767), then the payload. Monitor to client: stream 0 is stdout, stream 1
+  stderr. Client to monitor: stream 0 is stdin; stream 1 makes the monitor close the
+  connection. An empty payload ends its stream. On connect the monitor replays the scrollback
+  and the terminal state, then sends live output. A client whose queue passes 16 MiB, or whose
+  socket stays full for 10 s, is dropped (`pmonclient.ErrAttachCut` on the client). Resize is the
+  control call `resize`; a viewer that sizes its own emulator calls `ptySize` before it connects
+  (`Service.OpenAttachSession`).
+- Errors (`pmonclient`): a missing socket, a refused connection or a disconnected exception
+  wrap `ErrMonitorUnavailable`; an unimplemented exception wraps `ErrUnimplemented`; a `failed`
+  exception becomes `*RemoteError` with the monitor's message. `captureScreen` reports an
+  unavailable screen in its `unavailableReason` result.
 
 ## Persistence — SQLite
 
+- SQLite (`<data-dir>/commands.db`) holds the command configs and, for state, a copy of the
+  monitor's state files (see the fold above). The monitor reads each command's config from
+  `<data-dir>/commands/<id>/config.json`. The schema has no column for the files.
 - Driver: `modernc.org/sqlite` (pure-Go, **CGO-free**). WAL mode, busy-timeout, `foreign_keys=ON`.
 - Schema (`store/schema.go`): `DBConfig`, `CommandConfig`(id, name, createdAt, JSON),
   `CommandState`(state, exitCode, JSON), `CommandExitCode`(append-only history).
@@ -215,8 +302,31 @@ IPC socket. Cancellable stdio for `attach` / `logs` / `events` comes from the ex
 
 ```
 justfile                     tasks over every module; `just work` creates go.work
+common/                      module github.com/ngicks/cmdman/common
+  version.go                 Version(): common's version, compared by the skew check
+  attachframe/               2-byte frame codec of the attach socket
+  config/                    canonical config: Config, generated ConfigPartial, Load, paths,
+                             XDG, env; reexec.go = ReexecArgv (Cleanup / Attach / Logs /
+                             Widget argv builders); socket and PID file paths
+  eventlog/                  append-only JSONL event log; inotify(linux)/poll watcher
+  logdriver/                 structured log Writer/Reader; k8sfile/ = podman k8s-file format
+  model/                     domain types: CommandConfig, CommandState, EventType, RestartPolicy,
+                             HookSet (output hooks), LifecycleHook (lifecycle hooks)
+  monstate/                  state.json / exits.jsonl format, atomic writer, reader; private
+                             to cmdman and pmon
+  pidlock/                   Hold / Stale: take or probe the flock on a monitor's PID file
+  pmonclient/                client of the monitor: Dial / Client (Cap'n Proto) and
+                             DialAttach / AttachStream; error mapping
+  pmoncmd/                   pmon's binary name, flag names, Argv, daemon env marker
+  wire/                      pmon.capnp + capnpc-go output; ProtocolVersion
+  internal/libver            common's version constant, rewritten by the release tool
+  pkg/flock/                 advisory file locks (posix flock; no-op error elsewhere)
+  pkg/hrstr/                 human-readable string/signal parsing
+  pkg/loggerfactory/         slog logger construction from env/flags (pflag; cmdman and
+                             pmon share it)
+  third_party/               patched charmbracelet/x ansi + vt copies (see its README.md);
+                             outside internal/ because cmdmancli and pmon import them
 cmdmanlib/                   module github.com/ngicks/cmdman/cmdmanlib
-  api/                       gRPC/proto IPC contract (schema/ + buf-generated gen/)
   cmdman/                    Core "usecase" package — the Service
     cmdman_*.go              one file per Service verb (start/stop/restart/...)
     config.go                CmdmanConfig = config.Config type alias
@@ -225,37 +335,27 @@ cmdmanlib/                   module github.com/ngicks/cmdman/cmdmanlib
     compose/                 docker-compose-like: spec, DAG (graph.go), plan, reconcile engine
     lifecycle/               per-command lifecycle hook engine: Runner over a hook-free
                              Backend, exec commands, resource holders, hook-file parsing
-    config/                  canonical config: Config, generated ConfigPartial, Load, paths,
-                             XDG, env; reexec.go = ReexecArgv, the pane re-exec argv builders
-    eventlog/                append-only JSONL event log; inotify(linux)/poll watcher
     frame/                   frame defs: dock components (switcher, command) around
                              the screen edges; ordered carve of the remaining rectangle
-    logdriver/               structured log Writer/Reader; k8sfile/ = podman k8s-file format
-    model/                   domain types: CommandConfig, CommandState, EventType, RestartPolicy,
-                             HookSet (output hooks), LifecycleHook (lifecycle hooks)
-    monitor/                 Monitor: mon*.go = spawn/double-fork, run loop, gRPC server,
-                             cleanup; pmon.go = pmon lookup + argv; broadcaster.go
-                             ringbuffer.go hooks.go; stop_command.go = stop sequence;
-                             *_posix.go = detach / pgid
     mux/                     cmdman's YAML layer: resolves command names → muxctl spec → Run
-    store/                   SQLite config/state/exit-history store + migration/ chain
+    pmonctl/                 cmdman's side of the monitor: pmon.go = ResolvePmonPath +
+                             PmonArgv; mon_spawn*.go = SpawnMonitor, WaitForState;
+                             fold.go = FoldedCommandState, FoldAndCleanup, auto-remove;
+                             mon_clean.go = CleanStaleEntries, MarkMonitorDied, HoldPIDLock
+      pmontest/              builds pmon from the sibling pmon module and runs it in tests
+    store/                   SQLite config/state/exit-history store + migration/ chain;
+                             fold.go = FoldMonitorFiles
   internal/libver            the library's version constant, rewritten by the release tool
-  pkg/flock/                 advisory file locks (posix flock; no-op error elsewhere)
   pkg/muxctl/                driver-agnostic terminal-multiplexer spec + Session/Pane interface
     tmux/                    concrete tmux driver (only driver implemented)
-  pkg/hrstr/                 human-readable string/signal parsing
-  pkg/loggerfactory/         slog logger construction from env/flags (pflag; cmdman and
-                             pmon share it)
   pkg/stdcopy/               demux cmdman's framed log stream into io.Writer (docker-style)
-  third_party/               patched charmbracelet/x ansi + vt copies (see its README.md);
-                             outside internal/ because the TUI imports them too
 cmdmancli/                   module github.com/ngicks/cmdman/cmdmancli
   cmd/cmdman/                Entry point. Thin cobra wiring ONLY (see conventions).
     main.go                  cmdsignals.NotifyContext + commands.Execute
     commands/                one file per subcommand; root.go composes them
   cmdman/cli/                CLI PRESENTATION layer (tables, progress, attach, templates, tui
-                             launch, version); reexec.go = ReexecArgv, the pane builders
-                             cmdmanlib re-execs; version_skew.go = VersionSkewNotes
+                             launch, version); reexec.go = ReexecArgv, the pane and cleanup
+                             builders cmdmanlib re-execs; version_skew.go = VersionSkewNotes
   cmdman/tui/                bubbletea Model/Update/View dashboard (functional)
   internal/
     cmdsignals               ExitSignals + thin wrapper over go-common/atomicsignal
@@ -266,9 +366,16 @@ cmdmancli/                   module github.com/ngicks/cmdman/cmdmancli
   e2e/cmdman/                black-box tests: TestMain builds cmdman and pmon, puts
                              pmon on PATH, drives cmdman as a subprocess
 pmon/                        module github.com/ngicks/cmdman/pmon
-  cmd/pmon/           Entry point: pflag parsing + signal.NotifyContext only
+  cmd/pmon/                  Entry point: pflag parsing + signal.NotifyContext only;
+                             imports_test.go = the import ban
   pmon/                      Run: config.Load, logger into ctx, monitor.DaemonizeMonitor;
-                             PrintVersion for --version
+                             PrintVersion for --version (pmon and common versions)
+  monitor/                   Monitor: mon.go mon_run.go = init, run loop, state files;
+                             serve.go mon_server.go = Cap'n Proto server; attach_server.go
+                             = attach socket; daemonize_posix.go = double-fork;
+                             exit_command_posix.go; broadcaster.go ringbuffer.go hooks.go;
+                             stop_command.go = stop sequence; orphans*.go = run-end sweep;
+                             drivers.go registers k8sfile
   internal/libver            pmon's version constant, rewritten by the release tool
 doc/man/                     man pages, written as markdown
 ```
@@ -283,9 +390,11 @@ closing/rebuilding a session must never stop a supervised process. Driver autode
 ## CLI surface
 
 Top-level: `attach capture-screen config create events inspect logs ls migrate mux restart rm run send-keys
-signal start status stop tui version wait compose` (+ hidden `tui __child`). The monitor is no
-subcommand: it is the `pmon` binary (flags `--data-dir`, `--runtime-dir`, `--config`,
-`--id`, `--log`, `--log-level`, `--version`).
+signal start status stop tui version wait compose` (+ hidden `__cleanup` and `tui __child`).
+`__cleanup --id ID` is pmon's exit command: it folds the command's state files and performs
+auto-remove. The monitor is no subcommand: it is the `pmon` binary (flags `--data-dir`,
+`--runtime-dir`, `--config`, `--id`, `--name`, `--exit-command`, `--exit-command-arg`
+(repeatable), `--log`, `--log-level`, `--version`).
 Root carries the persistent flags `--config`, `--data-dir`, `--runtime-dir`.
 `config` prints the resolved configuration (indented JSON, or `--format` template).
 `status` has `get` / `set` / `delete` subcommands.
@@ -314,16 +423,17 @@ commands support `--format` Go templates: the generic helpers live in `internal/
 - Errors are values: wrap with `fmt.Errorf("...: %w", err)`; `errors.Join` for cleanup; no panic
   for normal failures.
 - Concurrency: prefer `golang.org/x/sync/errgroup` / `semaphore` / `singleflight` over hand-wired
-  `sync.WaitGroup`+`chan struct{}`. (`Monitor.wg` is a deliberate exception: per-RPC goroutines are
-  joined by the supervisor _after_ `GracefulStop`, to avoid a stream-handler deadlock.)
+  `sync.WaitGroup`+`chan struct{}`. (`Monitor.wg` in `pmon/monitor` is a deliberate exception: it
+  joins the accept loops and the per-connection goroutines, and `stopServing` waits on it only
+  _after_ it has closed the listeners and the connections that end them.)
 - Small interfaces defined at the consumer (`compose.cmdmanSvc`, `cli.AttachSession`,
   `tui.Backend`), not at the implementer.
 - Generics for fan-out (`broadcaster[T]`); non-blocking send drops slow consumers.
-- DI over package globals; config flows in. `cmdman/config` owns the canonical model:
+- DI over package globals; config flows in. `common/config` owns the canonical model:
   `Config` (aliased as `cmdman.CmdmanConfig`) is the materialized value type. `ConfigPartial` is
   its partial variant (every field an `und.Und`: undefined = absent), generated by kama's partial
-  generator from the `//kama:partial*` directives on `Config` (`cmdmanlib/kama.yaml`, the
-  `go:generate` line in `cmdman/config/doc.go`; checked-in `*.kama_partial.go`, never hand-edited).
+  generator from the `//kama:partial*` directives on `Config` (`common/kama.yaml`, the
+  `go:generate` line in `common/config/doc.go`; checked-in `*.kama_partial.go`, never hand-edited).
   Every layer is a `ConfigPartial` and `ConfigPartial.Merge` is the one merge primitive.
   `config.Load(config.LoadOption{Path, Flags})` merges
   **defaults < config file < environment < flags** and validates once. The `./cmd` wiring
@@ -361,8 +471,8 @@ commands support `--format` Go templates: the generic helpers live in `internal/
 
 - `//go:build !plan9 && !windows && !wasm` → `*_posix.go` (setsid/setpgid/pty, flock).
 - `//go:build linux` / `!linux` → inotify vs poll event watcher
-  (`cmdman/config/config_{linux,other}.go`).
-- `unix` / `windows` / `plan9` variants for file identity (`eventlog/file_ident_*.go`).
+  (`common/config/config_{linux,other}.go`).
+- `unix` / `windows` / `plan9` variants for file identity (`common/eventlog/file_ident_*.go`).
 
 **YAML / compose decoding:** uses `go.yaml.in/yaml/v4`. Capture unknown keys with an inline
 catch-all (`Unknown map[string]any` `yaml:",inline"`) on raw structs; emit **one warning per stray
@@ -375,34 +485,46 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
 
 ## Build / test / lint / codegen
 
-- Tasks: the root `justfile` loops over `cmdmanlib cmdmancli pmon`. Run `just work` once per
+- Tasks: the root `justfile` loops over `common cmdmanlib cmdmancli pmon`. Run `just work` once per
   checkout; then `just build` (every module + `bin/cmdman` + `bin/pmon`), `just test`, `just e2e`, `just fmt`,
   `just lint`, `just vet`, `just check`, `just generate`, `just tidy`.
 - `go` commands run inside a module directory, never at the root (there is no root `go.mod`).
 - Build the binaries: `cd cmdmancli && go build -o ../bin/cmdman ./cmd/cmdman` and
   `cd pmon && go build -o ../bin/pmon ./cmd/pmon`.
-- cmdmancli and pmon require cmdmanlib by pseudo-version. A change to cmdmanlib builds through
-  `go.work` at once; publishing it means pushing the cmdmanlib commit and bumping both
-  requirements.
+- cmdmancli requires cmdmanlib by pseudo-version. A change to cmdmanlib builds through
+  `go.work` at once; publishing it means pushing the cmdmanlib commit and bumping the
+  requirement. cmdmanlib, cmdmancli and pmon require `common` through
+  `replace github.com/ngicks/cmdman/common => ../common` until `common` has a fetchable version.
 - Unit tests live beside code (`_test.go`, often external `_test` package). Run `go test ./...`
   in each module.
 - E2E (`cmdmancli/e2e/cmdman`): `TestMain` builds both binaries into a temp dir, prepends the
   pmon dir to the test process's PATH, and drives cmdman as a subprocess. Add e2e coverage whenever existing tests don't cover a new case.
+- Service tests in cmdmanlib that need a live monitor use `cmdman/pmonctl/pmontest`: it builds
+  pmon from the sibling `pmon` module and runs it in the foreground as its daemon stage
+  (`TestMain` calls `pmontest.Main`).
+- Import ban: `pmon/cmd/pmon/imports_test.go` fails when `go list -deps ./cmd/pmon` lists a
+  package under one of its `bannedImportPrefixes`: the old transport, SQLite, cobra,
+  `cmdmanlib` and `cmdmancli`.
+- Run tests with `GOTMPDIR=/tmp TMPDIR=/tmp`: a long temp dir pushes the Unix socket paths past
+  their length limit.
 - Lint/format: **golangci-lint** (`.golangci.yaml`) — staticcheck (all but ST1003), govet
   (gopls-mirrored analyses), modernize, gocritic, `lll` line-length **100**, `goimports`+`golines`.
   One root `.golangci.yaml` serves every module; run `golangci-lint` inside each module. The hk
   pre-commit hook (`hk.pkl` + `.hk/*.pkl`) formats, lints and vets the modules holding staged
   files; nothing runs the linters after each edit, so run them by hand.
-- Proto regen: `buf generate` from `cmdmanlib/api` (needs `protoc-gen-go`, `protoc-gen-go-grpc`).
-- Config partial regen: `go generate ./cmdman/config` in `cmdmanlib` runs `kama run` of kamacli
-  at a pinned pseudo-version with `cmdmanlib/kama.yaml`.
+- Wire regen: `go generate ./wire` in `common` runs the capnp schema compiler through
+  `nix shell nixpkgs#capnproto` (so it needs `nix`) with `capnpc-go`, the tool pinned in
+  `common/go.mod`.
+- Config partial regen: `go generate ./config` in `common` runs `kama run` of kamacli
+  at a pinned pseudo-version with `common/kama.yaml`.
 - sqlc regen: `go generate ./cmdman/store` in `cmdmanlib` (or `go tool sqlc generate` from that
   dir) — `schema/schema.sql` is sqlc's parser input, kept in sync with `migration/` by `TestSchemaSQLMatchesMigrationChain`; don't hand-edit `gen/query/`.
 - Release: `just release <module> [flags]`, a thin wrapper over
   `go run github.com/ngicks/kama/kamacli/cmd/kama@<pseudo-version> bump-libver [flags] <module>`
   from the repository root; the tag is `<module>/<version>`. There is no in-repo release command.
-  Release order: cmdmanlib, then bump the requirement in cmdmancli and pmon, then pmon, then
-  cmdmancli. Ship cmdman and pmon built from the same cmdmanlib release, or starts warn.
+  Release order: common, then cmdmanlib and pmon (each requiring that `common` release), then
+  cmdmancli (requiring both). Ship cmdman and pmon built from the same common release, or
+  starts warn.
 - APM primitives: `apm.yml` / `apm.lock.yaml`; `AGENTS.md` and `.claude/rules/*.local.md` are
   generated (`apm compile`) from `.apm/instructions/*.instructions.md` — edit the sources, then
   recompile; don't hand-edit the outputs.
@@ -412,7 +534,7 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
 - **`go-edit-cobra`** — any create/edit under `cmdmancli/cmd/**` (Cobra structure, naming, helpers).
 - **`go-cmdman-review-checklist`** + `go-review-checklist` + `go-check-outdated-patterns` — after
   editing Go in this repo.
-- Use **context7** for third-party library specifics (bubbletea, cobra, compose-go, grpc, modernc/sqlite).
+- Use **context7** for third-party library specifics (bubbletea, cobra, compose-go, go-capnp, modernc/sqlite).
 
 ## Gotchas
 
@@ -422,6 +544,10 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
   `CMDMAN_PMON_PATH`; a `go run` of cmdman alone cannot start commands. The pane builders of
   `cli.ReexecArgv` still re-exec `os.Executable()`, so tests/dev must run the built cmdman.
 - Go forbids importing another module's `internal/` packages. A package more than one module
-  needs lives in an exported cmdmanlib path (`pkg/flock`, `pkg/loggerfactory`, `third_party/`).
+  needs lives in an exported `common` path (`pkg/flock`, `pkg/loggerfactory`, `pidlock`,
+  `pmoncmd`, `third_party/`).
+- go-capnp v3 is an alpha release (`v3.1.0-alpha.2`). A `-> stream` method buffers without
+  limit unless the sink has a flow limiter, and `flowcontrol.NewFixedLimiter` panics on one
+  message larger than its limit.
 - Config drift in compose is detected via a `LabelConfigHash` label, not by re-reading the file —
   changing a command's config triggers `ActionRecreate`.

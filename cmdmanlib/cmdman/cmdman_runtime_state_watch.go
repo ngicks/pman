@@ -6,8 +6,6 @@ import (
 	"io"
 
 	"golang.org/x/sync/errgroup"
-
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 )
 
 // RuntimeStateRecord is one pushed runtime-state view from a watched monitor,
@@ -32,38 +30,37 @@ func (s *Service) WatchRuntimeState(
 	ctx context.Context,
 	idOrName string,
 ) (*RuntimeStateSubscription, error) {
-	conn, err := s.connectMonitorByName(ctx, idOrName)
+	client, _, err := s.connectMonitorByName(ctx, idOrName)
 	if err != nil {
 		return nil, err
 	}
 
 	subCtx, cancel := context.WithCancel(ctx)
-	stream, err := cmdmanv1pb.NewCommandMonitorServiceClient(conn).
-		WatchRuntimeState(subCtx, &cmdmanv1pb.WatchRuntimeStateRequest{})
+	watch, err := client.WatchRuntimeState(subCtx)
 	if err != nil {
 		cancel()
-		conn.Close()
+		client.Close()
 		return nil, fmt.Errorf("watch runtime state: %w", err)
 	}
 
 	out := make(chan RuntimeStateRecord, 16)
 	eg := &errgroup.Group{}
 	// The connection is released here rather than in Close so that a stream
-	// ending on its own - the monitor left an active state - frees it too; a
-	// ClientConn must not be closed twice.
+	// ending on its own - the monitor left an active state - frees it too.
 	eg.Go(func() error {
 		defer close(out)
-		defer conn.Close()
+		defer client.Close()
+		defer watch.Close()
 		// A stream ending on its own leaves nothing for Close to do, and a
 		// consumer that stops at the closed channel never calls it - so release
 		// the child context here rather than leaving it on the parent, which in
 		// the TUI outlives every subscription it opens.
 		defer cancel()
 		for {
-			msg, err := stream.Recv()
+			state, err := watch.Recv()
 			if err != nil {
-				// A cancelled subscription reads as an error on the wire but is
-				// how Close ends the stream, so it is not one to report.
+				// A cancelled subscription reads as an error but is how Close
+				// ends the stream, so it is not one to report.
 				if err != io.EOF && subCtx.Err() == nil {
 					sendRuntimeState(subCtx, out, RuntimeStateRecord{
 						Err: fmt.Errorf("watch runtime state: %w", err),
@@ -71,14 +68,10 @@ func (s *Service) WatchRuntimeState(
 				}
 				return nil
 			}
-			state := msg.GetState()
-			if state == nil {
-				continue
-			}
 			if !sendRuntimeState(
 				subCtx,
 				out,
-				RuntimeStateRecord{State: runtimeStateFromProto(state)},
+				RuntimeStateRecord{State: runtimeStateFromMonitor(state)},
 			) {
 				return nil
 			}

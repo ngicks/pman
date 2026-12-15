@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // FailedRelease is one run of a release event that failed.

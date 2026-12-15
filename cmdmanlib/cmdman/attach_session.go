@@ -2,32 +2,43 @@ package cmdman
 
 import (
 	"context"
+	"errors"
+	"sync"
+	"time"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"google.golang.org/grpc"
+	"github.com/ngicks/cmdman/common/pmonclient"
 )
 
-// Session is an opaque attach session over the monitor protocol.
+// Session is an attach session to one command: the monitor's attach stream
+// for output and stdin, and its control connection for signals and resizes.
 type Session struct {
-	conn   *grpc.ClientConn
-	client cmdmanv1pb.CommandMonitorServiceClient
-	stream cmdmanv1pb.CommandMonitorService_AttachClient
+	client *pmonclient.Client
+	stream *pmonclient.AttachStream
+	// sizeReport is the PTY size taken before the stream connected, handed out
+	// as the first message.
+	sizeReport *AttachMessage
+	closeOnce  sync.Once
+	closeErr   error
 }
 
 // Signal forwards a signal to the remote command.
 func (s *Session) Signal(ctx context.Context, sig int32) error {
-	_, err := s.client.Signal(ctx, &cmdmanv1pb.SignalRequest{Signal: sig})
-	return err
+	return s.client.Signal(ctx, sig)
 }
 
-// Close closes the underlying transport.
+// Close closes the attach stream and the control connection, unblocking a
+// pending Recv. It is safe to call more than once.
 func (s *Session) Close() error {
-	return s.conn.Close()
+	s.closeOnce.Do(func() {
+		s.closeErr = errors.Join(s.stream.Close(), s.client.Close())
+	})
+	return s.closeErr
 }
 
-// CloseSend closes the send side of the attach stream.
+// CloseSend tells the monitor this session sends no more stdin, which ends the
+// stream.
 func (s *Session) CloseSend() error {
-	return s.stream.CloseSend()
+	return s.stream.CloseStdin()
 }
 
 // AttachMessage is one decoded attach-stream message: either raw stdout bytes or
@@ -39,17 +50,18 @@ type AttachMessage struct {
 	Resize bool
 }
 
-// RecvMessage reads the next attach message, distinguishing a PTY size report
-// from raw stdout bytes.
+// RecvMessage reads the next attach message. A command with a PTY reports its
+// size first, so a viewer sizes its terminal emulator before the replay.
 func (s *Session) RecvMessage() (AttachMessage, error) {
-	msg, err := s.stream.Recv()
+	if m := s.sizeReport; m != nil {
+		s.sizeReport = nil
+		return *m, nil
+	}
+	_, data, err := s.stream.Read()
 	if err != nil {
 		return AttachMessage{}, err
 	}
-	if r := msg.GetResize(); r != nil {
-		return AttachMessage{Resize: true, Rows: int(r.Rows), Cols: int(r.Cols)}, nil
-	}
-	return AttachMessage{Stdout: msg.Stdout}, nil
+	return AttachMessage{Stdout: data}, nil
 }
 
 // Recv reads the next stdout chunk, skipping PTY size reports (the interactive
@@ -69,19 +81,16 @@ func (s *Session) Recv() ([]byte, error) {
 
 // SendStdin forwards stdin bytes to the remote command.
 func (s *Session) SendStdin(data []byte) error {
-	return s.stream.Send(&cmdmanv1pb.AttachRequest{
-		Input: &cmdmanv1pb.AttachRequest_Stdin{Stdin: data},
-	})
+	return s.stream.WriteStdin(data)
 }
+
+// resizeTimeout bounds a resize call. The attach loop resizes from its signal
+// handler, which takes no context, and a lost resize only costs the layout.
+const resizeTimeout = 5 * time.Second
 
 // Resize forwards a terminal resize event to the remote command.
 func (s *Session) Resize(rows, cols int) error {
-	return s.stream.Send(&cmdmanv1pb.AttachRequest{
-		Input: &cmdmanv1pb.AttachRequest_Resize{
-			Resize: &cmdmanv1pb.ResizeEvent{
-				Rows: uint32(rows),
-				Cols: uint32(cols),
-			},
-		},
-	})
+	ctx, cancel := context.WithTimeout(context.Background(), resizeTimeout)
+	defer cancel()
+	return s.client.Resize(ctx, uint16(rows), uint16(cols))
 }

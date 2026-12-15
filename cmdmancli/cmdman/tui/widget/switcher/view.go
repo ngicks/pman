@@ -6,7 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
-	ansi "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-ansi"
+	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
 )
 
 // switcherLine is one rendered line of the scrollable region together with the

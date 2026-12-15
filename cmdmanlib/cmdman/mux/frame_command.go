@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // FrameCommandName returns V7's identity for the i-th entry of the named def:

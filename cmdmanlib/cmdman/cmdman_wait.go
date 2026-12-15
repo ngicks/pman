@@ -2,14 +2,12 @@ package cmdman
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/eventlog"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/eventlog"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // WaitRequest defines a wait operation across explicit targets.
@@ -124,10 +122,18 @@ func (s *Service) waitForCondition(
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	var lastExit *int
 	for {
-		state, exitCode, _, err := st.GetCommandState(id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
+		state, exitCode, _, err := s.commandState(ctx, st, id)
+		if final, removed := commandRemoved(err); removed {
+			if final != nil {
+				return final.ExitCode, nil
+			}
+			// Another process removed the command, taking its exit code along.
+			// The monitor appends the exit event before it records the exit, so
+			// the event is on disk by now, though the subscription may not have
+			// delivered it yet.
+			return awaitExitEvent(ctx, events, lastExit, interval), nil
 		}
 		if err != nil {
 			return nil, err
@@ -139,10 +145,52 @@ func (s *Service) waitForCondition(
 		case <-ctx.Done():
 			return exitCode, ctx.Err()
 		case <-ticker.C:
-		case _, ok := <-events:
+		case rec, ok := <-events:
 			if !ok {
 				events = nil
 			}
+			lastExit = exitOfRecord(rec, lastExit)
 		}
 	}
+}
+
+// awaitExitEvent returns the exit code of the last exit event of events that
+// arrives within wait, or lastExit when none does.
+func awaitExitEvent(
+	ctx context.Context,
+	events <-chan eventlog.Record,
+	lastExit *int,
+	wait time.Duration,
+) *int {
+	if events == nil {
+		return lastExit
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return lastExit
+		case <-timer.C:
+			return lastExit
+		case rec, ok := <-events:
+			if !ok {
+				return lastExit
+			}
+			lastExit = exitOfRecord(rec, lastExit)
+			if rec.Event.Type == model.EventTypeExited || rec.Event.Type == model.EventTypeFailed {
+				return lastExit
+			}
+		}
+	}
+}
+
+func exitOfRecord(rec eventlog.Record, lastExit *int) *int {
+	if rec.Err != nil || rec.Event.ExitCode == nil {
+		return lastExit
+	}
+	if rec.Event.Type != model.EventTypeExited && rec.Event.Type != model.EventTypeFailed {
+		return lastExit
+	}
+	return rec.Event.ExitCode
 }

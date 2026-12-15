@@ -8,7 +8,7 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/cli"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/hrstr"
+	"github.com/ngicks/cmdman/common/pkg/hrstr"
 )
 
 func logsCmd(parent *cobra.Command, rf *rootFlags) {

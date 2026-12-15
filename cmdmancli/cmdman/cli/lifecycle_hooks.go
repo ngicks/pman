@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // LifecycleHookPrinter returns the observer the plain verbs (create, start,

@@ -12,7 +12,7 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
+	"github.com/ngicks/cmdman/common/logdriver"
 )
 
 // PrintComposeLogs consumes log messages from compose.Service.Logs and writes

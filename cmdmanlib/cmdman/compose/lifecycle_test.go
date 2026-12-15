@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"

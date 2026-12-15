@@ -14,8 +14,8 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // monitorDiedError is the error stale cleanup records for a command whose
@@ -457,7 +457,7 @@ func setState(f *fakeCmdman, name string, state model.EventType, stateJSON *mode
 
 func TestRetryReleasesNeedsAVerifiedStop(t *testing.T) {
 	died := &model.CommandState{Error: monitorDiedError}
-	assert.Assert(t, monitor.DiedUnexpectedly(died), "the fake records what stale cleanup does")
+	assert.Assert(t, pmonctl.DiedUnexpectedly(died), "the fake records what stale cleanup does")
 	for _, tc := range []struct {
 		name      string
 		state     model.EventType

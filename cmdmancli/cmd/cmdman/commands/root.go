@@ -14,8 +14,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/loggerfactory"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/pkg/loggerfactory"
 )
 
 func Execute(ctx context.Context) error {
@@ -79,6 +79,7 @@ It simply starts a monitor process and the monitor damonizes itself and starts s
 
 	attachCmd(cmd, &rf)
 	captureScreenCmd(cmd, &rf)
+	cleanupCmd(cmd, &rf)
 	createCmd(cmd, &rf)
 	eventsCmd(cmd, &rf)
 	inspectCmd(cmd, &rf)

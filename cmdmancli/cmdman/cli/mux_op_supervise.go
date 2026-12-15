@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 const (
@@ -92,9 +92,9 @@ func runMuxOpWorker(
 	// The exit status has to come off the event log rather than the command
 	// record, because the record does not survive the exit: the worker is
 	// auto-removed, and removal takes its state, its exit code and its exit
-	// history with it. The monitor appends the exit event before it removes
-	// anything, and the event log is append-only, so the event outlives the
-	// record.
+	// history with it. The monitor appends the exit event before it records
+	// the exit that a fold removes the record on, and the event log is
+	// append-only, so the event outlives the record.
 	id, err := createMuxOpCommand(ctx, svc, req)
 	if err != nil {
 		return err

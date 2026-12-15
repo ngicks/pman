@@ -11,11 +11,11 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/compose"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/flock"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/flock"
 )
 
 // composeJobLockPoll is how often a launch waiting on another launch of the same
@@ -219,7 +219,7 @@ func composeDownJobNeverRan(
 	if current == nil || current.State != model.EventTypeCreated {
 		return false, nil
 	}
-	release, held, err := monitor.HoldPIDLock(svc.Config(), entry.ID)
+	release, held, err := pmonctl.HoldPIDLock(svc.Config(), entry.ID)
 	if err != nil {
 		return false, fmt.Errorf("check compose down job %q for a monitor: %w", entry.Name, err)
 	}
@@ -338,7 +338,7 @@ func removeUnmonitoredComposeDownJob(
 	svc *cmdman.Service,
 	id, name string,
 ) (removed bool, err error) {
-	release, held, err := monitor.HoldPIDLock(svc.Config(), id)
+	release, held, err := pmonctl.HoldPIDLock(svc.Config(), id)
 	if err != nil {
 		return false, fmt.Errorf("check compose down job %q for a monitor: %w", name, err)
 	}

@@ -3,7 +3,7 @@ package commands
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/hrstr"
+	"github.com/ngicks/cmdman/common/pkg/hrstr"
 )
 
 func signalCmd(parent *cobra.Command, rf *rootFlags) {

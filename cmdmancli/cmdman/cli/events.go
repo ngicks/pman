@@ -7,8 +7,8 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/eventlog"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/eventlog"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // DefaultEventsFormat renders one event per line in a compact JSON form.

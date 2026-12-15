@@ -1,6 +1,6 @@
 # Tasks spanning the Go modules of this repository.
 
-modules := "cmdmanlib cmdmancli pmon"
+modules := "common cmdmanlib cmdmancli pmon"
 # kama cuts the releases. kamacli has no tags, so a pseudo-version pins it.
 kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261129042046-a8a2b0658a2f"
 
@@ -10,24 +10,28 @@ default:
 # Create or update a local go.work using every module. go.work is not
 # committed, so each checkout creates its own.
 #
-# The go command reads the go.mod of the cmdmanlib version cmdmancli and pmon
-# require even in workspace mode, so their go.mod must name a pushed commit or
-# tag.
+# The go command reads the go.mod of the cmdmanlib version cmdmancli requires
+# even in workspace mode, so its go.mod must name a pushed commit or tag.
 work:
     test -f go.work || go work init
     go work use {{modules}}
 
-# Tidy every module. cmdmancli and pmon resolve cmdmanlib at the version their
-# go.mod requires, so tidying them needs that version to be fetchable.
+# Tidy every module. cmdmancli resolves cmdmanlib at the version its go.mod
+# requires, so tidying it needs that version to be fetchable.
 tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
 
-# Regenerate generated sources: the protobuf code, the sqlc queries and the
-# partial variant of config.Config (`kama run` with cmdmanlib/kama.yaml).
-# go generate is limited to cmdman/ because third_party carries upstream
-# generators whose output is not part of the copies.
+# Regenerate generated sources: the partial variant of config.Config
+# (`kama run` with common/kama.yaml), the Cap'n Proto code of common/wire
+# and the sqlc queries.
+# go generate in common is limited to config and wire because
+# common/third_party carries upstream generators whose output is not part of
+# the copies.
+# common/wire needs nix: it runs the capnp schema compiler through
+# `nix shell nixpkgs#capnproto`. capnpc-go is the tool pinned in common/go.mod.
 generate:
-    cd cmdmanlib/api && buf generate
+    cd common && go generate ./config
+    cd common && go generate ./wire
     cd cmdmanlib && go generate ./cmdman/...
 
 # Build every module, then the cmdman binary into bin/cmdman and its monitor
@@ -59,22 +63,30 @@ check: fmt lint vet test
 
 # Cut a release of one module with kama bump-libver, tagged <module>/<version>.
 #
-# Release the three modules in this order:
+# Release the four modules in this order: common first, then cmdmanlib and
+# pmon, then cmdmancli.
 #
-#	1. Release cmdmanlib: just release cmdmanlib --release (tag cmdmanlib/vX.Y.Z).
-#	2. In cmdmancli and in pmon, require that tag and commit the change:
+#	1. Release common: just release common --release (tag common/vX.Y.Z).
+#	2. In cmdmanlib, cmdmancli and pmon, drop the replace of common, require
+#	   that tag and commit the change:
+#	   go get github.com/ngicks/cmdman/common@vX.Y.Z && go mod tidy
+#	3. Release cmdmanlib and pmon:
+#	   just release cmdmanlib --release, just release pmon --release.
+#	4. In cmdmancli, require the cmdmanlib tag and commit the change:
 #	   go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z && go mod tidy
-#	3. Release pmon: just release pmon --release.
-#	4. Release cmdmancli: just release cmdmancli --release.
+#	5. Release cmdmancli: just release cmdmancli --release.
 #
-# cmdman warns when a monitor links an older cmdmanlib than cmdman does, so
-# ship pmon and cmdman built from the same cmdmanlib release.
+# cmdman warns when a monitor links an older common module than cmdman does,
+# so ship pmon and cmdman built from the same common release.
 #
-# Between releases, cmdmancli and pmon require cmdmanlib by the pseudo-version
-# of a pushed commit.
+# Until common has a fetchable version, cmdmanlib, cmdmancli and pmon require
+# it through `replace github.com/ngicks/cmdman/common => ../common`. Between
+# releases, cmdmancli requires cmdmanlib by the pseudo-version of a pushed
+# commit.
 #
 # Examples:
 #
+#	just release common --release
 #	just release cmdmancli --release
 #	just release pmon --release
 #	just release cmdmanlib --dry-run --release

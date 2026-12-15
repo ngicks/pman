@@ -4,7 +4,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
 
@@ -18,7 +19,7 @@ func seedLabelFixtures(t *testing.T, st *Store) {
 			Dir:             "/tmp",
 			Env:             testEnv(),
 			RestartPolicy:   model.RestartPolicyNo,
-			ScrollbackBytes: DefaultScrollbackBytes,
+			ScrollbackBytes: config.DefaultScrollbackBytes,
 			LogDriver:       model.DefaultLogDriver,
 			Labels:          labels,
 			CommandDir:      "/tmp/cmd/" + id,
@@ -140,7 +141,7 @@ func TestListCommandsOrdersByCreatedAt(t *testing.T) {
 			Dir:             "/tmp",
 			Env:             testEnv(),
 			RestartPolicy:   model.RestartPolicyNo,
-			ScrollbackBytes: DefaultScrollbackBytes,
+			ScrollbackBytes: config.DefaultScrollbackBytes,
 			LogDriver:       model.DefaultLogDriver,
 			CommandDir:      "/tmp/cmd/" + id,
 		}

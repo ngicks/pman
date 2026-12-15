@@ -6,8 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store/migration"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
 
@@ -65,7 +66,7 @@ func TestMigrateLegacyPreDBConfigDatabase(t *testing.T) {
 		Dir:             "/tmp",
 		Env:             testEnv(),
 		RestartPolicy:   model.RestartPolicyNo,
-		ScrollbackBytes: DefaultScrollbackBytes,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
 		LogDriver:       model.DefaultLogDriver,
 		CommandDir:      "/tmp/cmd/legacy-1",
 	}

@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // removeReplaced removes the command name that a create with Replace replaces,
@@ -42,7 +42,10 @@ func (s *Service) removeReplaced(ctx context.Context, name string, opt Lifecycle
 	if len(oldCfg.LifecycleHooks) == 0 {
 		return nil
 	}
-	state, _, _, err := st.GetCommandState(oldID)
+	state, _, _, err := s.commandState(ctx, st, oldID)
+	if _, removed := commandRemoved(err); removed {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("get state of %q: %w", name, err)
 	}
@@ -79,7 +82,12 @@ func (s *Service) replaceOrInsertCommand(
 		return fmt.Errorf("look up %q: %w", name, err)
 	}
 
-	state, _, _, err := st.GetCommandState(oldID)
+	state, _, _, err := s.commandState(ctx, st, oldID)
+	if _, removed := commandRemoved(err); removed {
+		// The fold behind the read auto-removed the old command, whose run had
+		// exited.
+		return insertCommand(st, id, name, cfg)
+	}
 	if err != nil {
 		return fmt.Errorf("get state of %q: %w", name, err)
 	}

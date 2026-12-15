@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
 )
 
@@ -19,7 +19,7 @@ func (s *Service) List(ctx context.Context, req ListRequest) ([]store.CommandEnt
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}
-	if err := monitor.CleanStaleEntries(ctx, st, s.cfg); err != nil {
+	if err := pmonctl.CleanStaleEntries(ctx, st, s.cfg); err != nil {
 		return nil, fmt.Errorf("clean stale entries: %w", err)
 	}
 

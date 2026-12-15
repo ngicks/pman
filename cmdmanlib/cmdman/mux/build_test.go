@@ -8,8 +8,8 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/mux"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // TestBuildEmitsOneLayoutPerSpecLayout verifies that Build emits exactly one

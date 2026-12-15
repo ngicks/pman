@@ -105,7 +105,7 @@ the list.
 
 A restart by `--restart` runs no lifecycle hook.
 
-The monitor removes a command created with `--rm` on exit and runs no
+cmdman removes a command created with `--rm` once its run exits and runs no
 lifecycle hook for it. cmdman therefore rejects a create that combines `--rm`
 with a hook that declares a `resource` or sets a `stop_pre`, `stop_post`,
 `remove_pre`, or `remove_post` event. The error names the hook. `create_*` and

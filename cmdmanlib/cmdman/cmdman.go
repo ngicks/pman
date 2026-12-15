@@ -1,6 +1,6 @@
 // Package cmdman is the command-daemon service that backs the cmdman
 // binary: it persists command definitions, spawns per-command monitor
-// processes, and exposes control over a Unix-domain gRPC socket. The
+// processes, and controls them over their Unix-domain sockets. The
 // CLI under cmd/cmdman is a thin wiring layer on top of this package.
 package cmdman
 
@@ -8,18 +8,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"sync"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/eventlog"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/eventlog"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pmonclient"
 	"github.com/ngicks/go-common/contextkey"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/status"
 )
 
 type Service struct {
@@ -43,7 +43,7 @@ func NewService(cfg CmdmanConfig, opts ...ServiceOption) *Service {
 }
 
 func isMonitorUnavailable(err error) bool {
-	return status.Code(err) == codes.Unavailable
+	return errors.Is(err, pmonclient.ErrMonitorUnavailable)
 }
 
 // eventLog lazily opens (and caches) the process-wide event log writer.
@@ -101,6 +101,64 @@ func (s *Service) Close() error {
 	return nil
 }
 
+// commandState returns id's state after folding the monitor's state files into
+// st. Every read of a command's state goes through it.
+func (s *Service) commandState(
+	ctx context.Context,
+	st *store.Store,
+	id string,
+) (model.EventType, *int, *model.CommandState, error) {
+	return pmonctl.FoldedCommandState(ctx, st, s.cfg, id)
+}
+
+// commandRemoved reports whether err, returned by [Service.commandState],
+// says the command's record is gone. final is the exited state the fold of
+// that call read before it auto-removed the command, or nil when the record
+// was gone before.
+func commandRemoved(err error) (final *pmonctl.Folded, removed bool) {
+	if !errors.Is(err, store.ErrCommandNotFound) {
+		return nil, false
+	}
+	if re, ok := errors.AsType[*pmonctl.RemovedError](err); ok {
+		return re.Final, true
+	}
+	return nil, true
+}
+
+// lookupMiss returns what resolving idOrName returns for an unknown command
+// when err says the command is gone, and nil otherwise. A command removed
+// between its lookup and the read of its state reads as unknown.
+func lookupMiss(err error, idOrName string) error {
+	if _, removed := commandRemoved(err); !removed {
+		return nil
+	}
+	return fmt.Errorf("%w matching %q", store.ErrCommandNotFound, idOrName)
+}
+
+// FoldAndCleanup folds the state files of command id's monitor into the store
+// and removes the command when it was created with auto-remove and its run has
+// exited. id is an exact id. A command already gone is no error.
+func (s *Service) FoldAndCleanup(ctx context.Context, id string) error {
+	// The state files live in the command dir, so without it there is nothing to
+	// fold. Returning before the store opens keeps a cleanup that starts after
+	// the data dir was removed from creating a database there.
+	dir, err := s.cfg.CommandDir(id)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	st, err := s.openStore(ctx, true)
+	if err != nil {
+		return fmt.Errorf("open store: %w", err)
+	}
+	if _, err := pmonctl.FoldAndCleanup(ctx, st, s.cfg, id); err != nil {
+		return fmt.Errorf("fold %s: %w", id, err)
+	}
+	return nil
+}
+
 func (s *Service) openStore(ctx context.Context, validate bool) (*store.Store, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -128,70 +186,69 @@ func (s *Service) OpenAttachSession(
 	ctx context.Context,
 	idOrName string,
 ) (*Session, error) {
-	conn, err := s.connectMonitorByName(ctx, idOrName)
+	client, id, err := s.connectMonitorByName(ctx, idOrName)
 	if err != nil {
 		return nil, err
 	}
 
-	client := cmdmanv1pb.NewCommandMonitorServiceClient(conn)
-	stream, err := client.Attach(ctx)
-	if err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("attach: %w", err)
+	session := &Session{client: client}
+	// The size goes ahead of the stream: a viewer that sizes its own terminal
+	// emulator needs it before the replay.
+	if rows, cols, ok, err := client.PtySize(ctx); err == nil && ok {
+		session.sizeReport = &AttachMessage{Resize: true, Rows: int(rows), Cols: int(cols)}
 	}
 
-	return &Session{
-		conn:   conn,
-		client: client,
-		stream: stream,
-	}, nil
+	attachPath, err := s.cfg.AttachSocketPath(id)
+	if err != nil {
+		client.Close()
+		return nil, err
+	}
+	session.stream, err = pmonclient.DialAttach(ctx, attachPath)
+	if err != nil {
+		client.Close()
+		return nil, fmt.Errorf("attach: %w", err)
+	}
+	return session, nil
 }
 
+// connectMonitorByName resolves idOrName and connects to its monitor. It
+// returns the command's id next to the client.
 func (s *Service) connectMonitorByName(
 	ctx context.Context,
 	idOrName string,
-) (*grpc.ClientConn, error) {
+) (*pmonclient.Client, string, error) {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
-		return nil, fmt.Errorf("open store: %w", err)
+		return nil, "", fmt.Errorf("open store: %w", err)
 	}
 	id, _, _, err := st.GetCommandConfig(idOrName)
 	if err != nil {
-		return nil, fmt.Errorf("resolve command: %w", err)
+		return nil, "", fmt.Errorf("resolve command: %w", err)
 	}
-	_, _, stateJSON, err := st.GetCommandState(id)
+	_, _, stateJSON, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, idOrName); miss != nil {
+		return nil, "", fmt.Errorf("resolve command: %w", miss)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("get state: %w", err)
+		return nil, "", fmt.Errorf("get state: %w", err)
 	}
 
-	conn, err := s.connectMonitor(ctx, stateJSON)
+	client, err := s.connectMonitor(ctx, stateJSON)
 	if err != nil {
 		if idOrName != id {
-			return nil, fmt.Errorf("%q(%q): %w", idOrName, id, err)
+			return nil, "", fmt.Errorf("%q(%q): %w", idOrName, id, err)
 		}
-		return nil, fmt.Errorf("%q: %w", id, err)
+		return nil, "", fmt.Errorf("%q: %w", id, err)
 	}
 
-	return conn, nil
+	return client, id, nil
 }
 
 func (s *Service) connectMonitor(
-	_ context.Context,
+	ctx context.Context,
 	state *model.CommandState,
-) (conn *grpc.ClientConn, err error) {
-	if state.SocketPath == "" {
-		return nil, fmt.Errorf("no socket path for command")
-	}
-
-	conn, err = grpc.NewClient(
-		"unix://"+state.SocketPath,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("connect to monitor: %w", err)
-	}
-
-	return conn, nil
+) (*pmonclient.Client, error) {
+	return pmonclient.Dial(ctx, state.SocketPath)
 }
 
 func resolveTargets(st *store.Store, args []string, labels map[string]string) ([]string, error) {

@@ -2,7 +2,9 @@ package cmdman
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -12,9 +14,10 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	cmdmanv1pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/monstate"
+	"github.com/ngicks/cmdman/common/wire"
 )
 
 // A monitor the stop cannot reach may have ended its run cleanly since the
@@ -69,7 +72,7 @@ func TestSettleUnreachableMonitor(t *testing.T) {
 					}))
 				}
 
-				died, err := svc.settleUnreachableMonitor(t.Context(), st, id, cfg, rc.retErr)
+				died, _, err := svc.settleUnreachableMonitor(t.Context(), st, id, rc.retErr)
 
 				assert.Equal(t, died, tc.monitorDie)
 				if tc.monitorDie && rc.retErr != nil {
@@ -225,10 +228,13 @@ func TestStopWait(t *testing.T) {
 // to exited on SIGKILL only. forceKilled is what the exited state says about
 // the SIGKILL.
 type sigkillOnlyMonitor struct {
-	cmdmanv1pb.UnimplementedCommandMonitorServiceServer
+	unimplementedMonitor
 	st          *store.Store
 	id          string
 	forceKilled bool
+	// commandDir, when set, has the run end recorded in the state files there,
+	// as a monitor records it, rather than in the store.
+	commandDir string
 
 	mu    sync.Mutex
 	stops []receivedStop
@@ -240,28 +246,32 @@ type receivedStop struct {
 	timeout time.Duration
 }
 
-func (f *sigkillOnlyMonitor) Stop(
-	_ context.Context,
-	req *cmdmanv1pb.StopRequest,
-) (*cmdmanv1pb.StopResponse, error) {
+func (f *sigkillOnlyMonitor) Stop(_ context.Context, call wire.Monitor_stop) error {
+	req := call.Args()
 	f.mu.Lock()
 	f.stops = append(f.stops, receivedStop{
 		at:      time.Now(),
-		signal:  req.Signal,
-		timeout: req.GetTimeout().AsDuration(),
+		signal:  req.Signal(),
+		timeout: time.Duration(req.TimeoutNanos()),
 	})
 	f.mu.Unlock()
-	if syscall.Signal(req.Signal) != syscall.SIGKILL {
-		return &cmdmanv1pb.StopResponse{}, nil
+	if syscall.Signal(req.Signal()) != syscall.SIGKILL {
+		return nil
 	}
 	exitCode := 137
-	err := f.st.UpdateCommandState(f.id, model.EventTypeExited, &exitCode, &model.CommandState{
+	if f.commandDir != "" {
+		return monstate.WriteState(f.commandDir, monstate.State{
+			State:    model.EventTypeExited,
+			ExitCode: &exitCode,
+			Detail: model.CommandState{
+				FinishedAt:  "2026-12-10T09:00:01Z",
+				ForceKilled: f.forceKilled,
+			},
+		})
+	}
+	return f.st.UpdateCommandState(f.id, model.EventTypeExited, &exitCode, &model.CommandState{
 		ForceKilled: f.forceKilled,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &cmdmanv1pb.StopResponse{}, nil
 }
 
 func (f *sigkillOnlyMonitor) received() []receivedStop {
@@ -353,6 +363,40 @@ func TestServiceStopReportsForcedKill(t *testing.T) {
 			assert.Equal(t, results[0].ForceKilled, tc.want)
 		})
 	}
+}
+
+// The fold of the stop's wait removes an auto-remove command once its run has
+// exited. The stop still reports the forced kill that run's end recorded.
+func TestServiceStopReportsForcedKillOfAnAutoRemovedRun(t *testing.T) {
+	const id = "stop-force-killed-rm"
+	appCfg := testConfig(t, t.TempDir())
+	st := openStopTestStore(t, appCfg)
+	commandDir, err := appCfg.CommandDir(id)
+	assert.NilError(t, err)
+	assert.NilError(t, os.MkdirAll(commandDir, 0o700))
+	assert.NilError(t, st.InsertCommandConfig(id, "", &model.CommandConfig{
+		CommandDir:  commandDir,
+		Annotations: map[string]string{store.AnnotationAutoRemove: "true"},
+	}))
+	fake := &sigkillOnlyMonitor{st: st, id: id, forceKilled: true, commandDir: commandDir}
+	assert.NilError(t, monstate.WriteState(commandDir, monstate.State{
+		State:  model.EventTypeRunning,
+		Detail: model.CommandState{SocketPath: serveFakeMonitor(t, fake)},
+	}))
+	assert.NilError(t, st.InsertCommandState(id, model.EventTypeCreated, &model.CommandState{}))
+
+	svc := NewService(appCfg)
+	defer svc.Close()
+	results, err := svc.Stop(t.Context(), StopRequest{
+		Targets: []string{id},
+		Timeout: new(100 * time.Millisecond),
+	})
+	assert.NilError(t, err)
+	assert.Equal(t, len(results), 1)
+	assert.NilError(t, results[0].Err)
+	assert.Assert(t, results[0].ForceKilled)
+	_, err = st.CommandName(id)
+	assert.Assert(t, errors.Is(err, sql.ErrNoRows), "record still present: %v", err)
 }
 
 // An explicit timeout that is not positive fails stop and restart before they

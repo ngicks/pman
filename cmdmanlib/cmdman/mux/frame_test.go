@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/frame"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl"
 	"github.com/ngicks/cmdman/cmdmanlib/pkg/muxctl/tmux"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // sleepLeaf is a viewer stand-in that stays alive, so "still running"

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // RestartRequest defines a restart operation across explicit targets.
@@ -64,7 +64,10 @@ func (s *Service) restart(
 	id string,
 	req RestartRequest,
 ) (forceKilled bool, failed []lifecycle.FailedRelease, err error) {
-	state, _, _, err := st.GetCommandState(id)
+	state, _, _, err := s.commandState(ctx, st, id)
+	if miss := lookupMiss(err, id); miss != nil {
+		return false, nil, fmt.Errorf("get command config: %w", miss)
+	}
 	if err != nil {
 		return false, nil, fmt.Errorf("get command state: %w", err)
 	}

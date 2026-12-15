@@ -1,6 +1,8 @@
 package cmdman_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -197,6 +199,41 @@ func TestAttach_RestartReattachStreamsOutput(t *testing.T) {
 	if res := sess.Wait(t); res.Err != nil {
 		t.Fatalf("attach exited with error: %v", res.Err)
 	}
+}
+
+// Two viewers attached at once both get the output the command writes after
+// they attached.
+func TestAttach_TwoClientsBothReceiveOutput(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newTestEnv(t)
+
+	const marker = "TWO-CLIENTS-MARK"
+	trigger := filepath.Join(t.TempDir(), "trigger")
+	script := "until [ -e '" + trigger + "' ]; do sleep 0.05; done; echo " + marker + "; sleep 300"
+	id := env.Cmd("run", "-t", "-n", "attach-two", "--", "/bin/sh", "-c", script).Run(ctx, t)
+	t.Cleanup(func() { env.cleanupCommand(ctx, id) })
+	env.waitForState(ctx, id, "running", defaultTimeout)
+
+	first := env.Cmd("attach", id).StartPTY(ctx, t)
+	second := env.Cmd("attach", id).StartPTY(ctx, t)
+	// Attaching to an idle command prints nothing to wait on; the pause is for
+	// both attaches to be connected before the output starts.
+	time.Sleep(500 * time.Millisecond)
+	if err := os.WriteFile(trigger, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	first.Expect(t, marker, 5*time.Second)
+	second.Expect(t, marker, 5*time.Second)
+
+	for _, sess := range []*Session{first, second} {
+		sess.Send(detachKeys)
+		if res := sess.Wait(t); res.Err != nil {
+			t.Fatalf("attach exited with error: %v", res.Err)
+		}
+	}
+	env.waitForState(ctx, id, "running", defaultTimeout)
 }
 
 func extractMarkedLine(t *testing.T, text, prefix string) string {

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // hookReplica is a replica of a compose command as its lifecycle hooks see it.

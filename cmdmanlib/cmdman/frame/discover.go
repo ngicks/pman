@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/config"
+	"github.com/ngicks/cmdman/common/config"
 )
 
 // DiscoverFile resolves a frame def reference against cwd and the default frame

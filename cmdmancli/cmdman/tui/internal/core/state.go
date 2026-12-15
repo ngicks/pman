@@ -3,8 +3,8 @@ package core
 import (
 	"fmt"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // CommandRow is a single compose-managed command as the lists render it.

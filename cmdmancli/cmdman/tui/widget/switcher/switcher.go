@@ -23,7 +23,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // Model is the restricted single-view model. It shares the Backend, the

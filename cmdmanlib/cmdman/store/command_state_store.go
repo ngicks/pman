@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store/gen/query"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // InsertCommandState inserts a new CommandState row.

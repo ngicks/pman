@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"slices"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // The names differ from CMDMAN_HOOK_EVENT, CMDMAN_HOOK_TITLE and

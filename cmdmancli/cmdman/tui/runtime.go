@@ -10,10 +10,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/tui/internal/core"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	ansi "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-ansi"
-	vt "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-vt"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	vt "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-vt"
 )
 
 // previewMaxLines caps the in-memory preview buffer.
@@ -236,9 +236,10 @@ func (m *Model) stopPreview() {
 		m.commands.preview.stream = nil
 	}
 	if m.commands.preview.raw != nil {
-		// Close off the update loop: a raw stream wraps a grpc attach session, and
-		// conn.Close() can block. Closing unblocks the drain goroutine (its Recv
-		// errors / Chunks() closes); the orphaned emulator is then GC'd.
+		// Close off the update loop: a raw stream wraps an attach session, whose
+		// Close tears down a control connection and can block. Closing unblocks
+		// the drain goroutine (its Recv errors / Chunks() closes); the orphaned
+		// emulator is then GC'd.
 		closeRawAsync(m.commands.preview.raw)
 		m.commands.preview.raw = nil
 	}
@@ -247,7 +248,7 @@ func (m *Model) stopPreview() {
 }
 
 // closeRawAsync releases a raw attach stream off the update loop so a blocking
-// grpc conn.Close() can never stall bubbletea's Update/View goroutine. Each
+// Close can never stall bubbletea's Update/View goroutine. Each
 // opened stream is closed exactly once (the underlying Close is idempotent).
 func closeRawAsync(s RawStream) {
 	go func(s RawStream) { _ = s.Close() }(s)

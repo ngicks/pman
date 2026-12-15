@@ -15,11 +15,12 @@ Choose the startup tab with `--tab=commands|compose` (default `commands`). Run t
 
 ## Build
 
-The repository holds three Go modules and no root `go.mod`:
+The repository holds four Go modules and no root `go.mod`:
 
-- `cmdmanlib` is the library: the supervision service, the monitor, compose, the multiplexer layer, the store and the IPC contract.
+- `common` holds what cmdman and the monitor share: the command model, the configuration, the log driver, the event log, the monitor protocol and its client, and the state file format.
+- `cmdmanlib` is the library: the supervision service, compose, the multiplexer layer, the store and the client side of the monitor.
 - `cmdmancli` is the `cmdman` binary: the cobra commands, the CLI presentation and the TUI.
-- `pmon` is the `pmon` binary: the monitor process that supervises one command.
+- `pmon` is the `pmon` binary: the monitor process that supervises one command. It links `common` only, with no SQLite and no cmdman library.
 
 Run tasks with [just](https://just.systems) from the repository root:
 
@@ -33,14 +34,21 @@ just check  # format, lint, vet and test every module
 
 `cmdman` runs `pmon` for every command it starts. Put both binaries on `PATH`, or name the monitor binary with the `pmon_path` config file key or the `CMDMAN_PMON_PATH` environment variable.
 
-Release the three modules in this order:
+`cmdmanlib`, `cmdmancli` and `pmon` require `common` through a `replace` directive to `../common` until `common` has a fetchable version.
 
-1. Release `cmdmanlib` with `just release cmdmanlib --release`. It is tagged `cmdmanlib/vX.Y.Z`.
-2. In `cmdmancli` and in `pmon`, require that tag with `go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z` and `go mod tidy`, then commit the change.
-3. Release `pmon` with `just release pmon --release`.
-4. Release `cmdmancli` with `just release cmdmancli --release`.
+Regenerating the Cap'n Proto code of `common/wire` with `just generate` needs `nix`: it runs the `capnp` schema compiler through `nix shell nixpkgs#capnproto`.
 
-Between releases, `cmdmancli` and `pmon` require `cmdmanlib` by the pseudo-version of a pushed commit.
+Release the four modules in this order:
+
+1. Release `common` with `just release common --release`. It is tagged `common/vX.Y.Z`.
+2. In `cmdmanlib`, `cmdmancli` and `pmon`, drop any `replace` of `common`, require that tag with `go get github.com/ngicks/cmdman/common@vX.Y.Z` and `go mod tidy`, then commit the change.
+3. Release `cmdmanlib` with `just release cmdmanlib --release`, and release `pmon` with `just release pmon --release`.
+4. In `cmdmancli`, require the `cmdmanlib` tag with `go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z` and `go mod tidy`, then commit the change.
+5. Release `cmdmancli` with `just release cmdmancli --release`.
+
+`cmdman` warns when a monitor links an older `common` than `cmdman` does, so ship `cmdman` and `pmon` built from the same `common` release.
+
+Between releases, `cmdmancli` requires `cmdmanlib` by the pseudo-version of a pushed commit.
 
 ## Architecture
 

@@ -9,10 +9,10 @@ import (
 
 	"github.com/ngicks/cmdman/cmdmancli/cmdman/cli"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
-	"github.com/ngicks/cmdman/cmdmanlib/pkg/hrstr"
+	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/cmdman/common/pkg/hrstr"
 )
 
 type createFlags struct {
@@ -74,7 +74,7 @@ func bindCreateFlags(cmd *cobra.Command, f *createFlags) {
 	flags.IntVar(
 		&f.ScrollbackBytes,
 		"scrollback-bytes",
-		store.DefaultScrollbackBytes,
+		config.DefaultScrollbackBytes,
 		"Scrollback buffer size in bytes",
 	)
 	flags.StringVar(

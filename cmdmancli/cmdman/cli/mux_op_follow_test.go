@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -13,15 +12,15 @@ import (
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/eventlog"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver/k8sfile"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl/pmontest"
+	"github.com/ngicks/cmdman/common/eventlog"
+	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/cmdman/common/logdriver/k8sfile"
+	"github.com/ngicks/cmdman/common/model"
 )
 
-// startInProcessMonitor stands in for the detached start: a test binary cannot
-// re-exec itself as a monitor, so one runs here instead. It waits the way the
+// startInProcessMonitor stands in for the detached start: a pmon runs in the
+// foreground here instead, so the test waits for it and stops it. It waits the way the
 // real start path does — until the command is observably running, or already
 // finished and gone — so what follows it sees the same thing either way.
 func startInProcessMonitor(
@@ -31,15 +30,14 @@ func startInProcessMonitor(
 ) (func(context.Context, string) error, <-chan error) {
 	t.Helper()
 
+	monitors := pmontest.NewRunner(t)
 	monitorCtx, stopMonitor := context.WithCancel(context.Background())
 	t.Cleanup(stopMonitor)
 	done := make(chan error, 1)
 
 	return func(ctx context.Context, id string) error {
 		go func() {
-			done <- monitor.RunMonitor(monitorCtx, id, cfg, slog.New(
-				slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}),
-			))
+			done <- monitors.Run(monitorCtx, cfg, id)
 		}()
 		deadline := time.Now().Add(10 * time.Second)
 		for time.Now().Before(deadline) {

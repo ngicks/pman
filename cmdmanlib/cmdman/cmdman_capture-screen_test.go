@@ -2,15 +2,14 @@ package cmdman
 
 import (
 	"context"
-	"io"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/pmonctl/pmontest"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/store"
+	"github.com/ngicks/cmdman/common/model"
 	"gotest.tools/v3/assert"
 )
 
@@ -141,19 +140,19 @@ func TestServiceCaptureScreen(t *testing.T) {
 	_, err = svc.CaptureScreen(t.Context(), pipeID, CaptureScreenRequest{})
 	assert.ErrorContains(t, err, "has no terminal screen")
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	monitors := pmontest.NewRunner(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	runErrCh := make(chan error, 1)
 	go func() {
-		runErrCh <- monitor.RunMonitor(ctx, id, appCfg, logger)
+		runErrCh <- monitors.Run(ctx, appCfg, id)
 	}()
 
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		state, _, stateJSON, err := st.GetCommandState(id)
+		state, _, stateJSON, err := pmonctl.FoldedCommandState(t.Context(), st, appCfg, id)
 		assert.NilError(t, err)
 		if state == model.EventTypeRunning && stateJSON.SocketPath != "" {
 			break

@@ -9,7 +9,7 @@ import (
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
 
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman"
-	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/common/model"
 )
 
 // ProjectSummary describes one compose project discovered from stored command
