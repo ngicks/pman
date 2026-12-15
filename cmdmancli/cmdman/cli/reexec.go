@@ -8,37 +8,15 @@ import (
 )
 
 // ReexecArgv returns the builders with which cmdmanlib re-executes this binary:
-// the hidden __monitor command for a supervised command, and the attach, logs
-// and tui widget commands a multiplexer pane runs. The wiring layer stores the
-// result on [config.Config.Reexec] right after loading the configuration.
+// the attach, logs and tui widget commands a multiplexer pane runs. The wiring
+// layer stores the result on [config.Config.Reexec] right after loading the
+// configuration.
 func ReexecArgv() config.ReexecArgv {
 	return config.ReexecArgv{
-		Monitor: monitorArgv,
-		Attach:  attachPaneArgv,
-		Logs:    logsPaneArgv,
-		Widget:  widgetPaneArgv,
+		Attach: attachPaneArgv,
+		Logs:   logsPaneArgv,
+		Widget: widgetPaneArgv,
 	}
-}
-
-// monitorArgv forwards the dirs and --config as flags so the monitor supervises
-// the same store no matter what the child's own environment would have resolved
-// to. The child inherits $CMDMAN_CONF but not --config, and without it the
-// file-only settings the monitor consumes (config.DefaultHooks) would silently
-// fall back to the default location.
-func monitorArgv(cfg config.Config, id string) ([]string, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, fmt.Errorf("resolve executable: %w", err)
-	}
-	argv := []string{
-		exe,
-		"--data-dir", cfg.DataDir,
-		"--runtime-dir", cfg.RuntimeDir,
-	}
-	if cfg.ConfigPath != "" {
-		argv = append(argv, "--config", cfg.ConfigPath)
-	}
-	return append(argv, "__monitor", "--id", id), nil
 }
 
 // attachPaneArgv is `cmdman [--data-dir D] [--runtime-dir R] attach <id>`.

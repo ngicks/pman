@@ -1,6 +1,6 @@
 // Package loggerfactory builds an opt-in slog.Logger configured by two
 // pflag.BoolFunc flags ("--log" and "--log-level") and registers those flags
-// on a Cobra command's persistent flag set.
+// on a pflag.FlagSet.
 //
 // Logging is opt-in: when neither flag is given (and no env-var override
 // enables it), BuildLogger returns a logger backed by slog.DiscardHandler.
@@ -14,7 +14,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 const (
@@ -29,17 +29,16 @@ type Config struct {
 	Level   slog.Level
 }
 
-// RegisterFlags registers "--log" and "--log-level" as persistent flags on cmd
-// and returns a *Config that the flag callbacks populate during parsing.
+// RegisterFlags registers "--log" and "--log-level" on f and returns a *Config
+// that the flag callbacks populate during parsing.
 //
 // The defaults applied when a flag is given without a value are "json" for
 // --log and "info" for --log-level. Both flag values are case-insensitive.
-func RegisterFlags(cmd *cobra.Command) *Config {
+func RegisterFlags(f *pflag.FlagSet) *Config {
 	config := &Config{
 		Format: "json",
 		Level:  slog.LevelInfo,
 	}
-	f := cmd.PersistentFlags()
 
 	f.BoolFunc(
 		"log",

@@ -30,6 +30,7 @@ const (
 	CommandMonitorService_GetReportedStatus_FullMethodName    = "/cmdman.v1.CommandMonitorService/GetReportedStatus"
 	CommandMonitorService_DeleteReportedStatus_FullMethodName = "/cmdman.v1.CommandMonitorService/DeleteReportedStatus"
 	CommandMonitorService_CaptureScreen_FullMethodName        = "/cmdman.v1.CommandMonitorService/CaptureScreen"
+	CommandMonitorService_Version_FullMethodName              = "/cmdman.v1.CommandMonitorService/Version"
 )
 
 // CommandMonitorServiceClient is the client API for CommandMonitorService service.
@@ -61,6 +62,10 @@ type CommandMonitorServiceClient interface {
 	DeleteReportedStatus(ctx context.Context, in *DeleteReportedStatusRequest, opts ...grpc.CallOption) (*DeleteReportedStatusResponse, error)
 	// Capture a snapshot of the command's terminal screen.
 	CaptureScreen(ctx context.Context, in *CaptureScreenRequest, opts ...grpc.CallOption) (*CaptureScreenResponse, error)
+	// Return the versions of the monitor process: the cmdmanlib it links and
+	// the binary it runs as. A client compares them with its own to detect a
+	// monitor binary built from an older library.
+	Version(ctx context.Context, in *VersionRequest, opts ...grpc.CallOption) (*VersionResponse, error)
 }
 
 type commandMonitorServiceClient struct {
@@ -202,6 +207,16 @@ func (c *commandMonitorServiceClient) CaptureScreen(ctx context.Context, in *Cap
 	return out, nil
 }
 
+func (c *commandMonitorServiceClient) Version(ctx context.Context, in *VersionRequest, opts ...grpc.CallOption) (*VersionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VersionResponse)
+	err := c.cc.Invoke(ctx, CommandMonitorService_Version_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CommandMonitorServiceServer is the server API for CommandMonitorService service.
 // All implementations must embed UnimplementedCommandMonitorServiceServer
 // for forward compatibility.
@@ -231,6 +246,10 @@ type CommandMonitorServiceServer interface {
 	DeleteReportedStatus(context.Context, *DeleteReportedStatusRequest) (*DeleteReportedStatusResponse, error)
 	// Capture a snapshot of the command's terminal screen.
 	CaptureScreen(context.Context, *CaptureScreenRequest) (*CaptureScreenResponse, error)
+	// Return the versions of the monitor process: the cmdmanlib it links and
+	// the binary it runs as. A client compares them with its own to detect a
+	// monitor binary built from an older library.
+	Version(context.Context, *VersionRequest) (*VersionResponse, error)
 	mustEmbedUnimplementedCommandMonitorServiceServer()
 }
 
@@ -273,6 +292,9 @@ func (UnimplementedCommandMonitorServiceServer) DeleteReportedStatus(context.Con
 }
 func (UnimplementedCommandMonitorServiceServer) CaptureScreen(context.Context, *CaptureScreenRequest) (*CaptureScreenResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CaptureScreen not implemented")
+}
+func (UnimplementedCommandMonitorServiceServer) Version(context.Context, *VersionRequest) (*VersionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Version not implemented")
 }
 func (UnimplementedCommandMonitorServiceServer) mustEmbedUnimplementedCommandMonitorServiceServer() {}
 func (UnimplementedCommandMonitorServiceServer) testEmbeddedByValue()                               {}
@@ -468,6 +490,24 @@ func _CommandMonitorService_CaptureScreen_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CommandMonitorService_Version_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VersionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CommandMonitorServiceServer).Version(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CommandMonitorService_Version_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CommandMonitorServiceServer).Version(ctx, req.(*VersionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CommandMonitorService_ServiceDesc is the grpc.ServiceDesc for CommandMonitorService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -506,6 +546,10 @@ var CommandMonitorService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CaptureScreen",
 			Handler:    _CommandMonitorService_CaptureScreen_Handler,
+		},
+		{
+			MethodName: "Version",
+			Handler:    _CommandMonitorService_Version_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

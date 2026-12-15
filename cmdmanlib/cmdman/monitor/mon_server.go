@@ -9,6 +9,7 @@ import (
 
 	pb "github.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
+	"github.com/ngicks/cmdman/cmdmanlib/internal/libver"
 	ansi "github.com/ngicks/cmdman/cmdmanlib/third_party/charmbracelet-x-ansi"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -317,6 +318,13 @@ func (s *monitorServer) Status(_ context.Context, _ *pb.StatusRequest) (*pb.Stat
 		ExitCode:     int32(exitCode),
 		Pid:          int32(pid),
 		RuntimeState: protoRuntimeState(s.monitor.runtimeState.snapshot().view()),
+	}, nil
+}
+
+func (s *monitorServer) Version(context.Context, *pb.VersionRequest) (*pb.VersionResponse, error) {
+	return &pb.VersionResponse{
+		LibraryVersion: libver.Version,
+		BinaryVersion:  s.monitor.binaryVersion,
 	}, nil
 }
 

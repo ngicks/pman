@@ -4,7 +4,7 @@
 //	merge_nested: "recursive"
 //	option_file: null
 //	package_option_file: null
-// generated: 2026-12-03T06:10:45Z
+// generated: 2026-12-10T00:42:42Z
 
 package config
 
@@ -30,6 +30,7 @@ type ConfigPartial struct {
 	EventWatcherKind       und.Und[eventlog.WatcherKind] `json:"event_watcher_kind,omitzero" yaml:"event_watcher_kind,omitempty"`
 	DefaultHooks           und.Und[model.HookSet]        `json:"default_hooks,omitzero" yaml:"default_hooks,omitempty"`
 	DefaultFrame           und.Und[string]               `json:"default_frame,omitzero" yaml:"default_frame,omitempty"`
+	PmonPath               und.Und[string]               `json:"pmon_path,omitzero" yaml:"pmon_path,omitempty" env:"PMON_PATH"`
 	ConfigPath             und.Und[string]               `json:"-" yaml:"-"`
 	Reexec                 und.Und[ReexecArgv]           `json:"-" yaml:"-"`
 }
@@ -48,6 +49,7 @@ func (p *ConfigPartial) FromValue(v Config) {
 	p.EventWatcherKind = und.Defined(v.EventWatcherKind)
 	p.DefaultHooks = und.WrapMap(v.DefaultHooks).CollapseToNull()
 	p.DefaultFrame = und.Defined(v.DefaultFrame)
+	p.PmonPath = und.Defined(v.PmonPath)
 	p.ConfigPath = und.Defined(v.ConfigPath)
 	p.Reexec = und.Defined(v.Reexec)
 }
@@ -67,6 +69,7 @@ func (p ConfigPartial) ToValue() Config {
 	v.EventWatcherKind = p.EventWatcherKind.Value()
 	v.DefaultHooks = p.DefaultHooks.Value()
 	v.DefaultFrame = p.DefaultFrame.Value()
+	v.PmonPath = p.PmonPath.Value()
 	v.ConfigPath = p.ConfigPath.Value()
 	v.Reexec = p.Reexec.Value()
 	return v
@@ -102,6 +105,9 @@ func (p ConfigPartial) Merge(r ConfigPartial) ConfigPartial {
 	if !r.DefaultFrame.IsUndefined() {
 		p.DefaultFrame = r.DefaultFrame
 	}
+	if !r.PmonPath.IsUndefined() {
+		p.PmonPath = r.PmonPath
+	}
 	if !r.ConfigPath.IsUndefined() {
 		p.ConfigPath = r.ConfigPath
 	}
@@ -122,33 +128,34 @@ func (p ConfigPartial) ApplyTo(v Config) Config {
 }
 
 // RegisterFlags defines on f a flag for each field of p with a flag
-// option. Every flag defaults to the zero value; FromFlagSet reads the
-// flags back after f is parsed.
+// option. The name of a flag is prefix followed by the name of its option.
+// A flag gets its shorthand only when prefix is empty. Every flag defaults
+// to the zero value; FromFlagSet reads the flags back after f is parsed.
 //
 //kama:generated kama:partial
-func (p *ConfigPartial) RegisterFlags(f PartialFlagSet) {
-	f.StringP("data-dir", "", "", "Cmdman data directory")
-	f.StringP("runtime-dir", "", "", "Cmdman runtime directory")
+func (p *ConfigPartial) RegisterFlags(f PartialFlagSet, prefix string) {
+	f.StringP(prefix+"data-dir", "", "", "Cmdman data directory")
+	f.StringP(prefix+"runtime-dir", "", "", "Cmdman runtime directory")
 }
 
 // FromFlagSet sets each field of p with a flag option to the value of
-// its flag when the flag was set on f. Other fields are left as they
-// are, so merging p onto another partial value keeps the fields of the
-// flags not set.
+// its flag when the flag was set on f. prefix is the prefix RegisterFlags
+// took. Other fields are left as they are, so merging p onto another
+// partial value keeps the fields of the flags not set.
 //
 //kama:generated kama:partial
-func (p *ConfigPartial) FromFlagSet(f PartialFlagSet) error {
-	if f.Changed("data-dir") {
-		v, err := f.GetString("data-dir")
+func (p *ConfigPartial) FromFlagSet(f PartialFlagSet, prefix string) error {
+	if f.Changed(prefix + "data-dir") {
+		v, err := f.GetString(prefix + "data-dir")
 		if err != nil {
-			return fmt.Errorf("flag --%s: %w", "data-dir", err)
+			return fmt.Errorf("flag --%s: %w", prefix+"data-dir", err)
 		}
 		p.DataDir = und.Defined(v)
 	}
-	if f.Changed("runtime-dir") {
-		v, err := f.GetString("runtime-dir")
+	if f.Changed(prefix + "runtime-dir") {
+		v, err := f.GetString(prefix + "runtime-dir")
 		if err != nil {
-			return fmt.Errorf("flag --%s: %w", "runtime-dir", err)
+			return fmt.Errorf("flag --%s: %w", prefix+"runtime-dir", err)
 		}
 		p.RuntimeDir = und.Defined(v)
 	}

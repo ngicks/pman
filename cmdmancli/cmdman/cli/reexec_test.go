@@ -21,30 +21,6 @@ func testExecutable(t *testing.T) string {
 	return exe
 }
 
-func TestReexecArgvMonitor(t *testing.T) {
-	exe := testExecutable(t)
-	cfg := config.Config{DataDir: "/data", RuntimeDir: "/run", Reexec: cli.ReexecArgv()}
-
-	argv, err := cfg.MonitorArgv("abc")
-	assert.NilError(t, err)
-	assert.DeepEqual(t, argv, []string{
-		exe, "--data-dir", "/data", "--runtime-dir", "/run", "__monitor", "--id", "abc",
-	})
-
-	// --config reaches the monitor only when the user passed it: the child
-	// inherits $CMDMAN_CONF but not the flag.
-	cfg.ConfigPath = "/etc/cmdman.json"
-	argv, err = cfg.MonitorArgv("abc")
-	assert.NilError(t, err)
-	assert.DeepEqual(t, argv, []string{
-		exe,
-		"--data-dir", "/data",
-		"--runtime-dir", "/run",
-		"--config", "/etc/cmdman.json",
-		"__monitor", "--id", "abc",
-	})
-}
-
 func TestReexecArgvPanes(t *testing.T) {
 	exe := testExecutable(t)
 	cfg := config.Config{DataDir: "/data", RuntimeDir: "/run", Reexec: cli.ReexecArgv()}

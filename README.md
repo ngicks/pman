@@ -15,28 +15,32 @@ Choose the startup tab with `--tab=commands|compose` (default `commands`). Run t
 
 ## Build
 
-The repository holds two Go modules and no root `go.mod`:
+The repository holds three Go modules and no root `go.mod`:
 
-- `cmdmanlib` is the library: the supervision service, compose, the multiplexer layer, the store and the IPC contract.
+- `cmdmanlib` is the library: the supervision service, the monitor, compose, the multiplexer layer, the store and the IPC contract.
 - `cmdmancli` is the `cmdman` binary: the cobra commands, the CLI presentation and the TUI.
+- `pmon` is the `pmon` binary: the monitor process that supervises one command.
 
 Run tasks with [just](https://just.systems) from the repository root:
 
 ```sh
-just work   # create the local go.work that joins both modules
-just build  # build every module and write the binary to bin/cmdman
+just work   # create the local go.work that joins every module
+just build  # build every module and write bin/cmdman and bin/pmon
 just check  # format, lint, vet and test every module
 ```
 
-`go.work` is not committed, so run `just work` once per checkout before building or testing either module.
+`go.work` is not committed, so run `just work` once per checkout before building or testing any module.
 
-Release the two modules in this order:
+`cmdman` runs `pmon` for every command it starts. Put both binaries on `PATH`, or name the monitor binary with the `pmon_path` config file key or the `CMDMAN_PMON_PATH` environment variable.
+
+Release the three modules in this order:
 
 1. Release `cmdmanlib` with `just release cmdmanlib --release`. It is tagged `cmdmanlib/vX.Y.Z`.
-2. In `cmdmancli`, require that tag with `go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z` and `go mod tidy`, then commit the change.
-3. Release `cmdmancli` with `just release cmdmancli --release`.
+2. In `cmdmancli` and in `pmon`, require that tag with `go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z` and `go mod tidy`, then commit the change.
+3. Release `pmon` with `just release pmon --release`.
+4. Release `cmdmancli` with `just release cmdmancli --release`.
 
-Between releases, `cmdmancli` requires `cmdmanlib` by the pseudo-version of a pushed commit.
+Between releases, `cmdmancli` and `pmon` require `cmdmanlib` by the pseudo-version of a pushed commit.
 
 ## Architecture
 

@@ -22,6 +22,12 @@ type StartRequest struct {
 // hooks run once the state allows the start, and its start_post hooks once the
 // command runs. A start_pre that fails under on_error fail leaves the command
 // as it is.
+//
+// The monitor runs as the pmon binary [monitor.ResolvePmonPath] finds.
+// A missing binary fails the start before any hook runs, and leaves the
+// command's state as it was. Once the command runs, Start asks the monitor for
+// its versions and hands a [VersionSkew] to the handler of
+// [WithVersionSkewHandler]; a skew never fails the start.
 func (s *Service) Start(ctx context.Context, req StartRequest) error {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
@@ -31,13 +37,22 @@ func (s *Service) Start(ctx context.Context, req StartRequest) error {
 	if err != nil {
 		return err
 	}
+	pmon, err := monitor.ResolvePmonPath(s.cfg)
+	if err != nil {
+		return fmt.Errorf("spawn monitor: %w", err)
+	}
+	run := func(ctx context.Context) error {
+		if err := s.start(ctx, id, pmon); err != nil {
+			return err
+		}
+		s.checkMonitorVersion(ctx, st, id)
+		return nil
+	}
 	if len(cfg.LifecycleHooks) == 0 {
-		return s.start(ctx, id)
+		return run(ctx)
 	}
 	_, err = s.lifecycleRunner().Start(ctx, lifecycleOwner(id, name, cfg),
-		req.Lifecycle.options(), func(ctx context.Context) error {
-			return s.start(ctx, id)
-		})
+		req.Lifecycle.options(), run)
 	return err
 }
 
@@ -79,8 +94,9 @@ func checkStartable(idOrName string, state model.EventType) error {
 	}
 }
 
-// start is Start without lifecycle hooks.
-func (s *Service) start(ctx context.Context, idOrName string) error {
+// start is Start without lifecycle hooks and without the version check. pmon
+// is the pmon binary the monitor runs as.
+func (s *Service) start(ctx context.Context, idOrName, pmon string) error {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
@@ -101,7 +117,7 @@ func (s *Service) start(ctx context.Context, idOrName string) error {
 		return err
 	}
 
-	if err := monitor.SpawnMonitor(s.cfg, id); err != nil {
+	if err := monitor.SpawnMonitor(s.cfg, pmon, id); err != nil {
 		return fmt.Errorf("spawn monitor: %w", err)
 	}
 	since := monitor.StateMark{State: state, MonitorPID: stateJSON.MonitorPID}

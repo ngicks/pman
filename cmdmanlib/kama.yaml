@@ -3,8 +3,8 @@
 #
 #	go generate ./cmdman/config
 #
-# The go:generate directive in cmdman/config/doc.go runs kama-simple of
-# kamalib at a pinned version. The package config does not build while a
+# The go:generate directive in cmdman/config/doc.go runs `kama run` of
+# kamacli at a pinned version. The package config does not build while a
 # generated file is missing.
 #
 # The defaults set allow_type_errors on every step. The generator then runs

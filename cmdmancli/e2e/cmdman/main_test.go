@@ -47,6 +47,11 @@ const defaultTimeout = 10 * time.Second
 // cmdmanBin is the path to the built cmdman binary, set once by TestMain.
 var cmdmanBin string
 
+// pmonBin is the path to the built pmon binary, set once by TestMain.
+// TestMain puts its directory first on the PATH of the test process, so every
+// cmdman a test runs finds it, through tmux servers and panes included.
+var pmonBin string
+
 func TestMain(m *testing.M) {
 	os.Exit(runMain(m))
 }
@@ -74,9 +79,31 @@ func runMain(m *testing.M) int {
 	}
 	cmdmanBin = bin
 
+	// pmon goes to a directory of its own so that putting it on PATH
+	// does not put the cmdman under test there too.
+	pmonDir := filepath.Join(tmp, "pmon")
+	pmon := filepath.Join(pmonDir, "pmon")
+	build = exec.Command("go", "build", "-o", pmon, "./cmd/pmon")
+	build.Dir = filepath.Join(filepath.Dir(repoRoot()), "pmon")
+	build.Stdout = os.Stdout
+	build.Stderr = os.Stderr
+	if err := build.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "build pmon: %v\n", err)
+		return 1
+	}
+	pmonBin = pmon
+	if err := os.Setenv(
+		"PATH",
+		pmonDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+	); err != nil {
+		fmt.Fprintf(os.Stderr, "set PATH: %v\n", err)
+		return 1
+	}
+
 	return m.Run()
 }
 
+// repoRoot returns the root of the cmdmancli module.
 func repoRoot() string {
 	// Walk up from the test file location to find go.mod.
 	dir, _ := os.Getwd()

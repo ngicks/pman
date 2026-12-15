@@ -10,9 +10,10 @@ import (
 var ErrNoReexecArgv = errors.New("cmdman config: no re-exec argv builder")
 
 // ReexecArgv builds the command lines with which cmdman re-executes its host
-// binary: the monitor that supervises a command, and the processes a
-// multiplexer pane runs. The library names no CLI verb; the host binary
-// knows its own executable, flags and subcommands, and fills every builder.
+// binary: the processes a multiplexer pane runs. The library names no CLI
+// verb; the host binary knows its own executable, flags and subcommands, and
+// fills every builder. The monitor is no re-exec: it runs as the separate
+// pmon binary, whose command line the monitor package owns.
 //
 // Each builder returns the whole argv, the executable included. A nil builder
 // makes the feature that needs it fail with [ErrNoReexecArgv].
@@ -21,11 +22,6 @@ var ErrNoReexecArgv = errors.New("cmdman config: no re-exec argv builder")
 //
 //kama:partial ignore
 type ReexecArgv struct {
-	// Monitor returns the argv of the process that supervises command id.
-	// cfg is the configuration the monitor must run under; its dirs and its
-	// [Config.ConfigPath] have to reach the child, which inherits the
-	// environment but not the flags.
-	Monitor func(cfg Config, id string) ([]string, error)
 	// Attach returns the argv of a pane that attaches to command id.
 	Attach func(cfg Config, id string) ([]string, error)
 	// Logs returns the argv of a pane that follows the logs of command id
@@ -35,14 +31,6 @@ type ReexecArgv struct {
 	// component. muxToken names the multiplexer window the frame is docked
 	// in, or is empty when no window was resolved.
 	Widget func(cfg Config, component, muxToken string) ([]string, error)
-}
-
-// MonitorArgv returns the argv [ReexecArgv.Monitor] builds for id under c.
-func (c Config) MonitorArgv(id string) ([]string, error) {
-	if c.Reexec.Monitor == nil {
-		return nil, fmt.Errorf("%w: Monitor", ErrNoReexecArgv)
-	}
-	return checkArgv("Monitor")(c.Reexec.Monitor(c, id))
 }
 
 // AttachArgv returns the argv [ReexecArgv.Attach] builds for id under c.

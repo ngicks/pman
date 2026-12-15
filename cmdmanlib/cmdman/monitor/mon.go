@@ -46,6 +46,10 @@ type Monitor struct {
 	Config     config.Config
 	Logger     *slog.Logger
 
+	// binaryVersion is the version of the binary the monitor runs as, set by
+	// [WithBinaryVersion]. The Version RPC reports it.
+	binaryVersion string
+
 	cleanUp []func() error
 
 	store     *cmdstore.Store

@@ -9,6 +9,7 @@ import (
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/lifecycle"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/logdriver"
 	"github.com/ngicks/cmdman/cmdmanlib/cmdman/model"
+	"github.com/ngicks/cmdman/cmdmanlib/cmdman/monitor"
 )
 
 // LifecycleOption configures the lifecycle hooks ([model.LifecycleHook]) one
@@ -109,7 +110,11 @@ func (b hookBackend) CreateCommand(
 }
 
 func (b hookBackend) StartCommand(ctx context.Context, id string) error {
-	return b.s.start(ctx, id)
+	pmon, err := monitor.ResolvePmonPath(b.s.cfg)
+	if err != nil {
+		return fmt.Errorf("spawn monitor: %w", err)
+	}
+	return b.s.start(ctx, id, pmon)
 }
 
 func (b hookBackend) WaitCommand(ctx context.Context, id string) (*int, error) {

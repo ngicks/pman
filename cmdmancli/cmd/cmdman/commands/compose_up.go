@@ -62,11 +62,12 @@ func runComposeUp(
 		return err
 	}
 
-	svc, err := cmdmanService(cmd, rf)
+	svc, printSkews, err := startingService(cmd, rf)
 	if err != nil {
 		return err
 	}
 	defer svc.Close()
+	defer printSkews()
 
 	prog, err := resolveComposeProgress(cmd, progress, "up")
 	if err != nil {

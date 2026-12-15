@@ -28,6 +28,7 @@ func configTestEnv(t *testing.T) string {
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmpHome, "run"))
 	t.Setenv(ENV_CMDMAN_DATA_DIR, "")
 	t.Setenv(ENV_CMDMAN_RUNTIME_DIR, "")
+	t.Setenv(ENV_CMDMAN_PMON_PATH, "")
 	t.Setenv(ENV_CMDMAN_CONF, filepath.Join(tmpHome, "no-such-config.json"))
 	return tmpHome
 }
@@ -159,7 +160,8 @@ func TestLoad_ConfigFileBeatsDefaults(t *testing.T) {
   "default_scrollback_bytes": `+strconv.Itoa(scrollbackFromConf)+`,
   "default_log_driver": "none",
   "event_watcher_kind": "poll",
-  "default_frame": "dev"
+  "default_frame": "dev",
+  "pmon_path": "/opt/pmon"
 }`)
 
 	cfg, err := Load(LoadOption{})
@@ -171,6 +173,7 @@ func TestLoad_ConfigFileBeatsDefaults(t *testing.T) {
 	assert.Equal(t, cfg.DefaultLogDriver, logdriver.LogDriver("none"))
 	assert.Equal(t, cfg.EventWatcherKind, eventlog.WatcherKindPoll)
 	assert.Equal(t, cfg.DefaultFrame, "dev")
+	assert.Equal(t, cfg.PmonPath, "/opt/pmon")
 }
 
 func TestLoad_EnvBeatsConfigFile(t *testing.T) {
@@ -187,6 +190,16 @@ func TestLoad_EnvBeatsConfigFile(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, cfg.DataDir, dataEnv)
 	assert.Equal(t, cfg.RuntimeDir, runtimeEnv)
+}
+
+func TestLoad_PmonPathEnvBeatsConfigFile(t *testing.T) {
+	home := configTestEnv(t)
+	writeConf(t, filepath.Join(home, "cmdman-config.json"), `{"pmon_path": "/from-conf"}`)
+	t.Setenv(ENV_CMDMAN_PMON_PATH, "/from-env")
+
+	cfg, err := Load(LoadOption{})
+	assert.NilError(t, err)
+	assert.Equal(t, cfg.PmonPath, "/from-env")
 }
 
 // An env var that exists but is empty means "unset", the behavior every caller

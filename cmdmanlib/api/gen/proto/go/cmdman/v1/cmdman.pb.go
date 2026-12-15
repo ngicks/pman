@@ -807,6 +807,94 @@ func (*StopResponse) Descriptor() ([]byte, []int) {
 	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{12}
 }
 
+type VersionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VersionRequest) Reset() {
+	*x = VersionRequest{}
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VersionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VersionRequest) ProtoMessage() {}
+
+func (x *VersionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VersionRequest.ProtoReflect.Descriptor instead.
+func (*VersionRequest) Descriptor() ([]byte, []int) {
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{13}
+}
+
+type VersionResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	LibraryVersion string                 `protobuf:"bytes,1,opt,name=library_version,json=libraryVersion,proto3" json:"library_version,omitempty"` // the cmdmanlib version linked into the monitor
+	BinaryVersion  string                 `protobuf:"bytes,2,opt,name=binary_version,json=binaryVersion,proto3" json:"binary_version,omitempty"`    // the version of the monitor binary itself
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *VersionResponse) Reset() {
+	*x = VersionResponse{}
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VersionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VersionResponse) ProtoMessage() {}
+
+func (x *VersionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VersionResponse.ProtoReflect.Descriptor instead.
+func (*VersionResponse) Descriptor() ([]byte, []int) {
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *VersionResponse) GetLibraryVersion() string {
+	if x != nil {
+		return x.LibraryVersion
+	}
+	return ""
+}
+
+func (x *VersionResponse) GetBinaryVersion() string {
+	if x != nil {
+		return x.BinaryVersion
+	}
+	return ""
+}
+
 type StatusRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -815,7 +903,7 @@ type StatusRequest struct {
 
 func (x *StatusRequest) Reset() {
 	*x = StatusRequest{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[13]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -827,7 +915,7 @@ func (x *StatusRequest) String() string {
 func (*StatusRequest) ProtoMessage() {}
 
 func (x *StatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[13]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -840,7 +928,7 @@ func (x *StatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusRequest.ProtoReflect.Descriptor instead.
 func (*StatusRequest) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{13}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{15}
 }
 
 type StatusResponse struct {
@@ -855,7 +943,7 @@ type StatusResponse struct {
 
 func (x *StatusResponse) Reset() {
 	*x = StatusResponse{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[14]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +955,7 @@ func (x *StatusResponse) String() string {
 func (*StatusResponse) ProtoMessage() {}
 
 func (x *StatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[14]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +968,7 @@ func (x *StatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusResponse.ProtoReflect.Descriptor instead.
 func (*StatusResponse) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{14}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *StatusResponse) GetState() string {
@@ -932,7 +1020,7 @@ type RuntimeState struct {
 
 func (x *RuntimeState) Reset() {
 	*x = RuntimeState{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[15]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -944,7 +1032,7 @@ func (x *RuntimeState) String() string {
 func (*RuntimeState) ProtoMessage() {}
 
 func (x *RuntimeState) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[15]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -957,7 +1045,7 @@ func (x *RuntimeState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeState.ProtoReflect.Descriptor instead.
 func (*RuntimeState) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{15}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RuntimeState) GetTitle() string {
@@ -1003,7 +1091,7 @@ type WatchRuntimeStateRequest struct {
 
 func (x *WatchRuntimeStateRequest) Reset() {
 	*x = WatchRuntimeStateRequest{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[16]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1015,7 +1103,7 @@ func (x *WatchRuntimeStateRequest) String() string {
 func (*WatchRuntimeStateRequest) ProtoMessage() {}
 
 func (x *WatchRuntimeStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[16]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1028,7 +1116,7 @@ func (x *WatchRuntimeStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchRuntimeStateRequest.ProtoReflect.Descriptor instead.
 func (*WatchRuntimeStateRequest) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{16}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{18}
 }
 
 type WatchRuntimeStateResponse struct {
@@ -1040,7 +1128,7 @@ type WatchRuntimeStateResponse struct {
 
 func (x *WatchRuntimeStateResponse) Reset() {
 	*x = WatchRuntimeStateResponse{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[17]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1140,7 @@ func (x *WatchRuntimeStateResponse) String() string {
 func (*WatchRuntimeStateResponse) ProtoMessage() {}
 
 func (x *WatchRuntimeStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[17]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1153,7 @@ func (x *WatchRuntimeStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchRuntimeStateResponse.ProtoReflect.Descriptor instead.
 func (*WatchRuntimeStateResponse) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{17}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *WatchRuntimeStateResponse) GetState() *RuntimeState {
@@ -1085,7 +1173,7 @@ type SetReportedStatusRequest struct {
 
 func (x *SetReportedStatusRequest) Reset() {
 	*x = SetReportedStatusRequest{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[18]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1097,7 +1185,7 @@ func (x *SetReportedStatusRequest) String() string {
 func (*SetReportedStatusRequest) ProtoMessage() {}
 
 func (x *SetReportedStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[18]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1110,7 +1198,7 @@ func (x *SetReportedStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReportedStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetReportedStatusRequest) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{18}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SetReportedStatusRequest) GetStatus() ReportedStatus {
@@ -1135,7 +1223,7 @@ type SetReportedStatusResponse struct {
 
 func (x *SetReportedStatusResponse) Reset() {
 	*x = SetReportedStatusResponse{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[19]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1147,7 +1235,7 @@ func (x *SetReportedStatusResponse) String() string {
 func (*SetReportedStatusResponse) ProtoMessage() {}
 
 func (x *SetReportedStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[19]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1160,7 +1248,7 @@ func (x *SetReportedStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetReportedStatusResponse.ProtoReflect.Descriptor instead.
 func (*SetReportedStatusResponse) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{19}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{21}
 }
 
 type GetReportedStatusRequest struct {
@@ -1171,7 +1259,7 @@ type GetReportedStatusRequest struct {
 
 func (x *GetReportedStatusRequest) Reset() {
 	*x = GetReportedStatusRequest{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[20]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1183,7 +1271,7 @@ func (x *GetReportedStatusRequest) String() string {
 func (*GetReportedStatusRequest) ProtoMessage() {}
 
 func (x *GetReportedStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[20]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1196,7 +1284,7 @@ func (x *GetReportedStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReportedStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetReportedStatusRequest) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{20}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{22}
 }
 
 type GetReportedStatusResponse struct {
@@ -1209,7 +1297,7 @@ type GetReportedStatusResponse struct {
 
 func (x *GetReportedStatusResponse) Reset() {
 	*x = GetReportedStatusResponse{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[21]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1221,7 +1309,7 @@ func (x *GetReportedStatusResponse) String() string {
 func (*GetReportedStatusResponse) ProtoMessage() {}
 
 func (x *GetReportedStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[21]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1234,7 +1322,7 @@ func (x *GetReportedStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReportedStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetReportedStatusResponse) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{21}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetReportedStatusResponse) GetStatus() ReportedStatus {
@@ -1259,7 +1347,7 @@ type DeleteReportedStatusRequest struct {
 
 func (x *DeleteReportedStatusRequest) Reset() {
 	*x = DeleteReportedStatusRequest{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[22]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1359,7 @@ func (x *DeleteReportedStatusRequest) String() string {
 func (*DeleteReportedStatusRequest) ProtoMessage() {}
 
 func (x *DeleteReportedStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[22]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,7 +1372,7 @@ func (x *DeleteReportedStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteReportedStatusRequest.ProtoReflect.Descriptor instead.
 func (*DeleteReportedStatusRequest) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{22}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{24}
 }
 
 type DeleteReportedStatusResponse struct {
@@ -1295,7 +1383,7 @@ type DeleteReportedStatusResponse struct {
 
 func (x *DeleteReportedStatusResponse) Reset() {
 	*x = DeleteReportedStatusResponse{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[23]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1307,7 +1395,7 @@ func (x *DeleteReportedStatusResponse) String() string {
 func (*DeleteReportedStatusResponse) ProtoMessage() {}
 
 func (x *DeleteReportedStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[23]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1320,7 +1408,7 @@ func (x *DeleteReportedStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteReportedStatusResponse.ProtoReflect.Descriptor instead.
 func (*DeleteReportedStatusResponse) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{23}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{25}
 }
 
 type CaptureScreenRequest struct {
@@ -1343,7 +1431,7 @@ type CaptureScreenRequest struct {
 
 func (x *CaptureScreenRequest) Reset() {
 	*x = CaptureScreenRequest{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[24]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1355,7 +1443,7 @@ func (x *CaptureScreenRequest) String() string {
 func (*CaptureScreenRequest) ProtoMessage() {}
 
 func (x *CaptureScreenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[24]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1368,7 +1456,7 @@ func (x *CaptureScreenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureScreenRequest.ProtoReflect.Descriptor instead.
 func (*CaptureScreenRequest) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{24}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CaptureScreenRequest) GetEscapes() bool {
@@ -1450,7 +1538,7 @@ type CaptureScreenResponse struct {
 
 func (x *CaptureScreenResponse) Reset() {
 	*x = CaptureScreenResponse{}
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[25]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1462,7 +1550,7 @@ func (x *CaptureScreenResponse) String() string {
 func (*CaptureScreenResponse) ProtoMessage() {}
 
 func (x *CaptureScreenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cmdman_v1_cmdman_proto_msgTypes[25]
+	mi := &file_cmdman_v1_cmdman_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1475,7 +1563,7 @@ func (x *CaptureScreenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureScreenResponse.ProtoReflect.Descriptor instead.
 func (*CaptureScreenResponse) Descriptor() ([]byte, []int) {
-	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{25}
+	return file_cmdman_v1_cmdman_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CaptureScreenResponse) GetContent() []byte {
@@ -1522,7 +1610,11 @@ const file_cmdman_v1_cmdman_proto_rawDesc = "" +
 	"\vStopRequest\x12\x16\n" +
 	"\x06signal\x18\x01 \x01(\x05R\x06signal\x123\n" +
 	"\atimeout\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\atimeout\"\x0e\n" +
-	"\fStopResponse\"\x0f\n" +
+	"\fStopResponse\"\x10\n" +
+	"\x0eVersionRequest\"a\n" +
+	"\x0fVersionResponse\x12'\n" +
+	"\x0flibrary_version\x18\x01 \x01(\tR\x0elibraryVersion\x12%\n" +
+	"\x0ebinary_version\x18\x02 \x01(\tR\rbinaryVersion\"\x0f\n" +
 	"\rStatusRequest\"\x93\x01\n" +
 	"\x0eStatusResponse\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x1b\n" +
@@ -1574,7 +1666,7 @@ const file_cmdman_v1_cmdman_proto_rawDesc = "" +
 	"\x1bREPORTED_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17REPORTED_STATUS_WORKING\x10\x01\x12\x1b\n" +
 	"\x17REPORTED_STATUS_WAITING\x10\x02\x12\x18\n" +
-	"\x14REPORTED_STATUS_DONE\x10\x032\x85\a\n" +
+	"\x14REPORTED_STATUS_DONE\x10\x032\xc7\a\n" +
 	"\x15CommandMonitorService\x12A\n" +
 	"\x06Attach\x12\x18.cmdman.v1.AttachRequest\x1a\x19.cmdman.v1.AttachResponse(\x010\x01\x12H\n" +
 	"\tSubscribe\x12\x1b.cmdman.v1.SubscribeRequest\x1a\x1c.cmdman.v1.SubscribeResponse0\x01\x12I\n" +
@@ -1587,7 +1679,8 @@ const file_cmdman_v1_cmdman_proto_rawDesc = "" +
 	"\x11SetReportedStatus\x12#.cmdman.v1.SetReportedStatusRequest\x1a$.cmdman.v1.SetReportedStatusResponse\x12^\n" +
 	"\x11GetReportedStatus\x12#.cmdman.v1.GetReportedStatusRequest\x1a$.cmdman.v1.GetReportedStatusResponse\x12g\n" +
 	"\x14DeleteReportedStatus\x12&.cmdman.v1.DeleteReportedStatusRequest\x1a'.cmdman.v1.DeleteReportedStatusResponse\x12R\n" +
-	"\rCaptureScreen\x12\x1f.cmdman.v1.CaptureScreenRequest\x1a .cmdman.v1.CaptureScreenResponseB\xa9\x01\n" +
+	"\rCaptureScreen\x12\x1f.cmdman.v1.CaptureScreenRequest\x1a .cmdman.v1.CaptureScreenResponse\x12@\n" +
+	"\aVersion\x12\x19.cmdman.v1.VersionRequest\x1a\x1a.cmdman.v1.VersionResponseB\xa9\x01\n" +
 	"\rcom.cmdman.v1B\vCmdmanProtoP\x01ZFgithub.com/ngicks/cmdman/cmdmanlib/api/gen/proto/go/cmdman/v1;cmdmanv1\xa2\x02\x03CXX\xaa\x02\tCmdman.V1\xca\x02\tCmdman\\V1\xe2\x02\x15Cmdman\\V1\\GPBMetadata\xea\x02\n" +
 	"Cmdman::V1b\x06proto3"
 
@@ -1604,7 +1697,7 @@ func file_cmdman_v1_cmdman_proto_rawDescGZIP() []byte {
 }
 
 var file_cmdman_v1_cmdman_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_cmdman_v1_cmdman_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_cmdman_v1_cmdman_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_cmdman_v1_cmdman_proto_goTypes = []any{
 	(LogStream)(0),                       // 0: cmdman.v1.LogStream
 	(ReportedStatus)(0),                  // 1: cmdman.v1.ReportedStatus
@@ -1621,33 +1714,35 @@ var file_cmdman_v1_cmdman_proto_goTypes = []any{
 	(*SignalResponse)(nil),               // 12: cmdman.v1.SignalResponse
 	(*StopRequest)(nil),                  // 13: cmdman.v1.StopRequest
 	(*StopResponse)(nil),                 // 14: cmdman.v1.StopResponse
-	(*StatusRequest)(nil),                // 15: cmdman.v1.StatusRequest
-	(*StatusResponse)(nil),               // 16: cmdman.v1.StatusResponse
-	(*RuntimeState)(nil),                 // 17: cmdman.v1.RuntimeState
-	(*WatchRuntimeStateRequest)(nil),     // 18: cmdman.v1.WatchRuntimeStateRequest
-	(*WatchRuntimeStateResponse)(nil),    // 19: cmdman.v1.WatchRuntimeStateResponse
-	(*SetReportedStatusRequest)(nil),     // 20: cmdman.v1.SetReportedStatusRequest
-	(*SetReportedStatusResponse)(nil),    // 21: cmdman.v1.SetReportedStatusResponse
-	(*GetReportedStatusRequest)(nil),     // 22: cmdman.v1.GetReportedStatusRequest
-	(*GetReportedStatusResponse)(nil),    // 23: cmdman.v1.GetReportedStatusResponse
-	(*DeleteReportedStatusRequest)(nil),  // 24: cmdman.v1.DeleteReportedStatusRequest
-	(*DeleteReportedStatusResponse)(nil), // 25: cmdman.v1.DeleteReportedStatusResponse
-	(*CaptureScreenRequest)(nil),         // 26: cmdman.v1.CaptureScreenRequest
-	(*CaptureScreenResponse)(nil),        // 27: cmdman.v1.CaptureScreenResponse
-	(*timestamppb.Timestamp)(nil),        // 28: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),          // 29: google.protobuf.Duration
+	(*VersionRequest)(nil),               // 15: cmdman.v1.VersionRequest
+	(*VersionResponse)(nil),              // 16: cmdman.v1.VersionResponse
+	(*StatusRequest)(nil),                // 17: cmdman.v1.StatusRequest
+	(*StatusResponse)(nil),               // 18: cmdman.v1.StatusResponse
+	(*RuntimeState)(nil),                 // 19: cmdman.v1.RuntimeState
+	(*WatchRuntimeStateRequest)(nil),     // 20: cmdman.v1.WatchRuntimeStateRequest
+	(*WatchRuntimeStateResponse)(nil),    // 21: cmdman.v1.WatchRuntimeStateResponse
+	(*SetReportedStatusRequest)(nil),     // 22: cmdman.v1.SetReportedStatusRequest
+	(*SetReportedStatusResponse)(nil),    // 23: cmdman.v1.SetReportedStatusResponse
+	(*GetReportedStatusRequest)(nil),     // 24: cmdman.v1.GetReportedStatusRequest
+	(*GetReportedStatusResponse)(nil),    // 25: cmdman.v1.GetReportedStatusResponse
+	(*DeleteReportedStatusRequest)(nil),  // 26: cmdman.v1.DeleteReportedStatusRequest
+	(*DeleteReportedStatusResponse)(nil), // 27: cmdman.v1.DeleteReportedStatusResponse
+	(*CaptureScreenRequest)(nil),         // 28: cmdman.v1.CaptureScreenRequest
+	(*CaptureScreenResponse)(nil),        // 29: cmdman.v1.CaptureScreenResponse
+	(*timestamppb.Timestamp)(nil),        // 30: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),          // 31: google.protobuf.Duration
 }
 var file_cmdman_v1_cmdman_proto_depIdxs = []int32{
 	4,  // 0: cmdman.v1.AttachRequest.resize:type_name -> cmdman.v1.ResizeEvent
 	4,  // 1: cmdman.v1.AttachResponse.resize:type_name -> cmdman.v1.ResizeEvent
-	28, // 2: cmdman.v1.LogLine.time:type_name -> google.protobuf.Timestamp
+	30, // 2: cmdman.v1.LogLine.time:type_name -> google.protobuf.Timestamp
 	0,  // 3: cmdman.v1.LogLine.stream:type_name -> cmdman.v1.LogStream
 	8,  // 4: cmdman.v1.SubscribeResponse.offset:type_name -> cmdman.v1.SubscribeOffset
 	5,  // 5: cmdman.v1.SubscribeResponse.line:type_name -> cmdman.v1.LogLine
-	29, // 6: cmdman.v1.StopRequest.timeout:type_name -> google.protobuf.Duration
-	17, // 7: cmdman.v1.StatusResponse.runtime_state:type_name -> cmdman.v1.RuntimeState
+	31, // 6: cmdman.v1.StopRequest.timeout:type_name -> google.protobuf.Duration
+	19, // 7: cmdman.v1.StatusResponse.runtime_state:type_name -> cmdman.v1.RuntimeState
 	1,  // 8: cmdman.v1.RuntimeState.status:type_name -> cmdman.v1.ReportedStatus
-	17, // 9: cmdman.v1.WatchRuntimeStateResponse.state:type_name -> cmdman.v1.RuntimeState
+	19, // 9: cmdman.v1.WatchRuntimeStateResponse.state:type_name -> cmdman.v1.RuntimeState
 	1,  // 10: cmdman.v1.SetReportedStatusRequest.status:type_name -> cmdman.v1.ReportedStatus
 	1,  // 11: cmdman.v1.GetReportedStatusResponse.status:type_name -> cmdman.v1.ReportedStatus
 	2,  // 12: cmdman.v1.CommandMonitorService.Attach:input_type -> cmdman.v1.AttachRequest
@@ -1655,25 +1750,27 @@ var file_cmdman_v1_cmdman_proto_depIdxs = []int32{
 	9,  // 14: cmdman.v1.CommandMonitorService.WriteStdin:input_type -> cmdman.v1.WriteStdinRequest
 	11, // 15: cmdman.v1.CommandMonitorService.Signal:input_type -> cmdman.v1.SignalRequest
 	13, // 16: cmdman.v1.CommandMonitorService.Stop:input_type -> cmdman.v1.StopRequest
-	15, // 17: cmdman.v1.CommandMonitorService.Status:input_type -> cmdman.v1.StatusRequest
-	18, // 18: cmdman.v1.CommandMonitorService.WatchRuntimeState:input_type -> cmdman.v1.WatchRuntimeStateRequest
-	20, // 19: cmdman.v1.CommandMonitorService.SetReportedStatus:input_type -> cmdman.v1.SetReportedStatusRequest
-	22, // 20: cmdman.v1.CommandMonitorService.GetReportedStatus:input_type -> cmdman.v1.GetReportedStatusRequest
-	24, // 21: cmdman.v1.CommandMonitorService.DeleteReportedStatus:input_type -> cmdman.v1.DeleteReportedStatusRequest
-	26, // 22: cmdman.v1.CommandMonitorService.CaptureScreen:input_type -> cmdman.v1.CaptureScreenRequest
-	3,  // 23: cmdman.v1.CommandMonitorService.Attach:output_type -> cmdman.v1.AttachResponse
-	7,  // 24: cmdman.v1.CommandMonitorService.Subscribe:output_type -> cmdman.v1.SubscribeResponse
-	10, // 25: cmdman.v1.CommandMonitorService.WriteStdin:output_type -> cmdman.v1.WriteStdinResponse
-	12, // 26: cmdman.v1.CommandMonitorService.Signal:output_type -> cmdman.v1.SignalResponse
-	14, // 27: cmdman.v1.CommandMonitorService.Stop:output_type -> cmdman.v1.StopResponse
-	16, // 28: cmdman.v1.CommandMonitorService.Status:output_type -> cmdman.v1.StatusResponse
-	19, // 29: cmdman.v1.CommandMonitorService.WatchRuntimeState:output_type -> cmdman.v1.WatchRuntimeStateResponse
-	21, // 30: cmdman.v1.CommandMonitorService.SetReportedStatus:output_type -> cmdman.v1.SetReportedStatusResponse
-	23, // 31: cmdman.v1.CommandMonitorService.GetReportedStatus:output_type -> cmdman.v1.GetReportedStatusResponse
-	25, // 32: cmdman.v1.CommandMonitorService.DeleteReportedStatus:output_type -> cmdman.v1.DeleteReportedStatusResponse
-	27, // 33: cmdman.v1.CommandMonitorService.CaptureScreen:output_type -> cmdman.v1.CaptureScreenResponse
-	23, // [23:34] is the sub-list for method output_type
-	12, // [12:23] is the sub-list for method input_type
+	17, // 17: cmdman.v1.CommandMonitorService.Status:input_type -> cmdman.v1.StatusRequest
+	20, // 18: cmdman.v1.CommandMonitorService.WatchRuntimeState:input_type -> cmdman.v1.WatchRuntimeStateRequest
+	22, // 19: cmdman.v1.CommandMonitorService.SetReportedStatus:input_type -> cmdman.v1.SetReportedStatusRequest
+	24, // 20: cmdman.v1.CommandMonitorService.GetReportedStatus:input_type -> cmdman.v1.GetReportedStatusRequest
+	26, // 21: cmdman.v1.CommandMonitorService.DeleteReportedStatus:input_type -> cmdman.v1.DeleteReportedStatusRequest
+	28, // 22: cmdman.v1.CommandMonitorService.CaptureScreen:input_type -> cmdman.v1.CaptureScreenRequest
+	15, // 23: cmdman.v1.CommandMonitorService.Version:input_type -> cmdman.v1.VersionRequest
+	3,  // 24: cmdman.v1.CommandMonitorService.Attach:output_type -> cmdman.v1.AttachResponse
+	7,  // 25: cmdman.v1.CommandMonitorService.Subscribe:output_type -> cmdman.v1.SubscribeResponse
+	10, // 26: cmdman.v1.CommandMonitorService.WriteStdin:output_type -> cmdman.v1.WriteStdinResponse
+	12, // 27: cmdman.v1.CommandMonitorService.Signal:output_type -> cmdman.v1.SignalResponse
+	14, // 28: cmdman.v1.CommandMonitorService.Stop:output_type -> cmdman.v1.StopResponse
+	18, // 29: cmdman.v1.CommandMonitorService.Status:output_type -> cmdman.v1.StatusResponse
+	21, // 30: cmdman.v1.CommandMonitorService.WatchRuntimeState:output_type -> cmdman.v1.WatchRuntimeStateResponse
+	23, // 31: cmdman.v1.CommandMonitorService.SetReportedStatus:output_type -> cmdman.v1.SetReportedStatusResponse
+	25, // 32: cmdman.v1.CommandMonitorService.GetReportedStatus:output_type -> cmdman.v1.GetReportedStatusResponse
+	27, // 33: cmdman.v1.CommandMonitorService.DeleteReportedStatus:output_type -> cmdman.v1.DeleteReportedStatusResponse
+	29, // 34: cmdman.v1.CommandMonitorService.CaptureScreen:output_type -> cmdman.v1.CaptureScreenResponse
+	16, // 35: cmdman.v1.CommandMonitorService.Version:output_type -> cmdman.v1.VersionResponse
+	24, // [24:36] is the sub-list for method output_type
+	12, // [12:24] is the sub-list for method input_type
 	12, // [12:12] is the sub-list for extension type_name
 	12, // [12:12] is the sub-list for extension extendee
 	0,  // [0:12] is the sub-list for field type_name
@@ -1698,7 +1795,7 @@ func file_cmdman_v1_cmdman_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cmdman_v1_cmdman_proto_rawDesc), len(file_cmdman_v1_cmdman_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   26,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
