@@ -10,7 +10,7 @@ import (
 	"log"
 	"os"
 
-	. "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi/parser"
+	. "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi/parser"
 )
 
 func main() {

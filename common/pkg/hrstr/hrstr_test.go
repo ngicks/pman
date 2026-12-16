@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/pkg/hrstr"
+	"github.com/ngicks/pman/common/pkg/hrstr"
 	"gotest.tools/v3/assert"
 )
 

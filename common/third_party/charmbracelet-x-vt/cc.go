@@ -2,7 +2,7 @@ package vt
 
 import (
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 // handleControl handles a control character.

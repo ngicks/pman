@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/monstate"
-	"github.com/ngicks/cmdman/common/pidlock"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/monstate"
+	"github.com/ngicks/pman/common/pidlock"
 	"gotest.tools/v3/assert"
 )
 
@@ -67,7 +67,7 @@ func isStaleMonitor(cfg config.Config, id string) (bool, error) {
 	return pidlock.Stale(pidPath)
 }
 
-// holdPIDLock takes the PID lock of id under cfg the way cmdman does to keep
+// holdPIDLock takes the PID lock of id under cfg the way pman does to keep
 // a monitor of id from coming up.
 func holdPIDLock(cfg config.Config, id string) (release func(), held bool, err error) {
 	pidPath, err := cfg.MonitorPIDPath(id)

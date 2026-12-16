@@ -7,7 +7,7 @@ import (
 	"image/color"
 	"io"
 
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 // handleOsc handles an OSC escape sequence.

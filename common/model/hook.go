@@ -57,7 +57,7 @@ type Hook struct {
 	// Action defaults to [HookActionPassthrough] when empty.
 	Action HookAction `json:"action,omitzero"`
 	// Exec is an argv run fire-and-forget when the event fires, with the event
-	// data in CMDMAN_HOOK_* environment variables. An empty Exec runs nothing.
+	// data in PMAN_HOOK_* environment variables. An empty Exec runs nothing.
 	Exec []string `json:"exec,omitzero"`
 }
 
@@ -112,7 +112,7 @@ type HookLayers struct {
 	Frame HookSet
 	// Command is the per-command HookSet from [CommandConfig.Hooks].
 	Command HookSet
-	// Global is the defaults map from the cmdman config file.
+	// Global is the defaults map from the pman config file.
 	Global HookSet
 }
 

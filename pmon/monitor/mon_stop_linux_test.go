@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/model"
 	"golang.org/x/sys/unix"
 	"gotest.tools/v3/assert"
 )

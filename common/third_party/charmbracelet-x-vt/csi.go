@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 func (e *Emulator) handleCsi(cmd ansi.Cmd, params ansi.Params) {

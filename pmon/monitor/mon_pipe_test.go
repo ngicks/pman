@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ngicks/cmdman/common/logdriver/k8sfile"
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/logdriver/k8sfile"
+	"github.com/ngicks/pman/common/model"
 	"gotest.tools/v3/assert"
 )
 

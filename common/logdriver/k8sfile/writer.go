@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/pman/common/logdriver"
 )
 
 // DefaultLogFileName is the default per-command log filename for k8s-file.

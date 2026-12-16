@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/pman/common/logdriver"
 	"gotest.tools/v3/assert"
 )
 

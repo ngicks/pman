@@ -2,7 +2,7 @@
 
 using Go = import "/go.capnp";
 $Go.package("wire");
-$Go.import("github.com/ngicks/cmdman/common/wire");
+$Go.import("github.com/ngicks/pman/common/wire");
 
 interface Monitor {
   version              @0  () -> (libraryVersion :Text, binaryVersion :Text, protocolVersion :UInt32);

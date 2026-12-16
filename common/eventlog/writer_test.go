@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/model"
 	"gotest.tools/v3/assert"
 )
 

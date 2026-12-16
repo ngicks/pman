@@ -14,33 +14,33 @@ import (
 	"github.com/caarlos0/env/v11"
 	"github.com/ngicks/option/und"
 
-	"github.com/ngicks/cmdman/common/eventlog"
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/eventlog"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/model"
 )
 
 const (
-	// ENV_CMDMAN_DATA_DIR and ENV_CMDMAN_RUNTIME_DIR name the two env-settable
+	// ENV_PMAN_DATA_DIR and ENV_PMAN_RUNTIME_DIR name the two env-settable
 	// config fields. [Load] does not read them directly - the names live in
 	// the env tags of Config and are parsed by caarlos0/env - but callers that
 	// build a child process environment need them (see WithCommandContextEnv).
-	ENV_CMDMAN_DATA_DIR    = "CMDMAN_DATA_DIR"
-	ENV_CMDMAN_RUNTIME_DIR = "CMDMAN_RUNTIME_DIR"
-	// ENV_CMDMAN_PMON_PATH names the env-settable PmonPath field. Errors that
+	ENV_PMAN_DATA_DIR    = "PMAN_DATA_DIR"
+	ENV_PMAN_RUNTIME_DIR = "PMAN_RUNTIME_DIR"
+	// ENV_PMAN_PMON_PATH names the env-settable PmonPath field. Errors that
 	// report a missing monitor binary name it.
-	ENV_CMDMAN_PMON_PATH = "CMDMAN_PMON_PATH"
-	// ENV_CMDMAN_CMD_DATA_DIR, ENV_CMDMAN_CMD_ID and ENV_CMDMAN_CMD_NAME describe
+	ENV_PMAN_PMON_PATH = "PMAN_PMON_PATH"
+	// ENV_PMAN_CMD_DATA_DIR, ENV_PMAN_CMD_ID and ENV_PMAN_CMD_NAME describe
 	// a supervised command's own context; they are exported to the command, never
-	// read back into a Config. ENV_CMDMAN_CMD_NAME is empty for an unnamed
+	// read back into a Config. ENV_PMAN_CMD_NAME is empty for an unnamed
 	// command.
-	ENV_CMDMAN_CMD_DATA_DIR = "CMDMAN_CMD_DATA_DIR"
-	ENV_CMDMAN_CMD_ID       = "CMDMAN_CMD_ID"
-	ENV_CMDMAN_CMD_NAME     = "CMDMAN_CMD_NAME"
-	// ENV_CMDMAN_CONF overrides the config-file path. When unset, the file at
-	// <user config dir>/cmdman/config.json is consulted if it exists. It is the
+	ENV_PMAN_CMD_DATA_DIR = "PMAN_CMD_DATA_DIR"
+	ENV_PMAN_CMD_ID       = "PMAN_CMD_ID"
+	ENV_PMAN_CMD_NAME     = "PMAN_CMD_NAME"
+	// ENV_PMAN_CONF overrides the config-file path. When unset, the file at
+	// <user config dir>/pman/config.json is consulted if it exists. It is the
 	// one variable read by hand: the path is needed before parsing, and it is
 	// not a Config field.
-	ENV_CMDMAN_CONF = "CMDMAN_CONF"
+	ENV_PMAN_CONF = "PMAN_CONF"
 )
 
 // Config is the materialized process-wide configuration, after every layer
@@ -52,8 +52,8 @@ const (
 // the tags written here.
 //
 // Only DataDir, RuntimeDir and PmonPath carry an env tag; every other field
-// is file-only. The CMDMAN_ prefix is applied once via envOptions, so the tags
-// hold the bare names (DATA_DIR -> CMDMAN_DATA_DIR).
+// is file-only. The PMAN_ prefix is applied once via envOptions, so the tags
+// hold the bare names (DATA_DIR -> PMAN_DATA_DIR).
 //
 // DefaultEnvironment, ConfigPath and Reexec are tagged json/yaml "-": no file
 // sets them. The generator has no option to leave a field out of the partial
@@ -63,16 +63,16 @@ const (
 //kama:partial
 //nolint:lll // json/yaml/env tags; one field per line, never wrap tags
 type Config struct {
-	//kama:partial:flag name="data-dir", usage="Cmdman data directory"
+	//kama:partial:flag name="data-dir", usage="Pman data directory"
 	DataDir string `json:"data_dir" yaml:"data_dir" env:"DATA_DIR"`
-	//kama:partial:flag name="runtime-dir", usage="Cmdman runtime directory"
+	//kama:partial:flag name="runtime-dir", usage="Pman runtime directory"
 	RuntimeDir             string              `json:"runtime_dir" yaml:"runtime_dir" env:"RUNTIME_DIR"`
 	DefaultWorkingDir      string              `json:"default_working_dir" yaml:"default_working_dir"`
 	DefaultEnvironment     []string            `json:"-" yaml:"-"`
 	DefaultScrollbackBytes int                 `json:"default_scrollback_bytes" yaml:"default_scrollback_bytes"`
 	DefaultLogDriver       logdriver.LogDriver `json:"default_log_driver" yaml:"default_log_driver"`
 	// EventWatcherKind selects the backend used by event-log subscribers
-	// (the `events` subcommand and any caller of cmdman.Service.Events). Valid
+	// (the `events` subcommand and any caller of pman.Service.Events). Valid
 	// values are "inotify" (linux only) and "poll".
 	EventWatcherKind eventlog.WatcherKind `json:"event_watcher_kind" yaml:"event_watcher_kind"`
 	// DefaultHooks configures OSC/BEL hooks for every command that does not
@@ -97,9 +97,9 @@ type Config struct {
 	// configuration, and only a start needs the binary.
 	PmonPath string `json:"pmon_path" yaml:"pmon_path" env:"PMON_PATH"`
 	// ConfigPath is the --config value [Load] resolved this Config with; it is
-	// "" when the file came from $CMDMAN_CONF or the default location. It is
+	// "" when the file came from $PMAN_CONF or the default location. It is
 	// provenance rather than a setting - no layer sets it, and it has no
-	// serialized key - and it exists so a process that starts a cmdman
+	// serialized key - and it exists so a process that starts a pman
 	// process (the pmon monitor, the TUI popup) can forward --config:
 	// a child inherits the environment but not the flags.
 	ConfigPath string `json:"-" yaml:"-"`
@@ -119,7 +119,7 @@ const DefaultScrollbackBytes = 1048576 // 1 MiB
 // It deviates from the canonical infallible DefaultConfig() because the default
 // working directory comes from os.Getwd. The default data dir is best-effort
 // instead: it is left empty when no home directory can be resolved, so a run
-// that gets its dirs from the config file, $CMDMAN_DATA_DIR or --data-dir needs
+// that gets its dirs from the config file, $PMAN_DATA_DIR or --data-dir needs
 // no $HOME, and [Config.Validate] reports the empty value if none of them does.
 func DefaultConfig() (Config, error) {
 	workingDir, err := os.Getwd()
@@ -141,31 +141,31 @@ func DefaultConfig() (Config, error) {
 func (c Config) Validate() error {
 	switch {
 	case c.DataDir == "":
-		return errors.New("cmdman config: data dir is empty")
+		return errors.New("pman config: data dir is empty")
 	case c.RuntimeDir == "":
-		return errors.New("cmdman config: runtime dir is empty")
+		return errors.New("pman config: runtime dir is empty")
 	case c.DefaultWorkingDir == "":
-		return errors.New("cmdman config: default working dir is empty")
+		return errors.New("pman config: default working dir is empty")
 	case len(c.DefaultEnvironment) == 0:
-		return errors.New("cmdman config: default environment is empty")
+		return errors.New("pman config: default environment is empty")
 	case c.DefaultScrollbackBytes <= 0:
 		return fmt.Errorf(
-			"cmdman config: default scrollback bytes must be positive: %d",
+			"pman config: default scrollback bytes must be positive: %d",
 			c.DefaultScrollbackBytes,
 		)
 	case !model.IsLogDriver(string(c.DefaultLogDriver)):
 		return fmt.Errorf(
-			"cmdman config: invalid default log driver %q",
+			"pman config: invalid default log driver %q",
 			c.DefaultLogDriver,
 		)
 	case !eventlog.IsWatcherKind(string(c.EventWatcherKind)):
 		return fmt.Errorf(
-			"cmdman config: invalid event watcher kind %q",
+			"pman config: invalid event watcher kind %q",
 			c.EventWatcherKind,
 		)
 	}
 	if err := c.DefaultHooks.Validate(); err != nil {
-		return fmt.Errorf("cmdman config: default %w", err)
+		return fmt.Errorf("pman config: default %w", err)
 	}
 	return nil
 }
@@ -175,7 +175,7 @@ func (c Config) Validate() error {
 // reboot.
 func (c Config) EventLogPath() (string, error) {
 	if c.RuntimeDir == "" {
-		return "", errors.New("cmdman config: runtime dir is empty")
+		return "", errors.New("pman config: runtime dir is empty")
 	}
 	return filepath.Join(c.RuntimeDir, "events.log"), nil
 }
@@ -183,7 +183,7 @@ func (c Config) EventLogPath() (string, error) {
 // DBPath returns the configured SQLite database path.
 func (c Config) DBPath() (string, error) {
 	if c.DataDir == "" {
-		return "", errors.New("cmdman config: data dir is empty")
+		return "", errors.New("pman config: data dir is empty")
 	}
 	return filepath.Join(c.DataDir, "commands.db"), nil
 }
@@ -191,10 +191,10 @@ func (c Config) DBPath() (string, error) {
 // CommandDir returns the configured per-command directory.
 func (c Config) CommandDir(id string) (string, error) {
 	if c.DataDir == "" {
-		return "", errors.New("cmdman config: data dir is empty")
+		return "", errors.New("pman config: data dir is empty")
 	}
 	if id == "" {
-		return "", errors.New("cmdman config: command id is empty")
+		return "", errors.New("pman config: command id is empty")
 	}
 	return filepath.Join(c.DataDir, "commands", id), nil
 }
@@ -202,10 +202,10 @@ func (c Config) CommandDir(id string) (string, error) {
 // MonitorRuntimeDir returns the configured per-command runtime directory.
 func (c Config) MonitorRuntimeDir(id string) (string, error) {
 	if c.RuntimeDir == "" {
-		return "", errors.New("cmdman config: runtime dir is empty")
+		return "", errors.New("pman config: runtime dir is empty")
 	}
 	if id == "" {
-		return "", errors.New("cmdman config: command id is empty")
+		return "", errors.New("pman config: command id is empty")
 	}
 	return filepath.Join(c.RuntimeDir, "cmd", id), nil
 }
@@ -241,15 +241,15 @@ func (c Config) MonitorPIDPath(id string) (string, error) {
 
 // envOptions configures caarlos0/env for the env layer in [Load]. The variable
 // names live in the env tags of Config, which the generator copies onto
-// ConfigPartial; the CMDMAN_ prefix is applied here, yielding CMDMAN_DATA_DIR
-// and CMDMAN_RUNTIME_DIR.
+// ConfigPartial; the PMAN_ prefix is applied here, yielding PMAN_DATA_DIR
+// and PMAN_RUNTIME_DIR.
 //
 // caarlos0/env cannot set an und.Und field by itself, so FuncMap teaches it
 // und.Und[string], the type of both env-settable fields. A field of another
 // type gaining an env tag fails to parse with a "no parser" error rather than
 // being skipped.
 var envOptions = env.Options{
-	Prefix: "CMDMAN_",
+	Prefix: "PMAN_",
 	FuncMap: map[reflect.Type]env.ParserFunc{
 		reflect.TypeFor[und.Und[string]](): func(v string) (any, error) {
 			return und.Defined(v), nil
@@ -356,11 +356,11 @@ func dropTopLevelNulls(b []byte) ([]byte, error) {
 //
 // Examples:
 //
-//	$CMDMAN_CONF=/etc/cmdman/config.json -> /etc/cmdman/compose
-//	default                              -> <user config dir>/cmdman/compose
+//	$PMAN_CONF=/etc/pman/config.json -> /etc/pman/compose
+//	default                              -> <user config dir>/pman/compose
 //
 // Unlike [Load] it does not see the --config flag: its callers sit deep inside
-// compose project discovery, so only $CMDMAN_CONF and the default location are
+// compose project discovery, so only $PMAN_CONF and the default location are
 // consulted.
 //
 // Returns "" (without an error) when no config path can be determined (e.g. no
@@ -375,8 +375,8 @@ func ComposeConfigDir() (string, error) {
 //
 // Examples:
 //
-//	$CMDMAN_CONF=/etc/cmdman/config.json -> /etc/cmdman/frame
-//	default                              -> <user config dir>/cmdman/frame
+//	$PMAN_CONF=/etc/pman/config.json -> /etc/pman/frame
+//	default                              -> <user config dir>/pman/frame
 //
 // Returns "" (without an error) when no config path can be determined.
 func FrameConfigDir() (string, error) {
@@ -395,7 +395,7 @@ func configSubDir(name string) (string, error) {
 }
 
 // configPath resolves the config file path: the --config flag value, else
-// $CMDMAN_CONF, else <user config dir>/cmdman/config.json.
+// $PMAN_CONF, else <user config dir>/pman/config.json.
 //
 // os.UserConfigDir honors $XDG_CONFIG_HOME and is platform-native. Its error -
 // no resolvable config dir, e.g. no $HOME - is swallowed into an empty path
@@ -405,17 +405,17 @@ func configPath(flagPath string) (string, error) {
 	if flagPath != "" {
 		return flagPath, nil
 	}
-	if path := os.Getenv(ENV_CMDMAN_CONF); path != "" {
+	if path := os.Getenv(ENV_PMAN_CONF); path != "" {
 		return path, nil
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", nil
 	}
-	return filepath.Join(dir, "cmdman", "config.json"), nil
+	return filepath.Join(dir, "pman", "config.json"), nil
 }
 
-// defaultDataDir is $XDG_DATA_HOME/cmdman, else ~/.local/share/cmdman, else ""
+// defaultDataDir is $XDG_DATA_HOME/pman, else ~/.local/share/pman, else ""
 // when no home directory is resolvable - an environment that supplies the data
 // dir some other way is not an error here (see [DefaultConfig]).
 func defaultDataDir() string {
@@ -427,7 +427,7 @@ func defaultDataDir() string {
 		}
 		dir = filepath.Join(home, ".local", "share")
 	}
-	return filepath.Join(dir, "cmdman")
+	return filepath.Join(dir, "pman")
 }
 
 func defaultRuntimeDir() string {
@@ -435,5 +435,5 @@ func defaultRuntimeDir() string {
 	if dir == "" {
 		dir = "/tmp"
 	}
-	return filepath.Join(dir, "cmdman")
+	return filepath.Join(dir, "pman")
 }

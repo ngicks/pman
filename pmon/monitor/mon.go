@@ -1,7 +1,7 @@
 // Package monitor implements the per-command monitor process: it supervises a
 // single child command, serves the command's control and attach sockets, and manages
 // scrollback, log fan-out, terminal emulation, and restart policy. The Service
-// in cmdman spawns one detached monitor per command.
+// in pman spawns one detached monitor per command.
 package monitor
 
 import (
@@ -25,12 +25,12 @@ import (
 
 	"github.com/creack/pty"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/eventlog"
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/monstate"
-	"github.com/ngicks/cmdman/common/pkg/flock"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/eventlog"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/monstate"
+	"github.com/ngicks/pman/common/pkg/flock"
 )
 
 // Monitor is the per-command monitor process.

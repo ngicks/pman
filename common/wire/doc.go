@@ -1,5 +1,5 @@
 // Package wire holds the Cap'n Proto schema of the control protocol between
-// cmdman and the pmon monitor, and the Go code capnpc-go generates from it.
+// pman and the pmon monitor, and the Go code capnpc-go generates from it.
 //
 // Regenerating needs nix: the capnp schema compiler runs through
 // `nix shell nixpkgs#capnproto`, and capnpc-go is the tool pinned in go.mod.

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ngicks/cmdman/common/pkg/flock"
+	"github.com/ngicks/pman/common/pkg/flock"
 )
 
 // openSnapshot opens the archive and active file under the writer's lock.

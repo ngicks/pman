@@ -13,8 +13,8 @@ import (
 	"golang.org/x/sync/errgroup"
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/monstate"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/monstate"
 )
 
 func TestReadStateMissing(t *testing.T) {

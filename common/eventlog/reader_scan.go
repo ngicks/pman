@@ -8,7 +8,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/model"
 )
 
 type scanOutcome int

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/pkg/flock"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/pkg/flock"
 )
 
 // DefaultMaxSize is the active log file size at which the writer rotates.

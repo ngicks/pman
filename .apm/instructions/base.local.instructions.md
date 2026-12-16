@@ -11,20 +11,20 @@ A simple shell command daemonizor written in Go which runs blocking commands in 
 
 - Go
   - `github.com/spf13/cobra` for subcommands
-  - Cap'n Proto RPC (`capnproto.org/go/capnp/v3`) for control calls between cmdman and the monitor
+  - Cap'n Proto RPC (`capnproto.org/go/capnp/v3`) for control calls between pman and the monitor
   - Raw 2-byte frames on a second Unix socket for attach streams
 
 ### Structure overview
 
 The repository holds four Go modules and no root `go.mod`.
 `common` holds what both sides share: the model, the configuration, the log driver, the event log, the wire schema, the monitor client and the state file format.
-`cmdmanlib` is the library and imports `common`; `cmdmancli` is the `cmdman` binary and imports `cmdmanlib` and `common`; `pmon` is the `pmon` monitor binary and imports `common` only.
-Cobra, the TUI and anything else about the CLI or the TUI belong to `cmdmancli`; the monitor belongs to `pmon`; what the monitor and cmdman share belongs to `common`; everything else belongs to `cmdmanlib`.
+`pmanlib` is the library and imports `common`; `pmancli` is the `pman` binary and imports `pmanlib` and `common`; `pmon` is the `pmon` monitor binary and imports `common` only.
+Cobra, the TUI and anything else about the CLI or the TUI belong to `pmancli`; the monitor belongs to `pmon`; what the monitor and pman share belongs to `common`; everything else belongs to `pmanlib`.
 The `justfile` at the root runs tasks over every module; `just work` creates the uncommitted `go.work`.
 
 ```
 .
-├── common                module github.com/ngicks/cmdman/common
+├── common                module github.com/ngicks/pman/common
 │   ├── attachframe       2-byte frame codec of the attach socket
 │   ├── config            configuration model, layering, loading, re-exec argv builders
 │   ├── eventlog          event log functionality
@@ -42,12 +42,12 @@ The `justfile` at the root runs tasks over every module; `just work` creates the
 │   ├── pmoncmd           pmon command line: flag names, argv, daemon marker
 │   ├── third_party       patched copies of charmbracelet/x ansi and vt
 │   └── wire              Cap'n Proto schema `pmon.capnp` and its generated code
-├── cmdmanlib             module github.com/ngicks/cmdman/cmdmanlib
-│   ├── cmdman            cmdman usecase code: the Service
+├── pmanlib               module github.com/ngicks/pman/pmanlib
+│   ├── pman              pman usecase code: the Service
 │   │   ├── compose       compose functionality
 │   │   ├── frame         frame definitions: components docked to screen edges
 │   │   ├── lifecycle     lifecycle hook engine
-│   │   ├── mux           cmdman's YAML layer on top of pkg/muxctl
+│   │   ├── mux           pman's YAML layer on top of pkg/muxctl
 │   │   ├── pmonctl       pmon lookup, spawn, state wait, fold, stale cleanup, PID lock
 │   │   │   └── pmontest  builds and runs a real pmon in tests
 │   │   └── store         SQLite config / state store
@@ -55,22 +55,22 @@ The `justfile` at the root runs tasks over every module; `just work` creates the
 │   │   └── libver        release-controlled version constant of the library
 │   └── pkg
 │       ├── muxctl        terminal multiplexer driver
-│       └── stdcopy       copy cmdman logs to io.Writer
-├── cmdmancli             module github.com/ngicks/cmdman/cmdmancli
+│       └── stdcopy       copy pman logs to io.Writer
+├── pmancli               module github.com/ngicks/pman/pmancli
 │   ├── cmd               Entry point. cobra subcommand structure.
-│   │   └── cmdman
-│   ├── cmdman
+│   │   └── pman
+│   ├── pman
 │   │   ├── cli           cli presentation layer, re-exec argv builders
 │   │   └── tui           bubbletea TUI
 │   ├── e2e
-│   │   └── cmdman
+│   │   └── pman
 │   └── internal
 │       ├── cmdsignals    signals that cancel top-level CLI execution
 │       ├── gitinfo       Git identity of a working directory
 │       ├── libver        release-controlled version constant of the binary
 │       ├── templateutil  text/template helpers shared by --format renderers
 │       └── versioninfo
-├── pmon                  module github.com/ngicks/cmdman/pmon
+├── pmon                  module github.com/ngicks/pman/pmon
 │   ├── cmd
 │   │   └── pmon          Entry point. pflag parsing only.
 │   ├── internal

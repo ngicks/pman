@@ -1,6 +1,6 @@
 package model
 
-import "github.com/ngicks/cmdman/common/logdriver"
+import "github.com/ngicks/pman/common/logdriver"
 
 // DefaultLogDriver is the log driver used when no explicit value is supplied.
 const DefaultLogDriver = logdriver.DriverK8sFile

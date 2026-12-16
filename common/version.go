@@ -1,9 +1,9 @@
-// Package common holds what both cmdmanlib and the pmon monitor need: the
+// Package common holds what both pmanlib and the pmon monitor need: the
 // domain model, the configuration, the log driver, the event log, the
 // monitor's protocol and client, its state files and a few generic helpers.
 package common
 
-import "github.com/ngicks/cmdman/common/internal/libver"
+import "github.com/ngicks/pman/common/internal/libver"
 
 // Version returns the release-controlled version of the common module.
 //

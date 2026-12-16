@@ -6,7 +6,7 @@ import (
 
 	"capnproto.org/go/capnp/v3"
 
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/pman/common/wire"
 	"gotest.tools/v3/assert"
 )
 

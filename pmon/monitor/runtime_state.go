@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ngicks/cmdman/common/model"
-	vt "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-vt"
+	"github.com/ngicks/pman/common/model"
+	vt "github.com/ngicks/pman/common/third_party/charmbracelet-x-vt"
 )
 
 // notificationEvent is a desktop notification a command asked for through
@@ -280,7 +280,7 @@ func cwdPath(payload string) string {
 // latchBell marks the bell unread. It latches even while a viewer is attached:
 // D11 reads "read" as "I actually looked at that command", and a stream that
 // has been open for hours is not a look - a mux dashboard pane runs
-// `cmdman attach` for its whole lifetime, and the monitor cannot see which pane
+// `pman attach` for its whole lifetime, and the monitor cannot see which pane
 // is on screen. Opening the attach is the look, which is why attachBegin
 // clears; a bell ringing after it is news again. Suppressing the latch for the
 // length of the stream instead made the badge dead for every dashboarded

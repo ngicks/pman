@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/monstate"
-	"github.com/ngicks/cmdman/common/pmonclient"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/monstate"
+	"github.com/ngicks/pman/common/pmonclient"
 	"gotest.tools/v3/assert"
 )
 

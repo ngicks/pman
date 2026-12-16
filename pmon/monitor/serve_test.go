@@ -17,10 +17,10 @@ import (
 	"github.com/creack/pty"
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/attachframe"
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/pmonclient"
+	"github.com/ngicks/pman/common/attachframe"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/pmonclient"
 )
 
 // serveTestMonitor serves m on fresh sockets, filling in what a bare Monitor

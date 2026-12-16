@@ -3,7 +3,7 @@ package vt
 import (
 	"io"
 
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 // Focus sends the terminal a focus event if focus events mode is enabled.

@@ -4,7 +4,7 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi/parser"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi/parser"
 )
 
 // Parser represents a DEC ANSI compatible sequence parser.

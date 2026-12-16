@@ -11,8 +11,8 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
 )
 
 // hookDispatcherFor returns a started dispatcher whose hook runs are recorded
@@ -55,11 +55,11 @@ func TestHookDispatcher_RunsConfiguredHook(t *testing.T) {
 
 	got := receiveHookRun(t, runs)
 	assert.DeepEqual(t, got.argv, []string{"notify", "--now"})
-	assert.Equal(t, envValue(got.env, config.ENV_CMDMAN_HOOK_EVENT), "notification")
-	assert.Equal(t, envValue(got.env, config.ENV_CMDMAN_HOOK_TITLE), "Agent")
-	assert.Equal(t, envValue(got.env, config.ENV_CMDMAN_HOOK_BODY), "needs input")
+	assert.Equal(t, envValue(got.env, config.ENV_PMAN_HOOK_EVENT), "notification")
+	assert.Equal(t, envValue(got.env, config.ENV_PMAN_HOOK_TITLE), "Agent")
+	assert.Equal(t, envValue(got.env, config.ENV_PMAN_HOOK_BODY), "needs input")
 	// The command's own environment comes along, so a hook can reach back into
-	// cmdman with the CMDMAN_CMD_ID family already set.
+	// pman with the PMAN_CMD_ID family already set.
 	assert.Equal(t, envValue(got.env, "PATH"), "/bin")
 }
 
@@ -226,12 +226,12 @@ func TestHookDispatcher_ExecPassesEventEnvToTheProcess(t *testing.T) {
 			Global: model.HookSet{model.HookEventTitle: {Exec: []string{
 				"sh",
 				"-c",
-				`printf '%s|%s|%s' "$CMDMAN_HOOK_EVENT" "$CMDMAN_HOOK_TITLE" "$CMDMAN_CMD_ID" > "$0"`,
+				`printf '%s|%s|%s' "$PMAN_HOOK_EVENT" "$PMAN_HOOK_TITLE" "$PMAN_CMD_ID" > "$0"`,
 				out,
 			}}},
 		},
 		dir,
-		[]string{"PATH=" + os.Getenv("PATH"), config.ENV_CMDMAN_CMD_ID + "=cmd-1"},
+		[]string{"PATH=" + os.Getenv("PATH"), config.ENV_PMAN_CMD_ID + "=cmd-1"},
 	)
 	d.start(t.Context())
 	t.Cleanup(d.close)

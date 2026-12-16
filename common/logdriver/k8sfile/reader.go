@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/pman/common/logdriver"
 )
 
 // FollowPollInterval is how often we re-read the file in --follow mode.

@@ -3,7 +3,7 @@ package vt
 import (
 	"io"
 
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 func (e *Emulator) handleMode(params ansi.Params, set, isAnsi bool) {

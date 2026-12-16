@@ -12,7 +12,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/ngicks/cmdman/common/pkg/flock"
+	"github.com/ngicks/pman/common/pkg/flock"
 )
 
 // Hold takes the lock on the PID file at path in place of a monitor, creating

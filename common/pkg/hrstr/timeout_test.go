@@ -6,7 +6,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/pkg/hrstr"
+	"github.com/ngicks/pman/common/pkg/hrstr"
 )
 
 func TestParseTimeout(t *testing.T) {

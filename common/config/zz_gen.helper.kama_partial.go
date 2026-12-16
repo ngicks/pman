@@ -4,18 +4,18 @@
 //	merge_nested: "recursive"
 //	option_file: null
 //	package_option_file: null
-// generated: 2026-12-13T22:46:06Z
+// generated: 2026-12-16T11:53:49Z
 
 package config
 
 import (
 	"maps"
 
-	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/option/und"
+	"github.com/ngicks/pman/common/model"
 )
 
-// kamaPartialMergeAppend_e9ec451a7c_76c1f558c0 merges r onto l, both
+// kamaPartialMergeAppend_f786b64a68_35674ee212 merges r onto l, both
 // und.Und[model.HookSet]: it returns l when r is undefined, a new map of
 // the entries of l with the entries of r set when both are defined, and r
 // otherwise. Two nil values give r.
@@ -24,7 +24,7 @@ import (
 // the result never shares storage with l or r.
 //
 //kama:generated kama:partial
-func kamaPartialMergeAppend_e9ec451a7c_76c1f558c0(l, r und.Und[model.HookSet]) und.Und[model.HookSet] {
+func kamaPartialMergeAppend_f786b64a68_35674ee212(l, r und.Und[model.HookSet]) und.Und[model.HookSet] {
 	if r.IsUndefined() {
 		return l
 	}

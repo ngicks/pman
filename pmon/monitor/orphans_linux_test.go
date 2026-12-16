@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
 	"golang.org/x/sys/unix"
 	"gotest.tools/v3/assert"
 )
@@ -26,10 +26,10 @@ import (
 // The environment tells the helper process which survivors to start and where
 // to report their pids.
 const (
-	sweepHelperDetachedEnv = "CMDMAN_TEST_SWEEP_DETACHED_PID"
-	sweepHelperOrphanEnv   = "CMDMAN_TEST_SWEEP_ORPHAN_PID"
-	sweepHelperOwnGroupEnv = "CMDMAN_TEST_SWEEP_OWN_GROUP_PID"
-	sweepHelperWrapEnv     = "CMDMAN_TEST_SWEEP_WRAPPED_CHILD_PID"
+	sweepHelperDetachedEnv = "PMAN_TEST_SWEEP_DETACHED_PID"
+	sweepHelperOrphanEnv   = "PMAN_TEST_SWEEP_ORPHAN_PID"
+	sweepHelperOwnGroupEnv = "PMAN_TEST_SWEEP_OWN_GROUP_PID"
+	sweepHelperWrapEnv     = "PMAN_TEST_SWEEP_WRAPPED_CHILD_PID"
 )
 
 // A command can leave processes behind. One stays in the command's own session

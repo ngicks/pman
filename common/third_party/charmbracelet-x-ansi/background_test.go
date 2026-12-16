@@ -3,7 +3,7 @@ package ansi_test
 import (
 	"testing"
 
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 	"github.com/lucasb-eyer/go-colorful"
 )
 

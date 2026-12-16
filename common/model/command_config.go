@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/pkg/hrstr"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/pkg/hrstr"
 )
 
 // CommandConfig is the canonical command configuration stored in CommandConfig.JSON.
@@ -14,11 +14,11 @@ type CommandConfig struct {
 	Argv []string `json:"argv"`
 	Dir  string   `json:"dir,omitzero"`
 	Env  []string `json:"env,omitzero"`
-	// InjectEnv controls whether CMDMAN_DATA_DIR, CMDMAN_RUNTIME_DIR,
-	// CMDMAN_CMD_DATA_DIR, CMDMAN_CMD_ID and CMDMAN_CMD_NAME are stripped from
+	// InjectEnv controls whether PMAN_DATA_DIR, PMAN_RUNTIME_DIR,
+	// PMAN_CMD_DATA_DIR, PMAN_CMD_ID and PMAN_CMD_NAME are stripped from
 	// the command's environment and re-added for this command. False leaves whatever the
 	// environment already carries untouched, so a command supervised by an
-	// outer cmdman keeps addressing the outer command. Hooks are exempt: a
+	// outer pman keeps addressing the outer command. Hooks are exempt: a
 	// hook always receives this command's own context.
 	InjectEnv     bool          `json:"inject_env"`
 	RestartPolicy RestartPolicy `json:"restart_policy"`
@@ -55,7 +55,7 @@ type CommandConfig struct {
 
 // AnnotationAutoRemove marks a command its monitor removes when it exits. Its
 // value is "true".
-const AnnotationAutoRemove = "cmdman.auto-remove"
+const AnnotationAutoRemove = "pman.auto-remove"
 
 // StopCommand is the argv of [CommandConfig.StopCommand].
 type StopCommand struct {

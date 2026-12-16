@@ -1,5 +1,5 @@
 lockfile_version: '4'
-generated_at: '2026-12-16T11:25:35.019694+00:00'
+generated_at: '2026-12-16T11:56:16.784423+00:00'
 apm_version: 0.40.1
 manifest_targets:
 - claude
@@ -438,7 +438,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:f73212de3d4bcd768fb8cdf88b33f6ce72bccf4057a9dc7d62600cb61025dda1
+  content_hash: sha256:58d367b1875e518be6678542a398d0c7e4306b2dcac7229fdfb7389ea1c2a871
 - kind: project-relative
   target: claude
   value: .claude/rules/project-overview.local.md
@@ -447,7 +447,7 @@ deployments:
   owners:
   - .
   active_owner: .
-  content_hash: sha256:373f65083cb22cd61370d21f7cefb9847fb382c89a3c811a38cd478f201a895d
+  content_hash: sha256:60766c20d0e6506d4bc980f6327708cd06c32ff83928d2be28f2c43c1cd96c83
 - kind: project-relative
   target: claude
   value: .claude/skills/go-check-outdated-patterns
@@ -475,24 +475,6 @@ deployments:
   - ngicks/agents-package/vpkg/skills/go-check-outdated-patterns
   active_owner: ngicks/agents-package/vpkg/skills/go-check-outdated-patterns
   content_hash: sha256:feb7e9f5ec55b6088a8f0d7491c258a721722c6703e6bb383440d90df1f5efd1
-- kind: project-relative
-  target: claude
-  value: .claude/skills/go-cmdman-review-checklist
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: claude
-  value: .claude/skills/go-cmdman-review-checklist/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e
 - kind: project-relative
   target: claude
   value: .claude/skills/go-edit-cobra
@@ -691,6 +673,24 @@ deployments:
   - ngicks/agents-package/vpkg/skills/go-edit-cobra
   active_owner: ngicks/agents-package/vpkg/skills/go-edit-cobra
   content_hash: sha256:287dc464f1beb202683dfea571db851a0d0a61bcded6e0b7ba112775ce9e8643
+- kind: project-relative
+  target: claude
+  value: .claude/skills/go-pman-review-checklist
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: claude
+  value: .claude/skills/go-pman-review-checklist/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:3e126d2562106d97e3663ca75a864516b8689e945cee872e15697f3a1f3475bc
 - kind: project-relative
   target: claude
   value: .claude/skills/go-review-checklist
@@ -909,24 +909,6 @@ deployments:
   content_hash: sha256:feb7e9f5ec55b6088a8f0d7491c258a721722c6703e6bb383440d90df1f5efd1
 - kind: project-relative
   target: codex
-  value: .agents/skills/go-cmdman-review-checklist
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: null
-- kind: project-relative
-  target: codex
-  value: .agents/skills/go-cmdman-review-checklist/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - .
-  active_owner: .
-  content_hash: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e
-- kind: project-relative
-  target: codex
   value: .agents/skills/go-edit-cobra
   runtime: null
   scope: project
@@ -1123,6 +1105,24 @@ deployments:
   - ngicks/agents-package/vpkg/skills/go-edit-cobra
   active_owner: ngicks/agents-package/vpkg/skills/go-edit-cobra
   content_hash: sha256:287dc464f1beb202683dfea571db851a0d0a61bcded6e0b7ba112775ce9e8643
+- kind: project-relative
+  target: codex
+  value: .agents/skills/go-pman-review-checklist
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: null
+- kind: project-relative
+  target: codex
+  value: .agents/skills/go-pman-review-checklist/SKILL.md
+  runtime: null
+  scope: project
+  owners:
+  - .
+  active_owner: .
+  content_hash: sha256:3e126d2562106d97e3663ca75a864516b8689e945cee872e15697f3a1f3475bc
 - kind: project-relative
   target: codex
   value: .agents/skills/go-review-checklist
@@ -1403,14 +1403,14 @@ deployments:
   active_owner: ngicks/agents-package/pkg/cc-workers
   content_hash: sha256:e6371dd107dbeb2a7367752793283832a304f89ece82069b457af2a0c005f366
 local_deployed_files:
-- .agents/skills/go-cmdman-review-checklist
-- .agents/skills/go-cmdman-review-checklist/SKILL.md
+- .agents/skills/go-pman-review-checklist
+- .agents/skills/go-pman-review-checklist/SKILL.md
 - .claude/rules/base.local.md
 - .claude/rules/project-overview.local.md
-- .claude/skills/go-cmdman-review-checklist
-- .claude/skills/go-cmdman-review-checklist/SKILL.md
+- .claude/skills/go-pman-review-checklist
+- .claude/skills/go-pman-review-checklist/SKILL.md
 local_deployed_file_hashes:
-  .agents/skills/go-cmdman-review-checklist/SKILL.md: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e
-  .claude/rules/base.local.md: sha256:f73212de3d4bcd768fb8cdf88b33f6ce72bccf4057a9dc7d62600cb61025dda1
-  .claude/rules/project-overview.local.md: sha256:373f65083cb22cd61370d21f7cefb9847fb382c89a3c811a38cd478f201a895d
-  .claude/skills/go-cmdman-review-checklist/SKILL.md: sha256:035f1202633125f463a4471523a06b351432d317bb9c632f1529851fcc3d247e
+  .agents/skills/go-pman-review-checklist/SKILL.md: sha256:3e126d2562106d97e3663ca75a864516b8689e945cee872e15697f3a1f3475bc
+  .claude/rules/base.local.md: sha256:58d367b1875e518be6678542a398d0c7e4306b2dcac7229fdfb7389ea1c2a871
+  .claude/rules/project-overview.local.md: sha256:60766c20d0e6506d4bc980f6327708cd06c32ff83928d2be28f2c43c1cd96c83
+  .claude/skills/go-pman-review-checklist/SKILL.md: sha256:3e126d2562106d97e3663ca75a864516b8689e945cee872e15697f3a1f3475bc

@@ -17,8 +17,8 @@ import (
 	"capnproto.org/go/capnp/v3/exc"
 	"capnproto.org/go/capnp/v3/rpc"
 
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/wire"
 )
 
 var (
