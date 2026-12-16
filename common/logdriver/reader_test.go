@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/logdriver/k8sfile"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/logdriver/k8sfile"
 	"gotest.tools/v3/assert"
 )
 

@@ -11,7 +11,7 @@ import (
 	"capnproto.org/go/capnp/v3/rpc"
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/pman/common/wire"
 )
 
 // stallingStatusServer answers status by waiting until the call is cancelled.

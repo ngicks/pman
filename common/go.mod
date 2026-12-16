@@ -1,4 +1,4 @@
-module github.com/ngicks/cmdman/common
+module github.com/ngicks/pman/common
 
 go 1.27.0
 

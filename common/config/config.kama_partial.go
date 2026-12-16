@@ -4,17 +4,17 @@
 //	merge_nested: "recursive"
 //	option_file: null
 //	package_option_file: null
-// generated: 2026-12-13T22:46:06Z
+// generated: 2026-12-16T11:53:49Z
 
 package config
 
 import (
 	"fmt"
 
-	"github.com/ngicks/cmdman/common/eventlog"
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/model"
 	"github.com/ngicks/option/und"
+	"github.com/ngicks/pman/common/eventlog"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/model"
 )
 
 // ConfigPartial is the partial variant of Config.
@@ -101,7 +101,7 @@ func (p ConfigPartial) Merge(r ConfigPartial) ConfigPartial {
 	if !r.EventWatcherKind.IsUndefined() {
 		p.EventWatcherKind = r.EventWatcherKind
 	}
-	p.DefaultHooks = kamaPartialMergeAppend_e9ec451a7c_76c1f558c0(p.DefaultHooks, r.DefaultHooks)
+	p.DefaultHooks = kamaPartialMergeAppend_f786b64a68_35674ee212(p.DefaultHooks, r.DefaultHooks)
 	if !r.DefaultFrame.IsUndefined() {
 		p.DefaultFrame = r.DefaultFrame
 	}
@@ -134,8 +134,8 @@ func (p ConfigPartial) ApplyTo(v Config) Config {
 //
 //kama:generated kama:partial
 func (p *ConfigPartial) RegisterFlags(f PartialFlagSet, prefix string) {
-	f.StringP(prefix+"data-dir", "", "", "Cmdman data directory")
-	f.StringP(prefix+"runtime-dir", "", "", "Cmdman runtime directory")
+	f.StringP(prefix+"data-dir", "", "", "Pman data directory")
+	f.StringP(prefix+"runtime-dir", "", "", "Pman runtime directory")
 }
 
 // FromFlagSet sets each field of p with a flag option to the value of

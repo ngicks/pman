@@ -10,7 +10,7 @@ import (
 	"capnproto.org/go/capnp/v3/rpc"
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/pman/common/wire"
 )
 
 // versionOnly answers version. The embedded nil Monitor_Server stands in for

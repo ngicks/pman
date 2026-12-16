@@ -7,9 +7,9 @@ import (
 
 // ErrNoReexecArgv reports that a feature needs to re-execute the host binary
 // and [Config.Reexec] carries no builder for it.
-var ErrNoReexecArgv = errors.New("cmdman config: no re-exec argv builder")
+var ErrNoReexecArgv = errors.New("pman config: no re-exec argv builder")
 
-// ReexecArgv builds the command lines with which cmdman re-executes its host
+// ReexecArgv builds the command lines with which pman re-executes its host
 // binary: the processes a multiplexer pane runs, and the exit command pmon
 // runs when a monitor exits. The library names no CLI verb; the host binary
 // knows its own executable, flags and subcommands, and fills every builder.

@@ -4,7 +4,7 @@ import (
 	"image/color"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 // Callbacks represents a set of callbacks for a terminal.

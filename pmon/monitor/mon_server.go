@@ -12,9 +12,9 @@ import (
 
 	"capnproto.org/go/capnp/v3/flowcontrol"
 
-	"github.com/ngicks/cmdman/common"
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/pman/common"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/wire"
 )
 
 // streamFlowLimit bounds the bytes of streamed records a subscriber has not

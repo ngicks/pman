@@ -3,7 +3,7 @@ package ansi
 import (
 	"unicode/utf8"
 
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi/parser"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi/parser"
 	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 

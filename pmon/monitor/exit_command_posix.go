@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/ngicks/cmdman/common/pmoncmd"
+	"github.com/ngicks/pman/common/pmoncmd"
 )
 
 // spawnExitCommand starts argv detached and does not wait for it: it gets a

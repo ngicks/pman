@@ -8,13 +8,13 @@ import (
 )
 
 // bannedImportPrefixes are what pmon must not link: the transport and the
-// store belong to cmdman, and so do the cmdman modules themselves.
+// store belong to pman, and so do the pman modules themselves.
 var bannedImportPrefixes = []string{
 	"google.golang.org/grpc",
 	"google.golang.org/protobuf",
 	"modernc.org/sqlite",
-	"github.com/ngicks/cmdman/cmdmanlib",
-	"github.com/ngicks/cmdman/cmdmancli",
+	"github.com/ngicks/pman/pmanlib",
+	"github.com/ngicks/pman/pmancli",
 	"github.com/spf13/cobra",
 }
 

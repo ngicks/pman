@@ -5,7 +5,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/config"
+	"github.com/ngicks/pman/common/config"
 )
 
 func TestConfigSocketPaths(t *testing.T) {
@@ -15,14 +15,14 @@ func TestConfigSocketPaths(t *testing.T) {
 	}
 	for name, call := range methods {
 		t.Run(name, func(t *testing.T) {
-			got, err := call(config.Config{RuntimeDir: "/run/cmdman"}, "abc")
+			got, err := call(config.Config{RuntimeDir: "/run/pman"}, "abc")
 			assert.NilError(t, err)
-			assert.Equal(t, got, "/run/cmdman/cmd/abc/"+name)
+			assert.Equal(t, got, "/run/pman/cmd/abc/"+name)
 
 			_, err = call(config.Config{}, "abc")
 			assert.ErrorContains(t, err, "runtime dir is empty")
 
-			_, err = call(config.Config{RuntimeDir: "/run/cmdman"}, "")
+			_, err = call(config.Config{RuntimeDir: "/run/pman"}, "")
 			assert.ErrorContains(t, err, "command id is empty")
 		})
 	}

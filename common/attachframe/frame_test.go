@@ -9,7 +9,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/attachframe"
+	"github.com/ngicks/pman/common/attachframe"
 )
 
 type countingWriter struct {

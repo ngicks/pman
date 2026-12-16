@@ -4,7 +4,7 @@ import (
 	"io"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 // DcsHandler is a function that handles a DCS escape sequence.

@@ -1,6 +1,6 @@
-name: cmdman-compose-example
+name: pman-compose-example
 
-# Demonstrates cmdman compose: independent commands run concurrently, ${VAR}
+# Demonstrates pman compose: independent commands run concurrently, ${VAR}
 # interpolation, and dependency-ordered (topologically sorted) startup via `after`.
 commands:
   # yay1: the simplest command — just prints.
@@ -16,8 +16,8 @@ commands:
   # The host environment is imported by default (env: entries are layered on top
   # as overrides), so commands keep PATH and friends. Set `import_host_env: false`
   # on a command to start it from an empty environment plus its own env:/env_file.
-  # cmdman also injects CMDMAN_DATA_DIR, CMDMAN_RUNTIME_DIR, CMDMAN_CMD_DATA_DIR
-  # and CMDMAN_CMD_ID. Set `inject_env: false` to keep an outer cmdman's values.
+  # pman also injects PMAN_DATA_DIR, PMAN_RUNTIME_DIR, PMAN_CMD_DATA_DIR
+  # and PMAN_CMD_ID. Set `inject_env: false` to keep an outer pman's values.
   yay2:
     env:
       - SLEEP_SECS=${INPUT_SLEEP:-3}
@@ -37,23 +37,23 @@ commands:
       yay2:
         condition: completed
 
-  # web: scaled to 3 replicas. Each replica is a distinct cmdman command named
-  # "<base>-1".."<base>-3"; cmdman injects CMDMAN_COMPOSE_SCALE_INDEX (this
-  # replica's 1-based index) and CMDMAN_COMPOSE_SCALE (the total) into each one.
+  # web: scaled to 3 replicas. Each replica is a distinct pman command named
+  # "<base>-1".."<base>-3"; pman injects PMAN_COMPOSE_SCALE_INDEX (this
+  # replica's 1-based index) and PMAN_COMPOSE_SCALE (the total) into each one.
   # Note the $$ — it escapes interpolation so the variable reaches the shell at
   # run time instead of being substituted (to blank) while loading the file.
-  # Change the count live with `cmdman compose scale web=5`.
+  # Change the count live with `pman compose scale web=5`.
   web:
     scale: 3
     args:
       - sh
       - -c
-      - echo "replica $${CMDMAN_COMPOSE_SCALE_INDEX} of $${CMDMAN_COMPOSE_SCALE}"
+      - echo "replica $${PMAN_COMPOSE_SCALE_INDEX} of $${PMAN_COMPOSE_SCALE}"
 
 # mux: a leaf may pin a replica with scale: <n>; an unpinned leaf is a
-# cycle-scale target whose position is advanced by `cmdman compose mux
+# cycle-scale target whose position is advanced by `pman compose mux
 # cycle-scale web`. Replica positions persist across layout switches and are
-# reset by `cmdman compose mux down`.
+# reset by `pman compose mux down`.
 mux:
   layouts:
     - name: web

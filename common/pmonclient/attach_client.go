@@ -8,7 +8,7 @@ import (
 	"net"
 	"sync"
 
-	"github.com/ngicks/cmdman/common/attachframe"
+	"github.com/ngicks/pman/common/attachframe"
 )
 
 // ErrAttachCut reports an attach stream the monitor closed before the end of

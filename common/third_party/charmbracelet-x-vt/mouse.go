@@ -4,7 +4,7 @@ import (
 	"io"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 // MouseButton represents the button that was pressed during a mouse message.

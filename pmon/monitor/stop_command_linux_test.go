@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/model"
 	"gotest.tools/v3/assert"
 )
 
@@ -118,7 +118,7 @@ func TestMonitorStopCommandRunsBeforeTheSignal(t *testing.T) {
 	m := newStopCommandMonitor(
 		t, dir, "test-monitor-stop-command-first",
 		trappingChildScript,
-		`while [ ! -e "$3" ]; do sleep 0.02; done; echo "stop $CMDMAN_MAIN_PID" >>"$1"`,
+		`while [ ! -e "$3" ]; do sleep 0.02; done; echo "stop $PMAN_MAIN_PID" >>"$1"`,
 		files,
 	)
 
@@ -154,8 +154,8 @@ func TestMonitorStopCommandLeavesNothingToSignal(t *testing.T) {
 	m := newStopCommandMonitor(
 		t, dir, "test-monitor-stop-command-ends-command",
 		`: >"$2"; exec sleep 300`,
-		`kill -KILL "$CMDMAN_MAIN_PID"
-while kill -0 "$CMDMAN_MAIN_PID" 2>/dev/null; do sleep 0.02; done`,
+		`kill -KILL "$PMAN_MAIN_PID"
+while kill -0 "$PMAN_MAIN_PID" 2>/dev/null; do sleep 0.02; done`,
 		files,
 	)
 	rec := &killRecorder{deliver: true}
@@ -369,7 +369,7 @@ func TestMonitorRunEndWaitsForStopCommand(t *testing.T) {
 	m := newStopCommandMonitor(
 		t, dir, "test-monitor-stop-command-run-end",
 		`: >"$2"; exec sleep 300`,
-		`kill -KILL "$CMDMAN_MAIN_PID"; sleep 0.5; echo done >>"$1"`,
+		`kill -KILL "$PMAN_MAIN_PID"; sleep 0.5; echo done >>"$1"`,
 		files,
 	)
 

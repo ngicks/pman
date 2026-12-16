@@ -10,8 +10,8 @@ import (
 	"os/exec"
 	"syscall"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/pmoncmd"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/pmoncmd"
 )
 
 // This file implements the POSIX detach strategy for the per-command monitor:
@@ -21,10 +21,10 @@ import (
 // CREATE_NEW_PROCESS_GROUP flags, so no second stage and no daemon marker are
 // needed.
 
-// DaemonizeMonitor is the entry point of the pmon process that cmdman
+// DaemonizeMonitor is the entry point of the pmon process that pman
 // starts. It implements the monitor side of the double-fork:
 //
-//   - First invocation (the intermediate cmdman spawned): place the process in
+//   - First invocation (the intermediate pman spawned): place the process in
 //     its own session and fork the real daemon, then return so the
 //     intermediate exits.
 //   - Re-exec'd invocation (the daemon, marked by [pmoncmd.EnvDaemon]): run the

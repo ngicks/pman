@@ -1,5 +1,5 @@
 // Package pmon runs the pmon binary: the monitor process that
-// supervises one cmdman command. cmdman starts it with the command line
+// supervises one pman command. pman starts it with the command line
 // pmoncmd.Argv builds, and the process daemonizes itself before it runs the
 // command.
 package pmon
@@ -13,12 +13,12 @@ import (
 
 	"github.com/ngicks/go-common/contextkey"
 
-	"github.com/ngicks/cmdman/common"
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/pkg/loggerfactory"
-	"github.com/ngicks/cmdman/common/pmoncmd"
-	"github.com/ngicks/cmdman/pmon/internal/libver"
-	"github.com/ngicks/cmdman/pmon/monitor"
+	"github.com/ngicks/pman/common"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/pkg/loggerfactory"
+	"github.com/ngicks/pman/common/pmoncmd"
+	"github.com/ngicks/pman/pmon/internal/libver"
+	"github.com/ngicks/pman/pmon/monitor"
 )
 
 // Option is what the command line of pmon asks for.
@@ -60,9 +60,9 @@ func Run(ctx context.Context, opt Option, stdout, stderr io.Writer) error {
 	if logCfg == nil {
 		logCfg = &loggerfactory.Config{}
 	}
-	// The app name stays "cmdman" so the CMDMAN_LOG_* variables of the cmdman
+	// The app name stays "pman" so the PMAN_LOG_* variables of the pman
 	// process that spawned the monitor reach it through the environment.
-	if err := loggerfactory.ReadEnv(logCfg, "cmdman", os.Environ()); err != nil {
+	if err := loggerfactory.ReadEnv(logCfg, "pman", os.Environ()); err != nil {
 		fmt.Fprintln(stderr, "warning:", err)
 	}
 	logger := loggerfactory.BuildLoggerTo(logCfg, stderr)

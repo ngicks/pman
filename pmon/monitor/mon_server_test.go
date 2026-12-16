@@ -5,8 +5,8 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common"
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/pman/common"
+	"github.com/ngicks/pman/common/wire"
 )
 
 func TestMonitorServerVersion(t *testing.T) {

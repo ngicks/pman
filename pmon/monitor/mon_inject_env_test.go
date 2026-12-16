@@ -8,12 +8,12 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
 )
 
-// A command whose config turns injection off keeps the CMDMAN_* context an
-// outer cmdman left in its environment, while the hooks attached to it still
+// A command whose config turns injection off keeps the PMAN_* context an
+// outer pman left in its environment, while the hooks attached to it still
 // describe the command this monitor supervises.
 func TestMonitorInjectEnvDisabledExemptsHooks(t *testing.T) {
 	dir := t.TempDir()
@@ -22,8 +22,8 @@ func TestMonitorInjectEnvDisabledExemptsHooks(t *testing.T) {
 	id := "test-monitor-inject-env-off"
 	commandDir, err := appCfg.CommandDir(id)
 	assert.NilError(t, err)
-	outer := config.ENV_CMDMAN_CMD_ID + "=outer-id"
-	own := config.ENV_CMDMAN_CMD_ID + "=" + id
+	outer := config.ENV_PMAN_CMD_ID + "=outer-id"
+	own := config.ENV_PMAN_CMD_ID + "=" + id
 	cfg := &model.CommandConfig{
 		Argv:            []string{"/bin/sh", "-c", "exit 0"},
 		Dir:             dir,
@@ -58,7 +58,7 @@ func TestMonitorInjectEnvDisabledExemptsHooks(t *testing.T) {
 	assert.Assert(t, !slices.Contains(hookEnv, outer))
 }
 
-// With injection on, the monitor replaces an inherited CMDMAN_CMD_ID with its
+// With injection on, the monitor replaces an inherited PMAN_CMD_ID with its
 // own before the command starts.
 func TestMonitorInjectEnvReplacesInheritedContext(t *testing.T) {
 	dir := t.TempDir()
@@ -67,8 +67,8 @@ func TestMonitorInjectEnvReplacesInheritedContext(t *testing.T) {
 	id := "test-monitor-inject-env-on"
 	commandDir, err := appCfg.CommandDir(id)
 	assert.NilError(t, err)
-	outer := config.ENV_CMDMAN_CMD_ID + "=outer-id"
-	own := config.ENV_CMDMAN_CMD_ID + "=" + id
+	outer := config.ENV_PMAN_CMD_ID + "=outer-id"
+	own := config.ENV_PMAN_CMD_ID + "=" + id
 	cfg := &model.CommandConfig{
 		Argv:            []string{"/bin/sh", "-c", "exit 0"},
 		Dir:             dir,
@@ -91,5 +91,5 @@ func TestMonitorInjectEnvReplacesInheritedContext(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, slices.Contains(cmd.Env, own))
 	assert.Assert(t, !slices.Contains(cmd.Env, outer))
-	assert.Assert(t, slices.Contains(cmd.Env, config.ENV_CMDMAN_CMD_DATA_DIR+"="+commandDir))
+	assert.Assert(t, slices.Contains(cmd.Env, config.ENV_PMAN_CMD_DATA_DIR+"="+commandDir))
 }

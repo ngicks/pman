@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
 )
 
 const (
@@ -88,7 +88,7 @@ func newHookDispatcher(logger *slog.Logger) *hookDispatcher {
 
 // configure installs the hook configuration for the run that is about to start.
 // env is the supervised command's environment with this command's own
-// CMDMAN_CMD_ID family in place, whether or not the command itself receives it.
+// PMAN_CMD_ID family in place, whether or not the command itself receives it.
 func (d *hookDispatcher) configure(layers model.HookLayers, dir string, env []string) {
 	if d == nil {
 		return

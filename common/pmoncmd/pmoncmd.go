@@ -1,11 +1,11 @@
 // Package pmoncmd defines the command line of the pmon binary: its file name,
 // its flag names, the argv that runs it, and the environment marker of its
-// daemon stage. cmdman builds the command line, pmon parses it, and pmon builds
+// daemon stage. pman builds the command line, pmon parses it, and pmon builds
 // it again to re-exec itself as the daemon, so all three agree through this
 // package.
 package pmoncmd
 
-import "github.com/ngicks/cmdman/common/config"
+import "github.com/ngicks/pman/common/config"
 
 // BinaryName is the file name of the monitor binary.
 const BinaryName = "pmon"
@@ -25,7 +25,7 @@ const (
 // EnvDaemon marks a pmon process as the final detached daemon, the grandchild
 // of the double-fork. A pmon run with it set to "1" runs the monitor loop
 // directly instead of daemonizing again.
-const EnvDaemon = "__CMDMAN_INTERNAL_MONITOR_DAEMON"
+const EnvDaemon = "__PMAN_INTERNAL_MONITOR_DAEMON"
 
 // Argv returns the command line that runs the pmon binary at pmon as the
 // monitor of command id, named name, under cfg, with the exit command
@@ -33,7 +33,7 @@ const EnvDaemon = "__CMDMAN_INTERNAL_MONITOR_DAEMON"
 //
 // The dirs and --config travel as flags so the monitor supervises the same
 // store no matter what its own environment would resolve. The child inherits
-// $CMDMAN_CONF but not --config, and without it the file-only settings the
+// $PMAN_CONF but not --config, and without it the file-only settings the
 // monitor reads (config.DefaultHooks) would fall back to the default location.
 func Argv(cfg config.Config, pmon, id, name string, exitArgv []string) []string {
 	argv := []string{

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/pman/common/logdriver"
 )
 
 // parseEntry splits a single k8s-file entry of the form

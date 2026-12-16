@@ -1,6 +1,6 @@
 package vt
 
-import "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+import "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 
 // handleDcs handles a DCS escape sequence.
 func (e *Emulator) handleDcs(cmd ansi.Cmd, params ansi.Params, data []byte) {

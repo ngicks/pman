@@ -1,4 +1,4 @@
-// Command pmon is the monitor process of cmdman. cmdman starts one per
+// Command pmon is the monitor process of pman. pman starts one per
 // supervised command; it is not meant to be run by hand.
 package main
 
@@ -12,15 +12,15 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/pkg/loggerfactory"
-	"github.com/ngicks/cmdman/common/pmoncmd"
-	"github.com/ngicks/cmdman/pmon/pmon"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/pkg/loggerfactory"
+	"github.com/ngicks/pman/common/pmoncmd"
+	"github.com/ngicks/pman/pmon/pmon"
 )
 
 func main() {
 	// The monitor stops its command and shuts down when ctx is cancelled, so
-	// the signals that end cmdman end the monitor the same way.
+	// the signals that end pman end the monitor the same way.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := run(ctx, os.Args[1:])
 	stop()
@@ -52,7 +52,7 @@ func parseArgs(args []string) (pmon.Option, error) {
 	fs.StringArrayVar(&opt.ExitCommandArgs, pmoncmd.FlagExitCommandArg, nil,
 		"Argument of the exit command; repeat for each argument")
 	fs.StringVar(&opt.ConfigPath, pmoncmd.FlagConfig, "",
-		"Config file path; overrides $"+config.ENV_CMDMAN_CONF+" and the default location")
+		"Config file path; overrides $"+config.ENV_PMAN_CONF+" and the default location")
 	fs.BoolVar(&opt.Version, "version", false, "Print the versions and exit")
 	opt.Log = loggerfactory.RegisterFlags(fs)
 	new(config.ConfigPartial).RegisterFlags(fs, "")

@@ -7,7 +7,7 @@ import (
 )
 
 // CommandConfigFileName is the fixed name of the per-command configuration
-// file in the command's data directory. cmdman writes it; the monitor reads it.
+// file in the command's data directory. pman writes it; the monitor reads it.
 const CommandConfigFileName = "config.json"
 
 // CommandConfigPath returns the path of the configuration file in commandDir.

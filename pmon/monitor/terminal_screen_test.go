@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
-	vt "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-vt"
+	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
+	vt "github.com/ngicks/pman/common/third_party/charmbracelet-x-vt"
 )
 
 // renderVia replays raw in a fresh cols-by-rows emulator and returns its screen.

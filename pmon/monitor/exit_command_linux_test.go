@@ -10,7 +10,7 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/pmoncmd"
+	"github.com/ngicks/pman/common/pmoncmd"
 )
 
 // The exit command outlives the monitor: spawnExitCommand returns without

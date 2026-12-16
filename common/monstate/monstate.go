@@ -1,7 +1,7 @@
 // Package monstate reads and writes the files in which the pmon monitor
 // records the state of its command: state.json, replaced atomically on every
 // change, and exits.jsonl, one line per run end. The files live in the
-// command's data directory. Their format is private to cmdman and pmon and
+// command's data directory. Their format is private to pman and pmon and
 // may change between versions.
 package monstate
 
@@ -17,7 +17,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/model"
 )
 
 const (

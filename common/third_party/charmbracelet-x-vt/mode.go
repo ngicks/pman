@@ -1,6 +1,6 @@
 package vt
 
-import "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+import "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 
 // resetModes resets all modes to their default values.
 func (e *Emulator) resetModes() {

@@ -1,2 +1,2 @@
-// Package model defines domain models for cmdman
+// Package model defines domain models for pman
 package model

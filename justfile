@@ -1,6 +1,6 @@
 # Tasks spanning the Go modules of this repository.
 
-modules := "common cmdmanlib cmdmancli pmon"
+modules := "common pmanlib pmancli pmon"
 # kama cuts the releases. kamacli has no tags, so a pseudo-version pins it.
 kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261129042046-a8a2b0658a2f"
 
@@ -10,13 +10,13 @@ default:
 # Create or update a local go.work using every module. go.work is not
 # committed, so each checkout creates its own.
 #
-# The go command reads the go.mod of the cmdmanlib version cmdmancli requires
+# The go command reads the go.mod of the pmanlib version pmancli requires
 # even in workspace mode, so its go.mod must name a pushed commit or tag.
 work:
     test -f go.work || go work init
     go work use {{modules}}
 
-# Tidy every module. cmdmancli resolves cmdmanlib at the version its go.mod
+# Tidy every module. pmancli resolves pmanlib at the version its go.mod
 # requires, so tidying it needs that version to be fetchable.
 tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
@@ -32,14 +32,14 @@ tidy:
 generate:
     cd common && go generate ./config
     cd common && go generate ./wire
-    cd cmdmanlib && go generate ./cmdman/...
+    cd pmanlib && go generate ./pman/...
 
-# Build every module, then the cmdman binary into bin/cmdman and its monitor
-# binary into bin/pmon. cmdman finds pmon on PATH unless
-# pmon_path or $CMDMAN_PMON_PATH names it.
+# Build every module, then the pman binary into bin/pman and its monitor
+# binary into bin/pmon. pman finds pmon on PATH unless
+# pmon_path or $PMAN_PMON_PATH names it.
 build:
     for m in {{modules}}; do (cd $m && go build ./...); done
-    cd cmdmancli && go build -o ../bin/cmdman ./cmd/cmdman
+    cd pmancli && go build -o ../bin/pman ./cmd/pman
     cd pmon && go build -o ../bin/pmon ./cmd/pmon
 
 test:
@@ -47,7 +47,7 @@ test:
 
 # Run only the black-box tests. TestMain builds both binaries itself.
 e2e:
-    cd cmdmancli && go test ./e2e/...
+    cd pmancli && go test ./e2e/...
 
 # Format with the project's golangci-lint formatters.
 fmt:
@@ -63,33 +63,33 @@ check: fmt lint vet test
 
 # Cut a release of one module with kama bump-libver, tagged <module>/<version>.
 #
-# Release the four modules in this order: common first, then cmdmanlib and
-# pmon, then cmdmancli.
+# Release the four modules in this order: common first, then pmanlib and
+# pmon, then pmancli.
 #
 #	1. Release common: just release common --release (tag common/vX.Y.Z).
-#	2. In cmdmanlib, cmdmancli and pmon, require that tag and commit the
+#	2. In pmanlib, pmancli and pmon, require that tag and commit the
 #	   change:
-#	   go get github.com/ngicks/cmdman/common@vX.Y.Z && go mod tidy
-#	3. Release cmdmanlib and pmon:
-#	   just release cmdmanlib --release, just release pmon --release.
-#	4. In cmdmancli, require the cmdmanlib tag and commit the change:
-#	   go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z && go mod tidy
-#	5. Release cmdmancli: just release cmdmancli --release.
+#	   go get github.com/ngicks/pman/common@vX.Y.Z && go mod tidy
+#	3. Release pmanlib and pmon:
+#	   just release pmanlib --release, just release pmon --release.
+#	4. In pmancli, require the pmanlib tag and commit the change:
+#	   go get github.com/ngicks/pman/pmanlib@vX.Y.Z && go mod tidy
+#	5. Release pmancli: just release pmancli --release.
 #
-# cmdman warns when a monitor links an older common module than cmdman does,
-# so ship pmon and cmdman built from the same common release.
+# pman warns when a monitor links an older common module than pman does,
+# so ship pmon and pman built from the same common release.
 #
-# Between releases, cmdmanlib, cmdmancli and pmon require common by the
-# pseudo-version of a pushed commit, and cmdmancli requires cmdmanlib the same
+# Between releases, pmanlib, pmancli and pmon require common by the
+# pseudo-version of a pushed commit, and pmancli requires pmanlib the same
 # way. A change that crosses modules takes one push per layer: common, then
-# cmdmanlib and pmon, then cmdmancli.
+# pmanlib and pmon, then pmancli.
 #
 # Examples:
 #
 #	just release common --release
-#	just release cmdmancli --release
+#	just release pmancli --release
 #	just release pmon --release
-#	just release cmdmanlib --dry-run --release
+#	just release pmanlib --dry-run --release
 #
 # bump-libver requires a clean work tree unless --dry-run or --no-commit.
 release module *flags:

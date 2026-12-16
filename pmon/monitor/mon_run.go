@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/ngicks/cmdman/common/config"
-	"github.com/ngicks/cmdman/common/logdriver"
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/monstate"
 	"github.com/ngicks/go-common/contextkey"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/logdriver"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/monstate"
 )
 
 // Default PTY window size for a TTY-backed command before any client resizes it,

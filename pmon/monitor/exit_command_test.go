@@ -11,8 +11,8 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/model"
-	"github.com/ngicks/cmdman/common/monstate"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/common/monstate"
 )
 
 // exitCommandCall is one start of the exit command a test recorded, with what
@@ -83,7 +83,7 @@ func TestMonitorStartsExitCommandOnceAfterReleasingTheLock(t *testing.T) {
 		MaxRetries:    2,
 	})
 	exits := recordExitCommands(m)
-	argv := []string{"/bin/cmdman", "__cleanup", "--id", m.ID}
+	argv := []string{"/bin/pman", "__cleanup", "--id", m.ID}
 	WithExitCommand(argv)(m)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

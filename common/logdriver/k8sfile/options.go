@@ -1,7 +1,7 @@
 package k8sfile
 
 import (
-	"github.com/ngicks/cmdman/common/logdriver"
+	"github.com/ngicks/pman/common/logdriver"
 )
 
 const (

@@ -14,7 +14,7 @@ import (
 	"capnproto.org/go/capnp/v3"
 	"capnproto.org/go/capnp/v3/rpc"
 
-	"github.com/ngicks/cmdman/common/wire"
+	"github.com/ngicks/pman/common/wire"
 )
 
 // shutdownGrace bounds how long the monitor's shutdown waits for the streams

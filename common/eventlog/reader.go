@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/ngicks/cmdman/common/model"
+	"github.com/ngicks/pman/common/model"
 	"golang.org/x/sync/errgroup"
 )
 

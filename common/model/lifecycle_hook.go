@@ -10,7 +10,7 @@ import (
 
 // LifecycleHook is one lifecycle hook of a command: commands that run around
 // the Service verbs which create, start, stop and remove it. Each event it sets
-// runs as a cmdman command of its own. Restarts the monitor makes under a
+// runs as a pman command of its own. Restarts the monitor makes under a
 // restart policy run no lifecycle hook.
 //
 // The Lifecycle prefix keeps these apart from [Hook] and [HookSet], which react
@@ -32,15 +32,15 @@ type LifecycleExec struct {
 	OnError OnError  `json:"on_error,omitzero"`
 }
 
-// LifecycleContext adds to what the cmdman commands a command's lifecycle hooks
-// create carry. It lets a layer on top of cmdman, such as compose, find those
+// LifecycleContext adds to what the pman commands a command's lifecycle hooks
+// create carry. It lets a layer on top of pman, such as compose, find those
 // commands and give hooks the variables its users know.
 type LifecycleContext struct {
 	// Labels are set on every command the lifecycle hooks create: the command
 	// each event runs as and the holder of each resource.
 	Labels map[string]string `json:"labels,omitzero"`
 	// EnvAliases maps a variable the hook commands get, such as
-	// CMDMAN_LIFECYCLE_HOOK_NAME, to another name that carries the same value.
+	// PMAN_LIFECYCLE_HOOK_NAME, to another name that carries the same value.
 	EnvAliases map[string]string `json:"env_aliases,omitzero"`
 }
 
@@ -151,7 +151,7 @@ func (o OnError) Resolved() OnError {
 // the hooks of a command is checked by [ValidateLifecycleHooks], which sees all
 // of them.
 func (h LifecycleHook) Validate() error {
-	// Name and Resource end up inside generated cmdman command names.
+	// Name and Resource end up inside generated pman command names.
 	if err := validateLifecycleName("hook", h.Name); err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func (h LifecycleHook) validateResourceEvents() error {
 
 // ValidateLifecycleHooks validates every hook of one command and rejects
 // duplicate hook names and duplicate resource keys, which would map two hooks
-// onto the same generated cmdman command name.
+// onto the same generated pman command name.
 func ValidateLifecycleHooks(hooks []LifecycleHook) error {
 	names := make(map[string]struct{}, len(hooks))
 	resources := make(map[string]string, len(hooks))
@@ -282,7 +282,7 @@ func ValidateAutoRemoveLifecycleHooks(hooks []LifecycleHook) error {
 	return nil
 }
 
-// validateLifecycleName applies the cmdman command name rule to a part of a
+// validateLifecycleName applies the pman command name rule to a part of a
 // generated command name: [A-Za-z0-9._-], at most 63 characters, not starting
 // with '.' or '-'.
 func validateLifecycleName(kind, name string) error {

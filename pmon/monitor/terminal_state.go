@@ -32,7 +32,7 @@ var replayableModes = map[int]bool{
 // from pane output rather than from process state. Replaying the active modes
 // on attach lets a fresh mux pane rebuild flags such as mouse_any_flag and
 // bracketed-paste state even when the enabling escape sequence has scrolled out
-// of cmdman's byte scrollback.
+// of pman's byte scrollback.
 type terminalPaneState struct {
 	parser terminalStateParser
 

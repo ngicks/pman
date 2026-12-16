@@ -2,12 +2,12 @@
 
 Vendored dependencies carrying local patches. The copies are part of the
 common module (no `go.mod` of their own, no `replace` directives — a
-`replace` would make `go install github.com/ngicks/cmdman/cmdmancli/cmd/cmdman@<version>`
+`replace` would make `go install github.com/ngicks/pman/pmancli/cmd/pman@<version>`
 refuse the module) and are imported by their
-`github.com/ngicks/cmdman/common/third_party/...` paths. The directory
-is not under `internal/` because the cmdmancli and pmon modules import
+`github.com/ngicks/pman/common/third_party/...` paths. The directory
+is not under `internal/` because the pmancli and pmon modules import
 the copies, and Go forbids importing another module's internal packages. Treat the
-copies as a build detail of cmdman, not as an API for anyone else.
+copies as a build detail of pman, not as an API for anyone else.
 `.golangci.yaml` excludes the directory from lint and formatting so the
 copies keep upstream style.
 

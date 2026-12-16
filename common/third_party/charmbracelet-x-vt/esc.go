@@ -1,8 +1,8 @@
 package vt
 
 import (
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
-	"github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi/parser"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi/parser"
 )
 
 // handleEsc handles an escape sequence.

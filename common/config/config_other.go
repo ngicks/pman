@@ -2,7 +2,7 @@
 
 package config
 
-import "github.com/ngicks/cmdman/common/eventlog"
+import "github.com/ngicks/pman/common/eventlog"
 
 // defaultEventWatcherKind falls back to stat-polling on platforms without
 // an inotify backend wired up.

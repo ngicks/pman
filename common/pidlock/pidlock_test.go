@@ -9,8 +9,8 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/cmdman/common/pidlock"
-	"github.com/ngicks/cmdman/common/pkg/flock"
+	"github.com/ngicks/pman/common/pidlock"
+	"github.com/ngicks/pman/common/pkg/flock"
 )
 
 // lockAsMonitor takes the lock on path the way a live monitor does.

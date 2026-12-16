@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/ngicks/cmdman/common/attachframe"
-	ansi "github.com/ngicks/cmdman/common/third_party/charmbracelet-x-ansi"
+	"github.com/ngicks/pman/common/attachframe"
+	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 const (

@@ -1,0 +1,175 @@
+package pmonctl
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gotest.tools/v3/assert"
+
+	"github.com/ngicks/go-common/contextkey"
+	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/pmanlib/pman/store"
+)
+
+func testStore(t *testing.T) *store.Store {
+	t.Helper()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "test.db")
+	st, err := store.OpenStore(t.Context(), dbPath, true)
+	assert.NilError(t, err)
+	t.Cleanup(func() { st.Close() })
+	return st
+}
+
+func TestStaleEntryCleanup(t *testing.T) {
+	st := testStore(t)
+
+	cfg := &model.CommandConfig{
+		Argv:            []string{"/bin/true"},
+		Dir:             "/tmp",
+		Env:             testEnv(),
+		RestartPolicy:   model.RestartPolicyNo,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
+		LogDriver:       model.DefaultLogDriver,
+		CommandDir:      "/tmp/cmd/stale-1",
+	}
+	assert.NilError(t, st.InsertCommandConfig("stale-1", "", cfg))
+	// Set a PID that's definitely not alive (PID 1 is init, but use a very high PID).
+	stateJSON := &model.CommandState{MonitorPID: 99999999}
+	assert.NilError(t, st.InsertCommandState("stale-1", model.EventTypeRunning, stateJSON))
+
+	cfgForCleanup := testConfig(t, t.TempDir())
+	assert.NilError(t, CleanStaleEntries(t.Context(), st, cfgForCleanup))
+
+	state, _, _, err := st.GetCommandState("stale-1")
+	assert.NilError(t, err)
+	assert.Equal(t, state, model.EventTypeFailed)
+}
+
+func TestCleanStaleEntrySkipsProbeError(t *testing.T) {
+	st := testStore(t)
+
+	cfg := testConfig(t, t.TempDir())
+
+	const id = "probe-skip"
+	cmdCfg := &model.CommandConfig{
+		Argv:            []string{"/bin/true"},
+		Dir:             "/tmp",
+		Env:             testEnv(),
+		RestartPolicy:   model.RestartPolicyNo,
+		ScrollbackBytes: config.DefaultScrollbackBytes,
+		LogDriver:       model.DefaultLogDriver,
+		CommandDir:      "/tmp/cmd/" + id,
+	}
+	assert.NilError(t, st.InsertCommandConfig(id, "", cmdCfg))
+	stateJSON := &model.CommandState{MonitorPID: os.Getpid()}
+	assert.NilError(t, st.InsertCommandState(id, model.EventTypeRunning, stateJSON))
+
+	// Force the liveness probe to fail with an unexpected error by putting a
+	// directory where the PID file is expected.
+	pidPath, err := cfg.MonitorPIDPath(id)
+	assert.NilError(t, err)
+	assert.NilError(t, os.MkdirAll(pidPath, 0o700))
+
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	ctx := contextkey.WithSlogLogger(context.Background(), logger)
+
+	// The probe error is logged and the entry is skipped, not aborted...
+	assert.NilError(t, cleanStaleEntry(ctx, st, cfg, id, model.EventTypeRunning))
+	assert.Assert(t, strings.Contains(logBuf.String(), "probe monitor liveness failed"))
+
+	// ...and the entry is left running rather than being marked failed.
+	state, _, _, err := st.GetCommandState(id)
+	assert.NilError(t, err)
+	assert.Equal(t, state, model.EventTypeRunning)
+}
+
+// A monitor that recorded the end of its run and exited after the caller read
+// the state keeps that end; one that died short of recording it is marked dead.
+func TestCleanStaleEntryRereadsStateAfterProbe(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		stored    model.EventType
+		wantState model.EventType
+		wantError string
+	}{
+		{name: "exited", stored: model.EventTypeExited, wantState: model.EventTypeExited},
+		{
+			name:      "running",
+			stored:    model.EventTypeRunning,
+			wantState: model.EventTypeFailed,
+			wantError: monitorDiedError,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := testStore(t)
+			cfg := testConfig(t, t.TempDir())
+
+			const id = "reread"
+			cmdCfg := &model.CommandConfig{
+				Argv:            []string{"/bin/true"},
+				Dir:             "/tmp",
+				Env:             testEnv(),
+				RestartPolicy:   model.RestartPolicyNo,
+				ScrollbackBytes: config.DefaultScrollbackBytes,
+				LogDriver:       model.DefaultLogDriver,
+				CommandDir:      t.TempDir(),
+			}
+			assert.NilError(t, st.InsertCommandConfig(id, "", cmdCfg))
+			assert.NilError(t, st.InsertCommandState(id, tc.stored, &model.CommandState{
+				StartedAt: "2026-01-02T03:04:05Z",
+			}))
+
+			assert.NilError(t, cleanStaleEntry(
+				t.Context(), st, cfg, id, model.EventTypeRunning,
+			))
+
+			state, _, stateJSON, err := st.GetCommandState(id)
+			assert.NilError(t, err)
+			assert.Equal(t, state, tc.wantState)
+			assert.Equal(t, stateJSON.Error, tc.wantError)
+		})
+	}
+}
+
+func TestAwaitMonitorExit(t *testing.T) {
+	t.Run("no monitor", func(t *testing.T) {
+		cfg := testConfig(t, t.TempDir())
+		assert.NilError(t, AwaitMonitorExit(t.Context(), cfg, "no-monitor", time.Second))
+	})
+
+	t.Run("monitor lets go", func(t *testing.T) {
+		cfg := testConfig(t, t.TempDir())
+		const id = "exiting-monitor"
+		release, held, err := HoldPIDLock(cfg, id)
+		assert.NilError(t, err)
+		assert.Assert(t, held)
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			release()
+		}()
+
+		assert.NilError(t, AwaitMonitorExit(t.Context(), cfg, id, 5*time.Second))
+	})
+
+	t.Run("monitor keeps the lock", func(t *testing.T) {
+		cfg := testConfig(t, t.TempDir())
+		const id = "lingering-monitor"
+		release, held, err := HoldPIDLock(cfg, id)
+		assert.NilError(t, err)
+		assert.Assert(t, held)
+		defer release()
+
+		err = AwaitMonitorExit(t.Context(), cfg, id, 100*time.Millisecond)
+		assert.Assert(t, errors.Is(err, ErrMonitorShuttingDown), "err = %v", err)
+	})
+}
