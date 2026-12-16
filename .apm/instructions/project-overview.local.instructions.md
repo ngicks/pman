@@ -30,9 +30,9 @@ background, persists their config/state, and lets you control them over CLI and 
   - `pmon/` = `github.com/ngicks/cmdman/pmon`, the `pmon` monitor binary: pflag parsing
     in `cmd/pmon`, the run in package `pmon/pmon`, the monitor in `pmon/monitor`. It imports
     `common` and third-party packages only; the import ban test (see Build) enforces it.
-  - `cmdmanlib`, `cmdmancli` and `pmon` require `common` at `v0.0.0` with
-    `replace github.com/ngicks/cmdman/common => ../common`, because no version of `common` is
-    fetchable yet.
+  - `cmdmanlib`, `cmdmancli` and `pmon` require `common` by pseudo-version. No `go.mod`
+    carries a `replace` directive; `TestGoModIsInstallable` in the e2e suite enforces it for
+    `cmdmancli` and `cmdmanlib`.
   - The uncommitted `go.work` (created by `just work`) joins every module for local work.
 - Two binaries: `cmdmancli/cmd/cmdman` → `bin/cmdman` and `pmon/cmd/pmon` →
   `bin/pmon` (`/bin` is gitignored).
@@ -493,8 +493,9 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
   `cd pmon && go build -o ../bin/pmon ./cmd/pmon`.
 - cmdmancli requires cmdmanlib by pseudo-version. A change to cmdmanlib builds through
   `go.work` at once; publishing it means pushing the cmdmanlib commit and bumping the
-  requirement. cmdmanlib, cmdmancli and pmon require `common` through
-  `replace github.com/ngicks/cmdman/common => ../common` until `common` has a fetchable version.
+  requirement. cmdmanlib, cmdmancli and pmon require `common` by pseudo-version the same way.
+  A change that crosses modules takes one push per layer: `common`, then `cmdmanlib` and
+  `pmon`, then `cmdmancli`.
 - Unit tests live beside code (`_test.go`, often external `_test` package). Run `go test ./...`
   in each module.
 - E2E (`cmdmancli/e2e/cmdman`): `TestMain` builds both binaries into a temp dir, prepends the

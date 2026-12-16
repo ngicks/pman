@@ -67,8 +67,8 @@ check: fmt lint vet test
 # pmon, then cmdmancli.
 #
 #	1. Release common: just release common --release (tag common/vX.Y.Z).
-#	2. In cmdmanlib, cmdmancli and pmon, drop the replace of common, require
-#	   that tag and commit the change:
+#	2. In cmdmanlib, cmdmancli and pmon, require that tag and commit the
+#	   change:
 #	   go get github.com/ngicks/cmdman/common@vX.Y.Z && go mod tidy
 #	3. Release cmdmanlib and pmon:
 #	   just release cmdmanlib --release, just release pmon --release.
@@ -79,10 +79,10 @@ check: fmt lint vet test
 # cmdman warns when a monitor links an older common module than cmdman does,
 # so ship pmon and cmdman built from the same common release.
 #
-# Until common has a fetchable version, cmdmanlib, cmdmancli and pmon require
-# it through `replace github.com/ngicks/cmdman/common => ../common`. Between
-# releases, cmdmancli requires cmdmanlib by the pseudo-version of a pushed
-# commit.
+# Between releases, cmdmanlib, cmdmancli and pmon require common by the
+# pseudo-version of a pushed commit, and cmdmancli requires cmdmanlib the same
+# way. A change that crosses modules takes one push per layer: common, then
+# cmdmanlib and pmon, then cmdmancli.
 #
 # Examples:
 #

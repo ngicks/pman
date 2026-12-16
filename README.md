@@ -34,14 +34,14 @@ just check  # format, lint, vet and test every module
 
 `cmdman` runs `pmon` for every command it starts. Put both binaries on `PATH`, or name the monitor binary with the `pmon_path` config file key or the `CMDMAN_PMON_PATH` environment variable.
 
-`cmdmanlib`, `cmdmancli` and `pmon` require `common` through a `replace` directive to `../common` until `common` has a fetchable version.
+Between releases, `cmdmanlib`, `cmdmancli` and `pmon` require `common` by the pseudo-version of a pushed commit, and `cmdmancli` requires `cmdmanlib` the same way. No `go.mod` carries a `replace` directive.
 
 Regenerating the Cap'n Proto code of `common/wire` with `just generate` needs `nix`: it runs the `capnp` schema compiler through `nix shell nixpkgs#capnproto`.
 
 Release the four modules in this order:
 
 1. Release `common` with `just release common --release`. It is tagged `common/vX.Y.Z`.
-2. In `cmdmanlib`, `cmdmancli` and `pmon`, drop any `replace` of `common`, require that tag with `go get github.com/ngicks/cmdman/common@vX.Y.Z` and `go mod tidy`, then commit the change.
+2. In `cmdmanlib`, `cmdmancli` and `pmon`, require that tag with `go get github.com/ngicks/cmdman/common@vX.Y.Z` and `go mod tidy`, then commit the change.
 3. Release `cmdmanlib` with `just release cmdmanlib --release`, and release `pmon` with `just release pmon --release`.
 4. In `cmdmancli`, require the `cmdmanlib` tag with `go get github.com/ngicks/cmdman/cmdmanlib@vX.Y.Z` and `go mod tidy`, then commit the change.
 5. Release `cmdmancli` with `just release cmdmancli --release`.
