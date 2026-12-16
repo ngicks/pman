@@ -75,6 +75,8 @@ github.com/ncruces/go-strftime v1.0.0 h1:HMFp8mLCTPp341M/ZnA4qaf7ZlsbTc+miZjCLOF
 github.com/ncruces/go-strftime v1.0.0/go.mod h1:Fwc5htZGVVkseilnfgOVb9mKy6w1naJmn9CehxcKcls=
 github.com/ncruces/julianday v1.0.0 h1:fH0OKwa7NWvniGQtxdJRxAgkBMolni2BjDHaWTxqt7M=
 github.com/ncruces/julianday v1.0.0/go.mod h1:Dusn2KvZrrovOMJuOt0TNXL6tB7U2E8kvza5fFc9G7g=
+github.com/ngicks/cmdman/common v0.0.0-20261215041949-ff9a49686ee9 h1:rNRKPigRnMO5830Xfs0iQBsPW469U1xN8yDyVN5b13Q=
+github.com/ngicks/cmdman/common v0.0.0-20261215041949-ff9a49686ee9/go.mod h1:mPTrwukcbwJIUHXVpw5hoKLsurj3wBtj1oynst12C6Y=
 github.com/ngicks/go-common/contextkey v0.2.0 h1:s4a5sncW4OWJmxitKuGNQiyx6TBAJuyWy+ky9u9uqeQ=
 github.com/ngicks/go-common/contextkey v0.2.0/go.mod h1:Y22ZMNUDCCCBvNxaPpk2VTsJHowYcOtLSEUzeMaFCDM=
 github.com/ngicks/go-iterator-helper v0.0.23 h1:XtiWqVD9grfbs7yCuGEX5f5gC3Oud/0pq2rBM9PVs0M=

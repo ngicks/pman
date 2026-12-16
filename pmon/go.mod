@@ -6,7 +6,7 @@ require (
 	capnproto.org/go/capnp/v3 v3.1.0-alpha.2
 	github.com/charmbracelet/ultraviolet v0.0.0-20260525132238-948f4557a654
 	github.com/creack/pty v1.1.24
-	github.com/ngicks/cmdman/common v0.0.0
+	github.com/ngicks/cmdman/common v0.0.0-20261215041949-ff9a49686ee9
 	github.com/ngicks/go-common/contextkey v0.2.0
 	github.com/spf13/pflag v1.0.10
 	golang.org/x/sync v0.20.0
@@ -35,5 +35,3 @@ require (
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
 )
-
-replace github.com/ngicks/cmdman/common => ../common

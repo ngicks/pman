@@ -8,7 +8,7 @@ require (
 	capnproto.org/go/capnp/v3 v3.1.0-alpha.2
 	github.com/compose-spec/compose-go/v2 v2.11.0
 	github.com/creack/pty v1.1.24
-	github.com/ngicks/cmdman/common v0.0.0
+	github.com/ngicks/cmdman/common v0.0.0-20261215041949-ff9a49686ee9
 	github.com/ngicks/go-common/contextkey v0.2.0
 	github.com/ngicks/go-iterator-helper v0.0.23
 	go.yaml.in/yaml/v4 v4.0.0-rc.4
@@ -76,5 +76,3 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
 )
-
-replace github.com/ngicks/cmdman/common => ../common
