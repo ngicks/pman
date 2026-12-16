@@ -7,7 +7,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20260525132238-948f4557a654
 	github.com/creack/pty v1.1.24
 	github.com/ngicks/go-common/contextkey v0.2.0
-	github.com/ngicks/pman/common v0.0.0-20261215041949-ff9a49686ee9
+	github.com/ngicks/pman/common v0.0.0-20261216120705-a5b0f3de8d38
 	github.com/spf13/pflag v1.0.10
 	golang.org/x/sync v0.20.0
 	golang.org/x/sys v0.45.0

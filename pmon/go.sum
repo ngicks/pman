@@ -40,6 +40,8 @@ github.com/ngicks/go-common/contextkey v0.2.0 h1:s4a5sncW4OWJmxitKuGNQiyx6TBAJuy
 github.com/ngicks/go-common/contextkey v0.2.0/go.mod h1:Y22ZMNUDCCCBvNxaPpk2VTsJHowYcOtLSEUzeMaFCDM=
 github.com/ngicks/option v0.0.5 h1:uOGEJjePFZA6Q3DBdXfjEbI/cPlqkn8/yrXbeudZ+d4=
 github.com/ngicks/option v0.0.5/go.mod h1:lcx5EV1gvJjLPgHdDeY2MKyWOvw8UpwJyaL+dC0kn2Q=
+github.com/ngicks/pman/common v0.0.0-20261216120705-a5b0f3de8d38 h1:1n3Fy46iwNbTCcNbpD02AzFf+dFUepxQHbOvqXlOvI8=
+github.com/ngicks/pman/common v0.0.0-20261216120705-a5b0f3de8d38/go.mod h1:8VHlaDXTyfnA9pDDYm6/x3ypVBeH8YAuGQcj72uE+mU=
 github.com/philhofer/fwd v1.1.2 h1:bnDivRJ1EWPjUIRXV5KfORO897HTbpFAQddBdE8t7Gw=
 github.com/philhofer/fwd v1.1.2/go.mod h1:qkPdfjR2SIEbspLqpe1tO4n5yICnr2DY7mqEx2tUTP0=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
