@@ -10,7 +10,7 @@ package libver
 // and tags the release common/<version>, then bumps it to the next
 // development version. From the repository root:
 //
-//	go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261129042046-a8a2b0658a2f \
+//	go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261216231012-0b8bdfbb5f3c \
 //		bump-libver --release common
 //
 // Add --dry-run to print the versions and the steps without changing

@@ -4,7 +4,7 @@
 //	merge_nested: "recursive"
 //	option_file: null
 //	package_option_file: null
-// generated: 2026-12-16T11:53:49Z
+// generated: 2026-12-17T00:36:37Z
 
 package config
 
@@ -125,6 +125,16 @@ func (p ConfigPartial) ApplyTo(v Config) Config {
 	var base ConfigPartial
 	base.FromValue(v)
 	return base.Merge(p).ToValue()
+}
+
+// UnknownKeys returns the key paths of the unknown members p captured,
+// those of the values it holds included. The members its own unknown
+// member fallback captured come first in key order. The paths of each
+// field follow in field order. It returns nil when p captured none.
+//
+//kama:generated kama:partial
+func (p ConfigPartial) UnknownKeys() [][]string {
+	return nil
 }
 
 // RegisterFlags defines on f a flag for each field of p with a flag
