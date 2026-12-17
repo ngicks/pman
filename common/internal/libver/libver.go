@@ -18,4 +18,4 @@ package libver
 // cherry-pick of a release commit).
 //
 //kama:textmod libver, format="ver"
-const Version = "v0.1.3-devel"
+const Version = "v0.2.0-rc.1"
