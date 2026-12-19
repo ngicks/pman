@@ -16,9 +16,10 @@
 //
 // The workflow of common/kama.yaml generates ConfigPartial with its merge
 // and flag methods into config.kama_partial.go and the zz_gen.*.kama_partial.go
-// files. Regenerate after changing Config, from common:
+// files. Regenerate after changing Config, from the repository root:
 //
-//	go generate ./config
+//	just kama -C common run
+//
+// The justfile pins the version of kama, so this package carries no
+// directive for go generate.
 package config
-
-//go:generate go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1 -C .. run

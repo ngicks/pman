@@ -10,8 +10,7 @@ package libver
 // and tags the release pmon/<version>, then bumps it to the next
 // development version and pushes. From the repository root:
 //
-//	go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1 \
-//		ver bump --release pmon
+//	just ver bump --release pmon
 //
 // Add --dry-run to print the versions and the steps without changing
 // anything. Edit by hand only when the release tool is unavailable (e.g.

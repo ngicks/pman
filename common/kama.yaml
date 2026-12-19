@@ -1,11 +1,10 @@
 # The workflow common generates the partial variant of config.Config
-# with. Run it from this directory:
+# with. Run it from the repository root:
 #
-#	go generate ./config
+#	just kama -C common run
 #
-# The go:generate directive in config/doc.go runs `kama run` of
-# kamacli at a pinned version. The package config does not build while a
-# generated file is missing.
+# The justfile pins the version of kamacli. The package config does not
+# build while a generated file is missing.
 #
 # The defaults set allow_type_errors on every step. The generator then runs
 # on the package config while it does not type-check, as after a field of

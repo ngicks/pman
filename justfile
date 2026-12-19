@@ -1,7 +1,8 @@
 # Tasks spanning the Go modules of this repository.
 
 modules := "common pmanlib pmancli pmon"
-# kama lists and bumps the versions of the modules.
+# The one pin of kama in the repository. kama generates the partial variant
+# of config.Config and lists and bumps the versions of the modules.
 kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1"
 
 default:
@@ -21,16 +22,19 @@ work:
 tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
 
+# Run kama at the pinned version, from the repository root.
+kama *args:
+    go run {{kama}} {{args}}
+
 # Regenerate generated sources: the partial variant of config.Config
 # (`kama run` with common/kama.yaml), the Cap'n Proto code of common/wire
 # and the sqlc queries.
-# go generate in common is limited to config and wire because
-# common/third_party carries upstream generators whose output is not part of
-# the copies.
+# go generate in common is limited to wire because common/third_party
+# carries upstream generators whose output is not part of the copies.
 # common/wire needs nix: it runs the capnp schema compiler through
 # `nix shell nixpkgs#capnproto`. capnpc-go is the tool pinned in common/go.mod.
 generate:
-    cd common && go generate ./config
+    just kama -C common run
     cd common && go generate ./wire
     cd pmanlib && go generate ./pman/...
 
@@ -93,4 +97,4 @@ check: fmt lint vet test
 #
 # bump requires a clean work tree unless --dry-run or --no-commit.
 ver *args:
-    go run {{kama}} ver {{args}}
+    just kama ver {{args}}
