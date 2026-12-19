@@ -11,8 +11,8 @@ require (
 	github.com/ngicks/go-common/atomicsignal v0.0.2
 	github.com/ngicks/go-common/contextkey v0.2.0
 	github.com/ngicks/go-common/iopipe v0.0.1
-	github.com/ngicks/pman/common v0.2.0
-	github.com/ngicks/pman/pmanlib v0.2.0
+	github.com/ngicks/pman/common v0.2.1
+	github.com/ngicks/pman/pmanlib v0.2.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	go.yaml.in/yaml/v4 v4.0.0-rc.4
