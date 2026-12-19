@@ -9,6 +9,7 @@ import (
 	"github.com/ngicks/pman/common/config"
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/pmanlib/pman/store/migration"
+	"golang.org/x/sync/errgroup"
 	"gotest.tools/v3/assert"
 )
 
@@ -119,4 +120,66 @@ func TestOpenStoreNewerThanSupportedVersion(t *testing.T) {
 		schemaVersion+1, schemaVersion,
 	)
 	assert.ErrorContains(t, err, want)
+}
+
+// TestOpenStoreConcurrentFreshDatabase opens one fresh database through many
+// separate handles at once, as processes racing for a new data directory do.
+// Every open must succeed and the chain must apply exactly once.
+func TestOpenStoreConcurrentFreshDatabase(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+
+	const openers = 8
+	stores := make([]*Store, openers)
+	var g errgroup.Group
+	for i := range openers {
+		g.Go(func() error {
+			st, err := OpenStore(t.Context(), dbPath, true)
+			stores[i] = st
+			return err
+		})
+	}
+	err := g.Wait()
+	for _, st := range stores {
+		if st != nil {
+			st.Close()
+		}
+	}
+	assert.NilError(t, err)
+
+	st, err := OpenStore(t.Context(), dbPath, true)
+	assert.NilError(t, err)
+	defer st.Close()
+	var ver int
+	err = st.DB().QueryRow(`SELECT SchemaVersion FROM DBConfig WHERE ID = 1`).Scan(&ver)
+	assert.NilError(t, err)
+	assert.Equal(t, ver, schemaVersion)
+}
+
+// TestMigrateConcurrentOutdatedDatabase runs Migrate on one outdated database
+// through many handles at once.
+func TestMigrateConcurrentOutdatedDatabase(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	first := migration.All()[0]
+	execRaw(t, dbPath,
+		first.SQL,
+		fmt.Sprintf(`INSERT INTO DBConfig (ID, SchemaVersion) VALUES (1, %d)`, first.Version),
+	)
+
+	const migrators = 8
+	var g errgroup.Group
+	for range migrators {
+		g.Go(func() error {
+			st, err := OpenStore(t.Context(), dbPath, false)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			return st.Migrate(t.Context())
+		})
+	}
+	assert.NilError(t, g.Wait())
+
+	st, err := OpenStore(t.Context(), dbPath, true)
+	assert.NilError(t, err)
+	defer st.Close()
 }

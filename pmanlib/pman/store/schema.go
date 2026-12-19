@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/ngicks/pman/pmanlib/pman/store/gen/query"
 	"github.com/ngicks/pman/pmanlib/pman/store/migration"
 )
 
@@ -32,16 +33,12 @@ func initOrCheckSchema(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if !exists {
-		legacy, err := commandConfigExists(ctx, db)
-		if err != nil {
+		// Two reads outside a transaction cannot tell a fresh database from one
+		// another process is initializing right now, so the decision is made
+		// under the write lock.
+		if err := initFreshSchema(ctx, db); err != nil {
 			return err
 		}
-		if !legacy {
-			return runMigrations(ctx, db)
-		}
-		return fmt.Errorf(
-			"database needs migration (no DBConfig table found), run 'pman migrate'",
-		)
 	}
 
 	ver, err := readSchemaVersion(ctx, db)
@@ -65,15 +62,15 @@ func initOrCheckSchema(ctx context.Context, db *sql.DB) error {
 	)
 }
 
-func dbConfigExists(ctx context.Context, db *sql.DB) (bool, error) {
+func dbConfigExists(ctx context.Context, db query.DBTX) (bool, error) {
 	return tableExists(ctx, db, "DBConfig")
 }
 
-func commandConfigExists(ctx context.Context, db *sql.DB) (bool, error) {
+func commandConfigExists(ctx context.Context, db query.DBTX) (bool, error) {
 	return tableExists(ctx, db, "CommandConfig")
 }
 
-func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
+func tableExists(ctx context.Context, db query.DBTX, name string) (bool, error) {
 	var check int
 	err := db.QueryRowContext(
 		ctx,
@@ -89,7 +86,7 @@ func tableExists(ctx context.Context, db *sql.DB, name string) (bool, error) {
 	return check == 1, nil
 }
 
-func readSchemaVersion(ctx context.Context, db *sql.DB) (int, error) {
+func readSchemaVersion(ctx context.Context, db query.DBTX) (int, error) {
 	var ver int
 	err := db.QueryRowContext(ctx, `SELECT SchemaVersion FROM DBConfig WHERE ID = 1`).Scan(&ver)
 	if err != nil {
