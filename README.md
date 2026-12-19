@@ -43,13 +43,16 @@ Between releases, `pmanlib`, `pmancli` and `pmon` require `common` by the pseudo
 
 Regenerating the Cap'n Proto code of `common/wire` with `just generate` needs `nix`: it runs the `capnp` schema compiler through `nix shell nixpkgs#capnproto`.
 
-Release the four modules in this order:
+`just ver ls` lists the four modules, their versions and their highest tags. It marks a module `updated` when its files differ from those at its highest tag.
 
-1. Release `common` with `just release common --release`. It is tagged `common/vX.Y.Z`.
-2. In `pmanlib`, `pmancli` and `pmon`, require that tag with `go get github.com/ngicks/pman/common@vX.Y.Z` and `go mod tidy`, then commit the change.
-3. Release `pmanlib` with `just release pmanlib --release`, and release `pmon` with `just release pmon --release`.
-4. In `pmancli`, require the `pmanlib` tag with `go get github.com/ngicks/pman/pmanlib@vX.Y.Z` and `go mod tidy`, then commit the change.
-5. Release `pmancli` with `just release pmancli --release`.
+`just ver bump --release` releases every updated module and every module depending on one. It works in this order: `common`, then `pmanlib` and `pmon`, then `pmancli`. For each module it does these steps:
+
+1. It requires the in-repo dependencies at their new versions with `go get` and `go mod tidy`, and commits the change.
+2. It commits the release and tags it `<module>/vX.Y.Z`.
+3. It starts the next development version.
+4. It pushes the branch and the tag to `origin`.
+
+`just ver bump --dry-run --release` prints the plan without changing anything. Name modules after the flags to release only those.
 
 `pman` warns when a monitor links an older `common` than `pman` does, so ship `pman` and `pmon` built from the same `common` release.
 

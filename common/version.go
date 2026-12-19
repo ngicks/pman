@@ -7,7 +7,7 @@ import "github.com/ngicks/pman/common/internal/libver"
 
 // Version returns the release-controlled version of the common module.
 //
-// The constant itself lives in an internal package, where kama bump-libver
+// The constant itself lives in an internal package, where kama ver bump
 // finds it by its textmod directive; this accessor exposes it to other
 // modules.
 func Version() string {

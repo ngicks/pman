@@ -1,8 +1,8 @@
 # Tasks spanning the Go modules of this repository.
 
 modules := "common pmanlib pmancli pmon"
-# kama cuts the releases. kamacli has no tags, so a pseudo-version pins it.
-kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261216231012-0b8bdfbb5f3c"
+# kama lists and bumps the versions of the modules.
+kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1"
 
 default:
     @just --list
@@ -61,23 +61,23 @@ vet:
 
 check: fmt lint vet test
 
-# Cut a release of one module with kama bump-libver, tagged <module>/<version>.
+# Run `kama ver`: `just ver ls` lists the modules and their versions, and
+# `just ver bump` cuts releases, tagged <module>/<version>.
 #
-# Release the four modules in this order: common first, then pmanlib and
-# pmon, then pmancli.
+# `ver ls` marks a module `updated` when its files differ from those at its
+# highest tag.
 #
-#	1. Release common: just release common --release (tag common/vX.Y.Z).
-#	2. In pmanlib, pmancli and pmon, require that tag and commit the
-#	   change:
-#	   go get github.com/ngicks/pman/common@vX.Y.Z && go mod tidy
-#	3. Release pmanlib and pmon:
-#	   just release pmanlib --release, just release pmon --release.
-#	4. In pmancli, require the pmanlib tag and commit the change:
-#	   go get github.com/ngicks/pman/pmanlib@vX.Y.Z && go mod tidy
-#	5. Release pmancli: just release pmancli --release.
+# `ver bump` takes the modules to bump. Without one it bumps every updated
+# module and every module depending on one. It works dependencies first:
+# common, then pmanlib and pmon, then pmancli. For each module it requires
+# the in-repo dependencies at their versions (`go get` and `go mod tidy`),
+# commits the release, tags it, starts the next development version, and
+# pushes the branch and the tag to origin. --skip-push keeps the run local,
+# and --dry-run prints the plan without changing anything.
 #
 # pman warns when a monitor links an older common module than pman does,
-# so ship pmon and pman built from the same common release.
+# so ship pmon and pman built from the same common release. A bump of
+# common without a named module selects pmon too.
 #
 # Between releases, pmanlib, pmancli and pmon require common by the
 # pseudo-version of a pushed commit, and pmancli requires pmanlib the same
@@ -86,11 +86,11 @@ check: fmt lint vet test
 #
 # Examples:
 #
-#	just release common --release
-#	just release pmancli --release
-#	just release pmon --release
-#	just release pmanlib --dry-run --release
+#	just ver ls
+#	just ver bump --dry-run --release
+#	just ver bump --release
+#	just ver bump --target minor --release common pmanlib pmon pmancli
 #
-# bump-libver requires a clean work tree unless --dry-run or --no-commit.
-release module *flags:
-    go run {{kama}} bump-libver {{flags}} {{module}}
+# bump requires a clean work tree unless --dry-run or --no-commit.
+ver *args:
+    go run {{kama}} ver {{args}}

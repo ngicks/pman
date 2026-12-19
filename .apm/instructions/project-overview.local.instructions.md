@@ -39,10 +39,13 @@ background, persists their config/state, and lets you control them over CLI and 
 - Version constants: `<module>/internal/libver/libver.go` in each of the four modules
   (currently `v0.1.3-devel`). `common.Version()` (`common/version.go`) exposes common's
   version and `pman.Version()` (`pmanlib/pman/version.go`) the library's to other
-  modules. `kama bump-libver` of the external kamacli module is the release tool: it finds a
-  constant by its `//kama:textmod libver, format="ver"` directive, rewrites it, commits, tags
-  `<module>/<version>`, then bumps to the next `-devel`. `just release <module> [flags]` runs it
-  (e.g. `just release pmancli --release`; add `--dry-run` to preview).
+  modules. `kama ver` of the external kamacli module (pinned at `v0.0.1` in the `justfile`) is
+  the release tool, run as `just ver <args>`. `just ver ls` lists the modules, the version in
+  each constant, the highest tag and whether the module changed since that tag. `just ver bump`
+  finds a constant by its `//kama:textmod libver, format="ver"` directive and releases the
+  modules named, or every updated module and its dependents, dependencies first: it pins the
+  in-repo dependencies, rewrites the constant, commits, tags `<module>/<version>`, bumps to the
+  next `-devel` and pushes (e.g. `just ver bump --release`; add `--dry-run` to preview).
 - The bubbletea TUI in `pmancli/pman/tui` is functional end-to-end.
 
 Paths below are relative to the module that holds them: `pman/pmonctl` means
@@ -590,15 +593,15 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
   `nix shell nixpkgs#capnproto` (so it needs `nix`) with `capnpc-go`, the tool pinned in
   `common/go.mod`.
 - Config partial regen: `go generate ./config` in `common` runs `kama run` of kamacli
-  at a pinned pseudo-version with `common/kama.yaml`.
+  at a pinned version with `common/kama.yaml`.
 - sqlc regen: `go generate ./pman/store` in `pmanlib` (or `go tool sqlc generate` from that
   dir) — `schema/schema.sql` is sqlc's parser input, kept in sync with `migration/` by `TestSchemaSQLMatchesMigrationChain`; don't hand-edit `gen/query/`.
-- Release: `just release <module> [flags]`, a thin wrapper over
-  `go run github.com/ngicks/kama/kamacli/cmd/kama@<pseudo-version> bump-libver [flags] <module>`
-  from the repository root; the tag is `<module>/<version>`. There is no in-repo release command.
-  Release order: common, then pmanlib and pmon (each requiring that `common` release), then
-  pmancli (requiring both). Ship pman and pmon built from the same common release, or
-  starts warn.
+- Release: `just ver bump [flags] [<module>...]`, a thin wrapper over
+  `go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1 ver bump` from the repository root; the
+  tag is `<module>/<version>`. There is no in-repo release command. The bump orders the modules
+  itself: common, then pmanlib and pmon (each pinned to that `common` release), then pmancli
+  (pinned to both), with one push per module. Ship pman and pmon built from the same
+  common release, or starts warn.
 - APM primitives: `apm.yml` / `apm.lock.yaml`; `AGENTS.md` and `.claude/rules/*.local.md` are
   generated (`apm compile`) from `.apm/instructions/*.instructions.md` — edit the sources, then
   recompile; don't hand-edit the outputs.

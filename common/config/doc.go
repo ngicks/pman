@@ -21,4 +21,4 @@
 //	go generate ./config
 package config
 
-//go:generate go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261216231012-0b8bdfbb5f3c -C .. run
+//go:generate go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1 -C .. run

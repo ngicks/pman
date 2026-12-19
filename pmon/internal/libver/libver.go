@@ -6,12 +6,12 @@
 package libver
 
 // Version is the human-readable version string for the pmon module.
-// kama bump-libver finds it by its textmod directive, rewrites it, commits
+// kama ver bump finds it by its textmod directive, rewrites it, commits
 // and tags the release pmon/<version>, then bumps it to the next
-// development version. From the repository root:
+// development version and pushes. From the repository root:
 //
-//	go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.0-20261216231012-0b8bdfbb5f3c \
-//		bump-libver --release pmon
+//	go run github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1 \
+//		ver bump --release pmon
 //
 // Add --dry-run to print the versions and the steps without changing
 // anything. Edit by hand only when the release tool is unavailable (e.g.
