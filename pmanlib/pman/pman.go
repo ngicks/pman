@@ -18,6 +18,7 @@ import (
 	"github.com/ngicks/pman/common/eventlog"
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/common/pmonclient"
+	"github.com/ngicks/pman/pmanlib/pman/healthcheck"
 	"github.com/ngicks/pman/pmanlib/pman/pmonctl"
 	"github.com/ngicks/pman/pmanlib/pman/store"
 )
@@ -26,6 +27,9 @@ type Service struct {
 	cfg PmanConfig
 
 	versionSkewHandler func(ctx context.Context, skew VersionSkew)
+
+	healthcheckScheduler           healthcheck.Scheduler
+	healthcheckTimerFailureHandler func(ctx context.Context, f HealthcheckTimerFailure)
 
 	mu      sync.Mutex
 	store   *store.Store
@@ -153,8 +157,17 @@ func (s *Service) FoldAndCleanup(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
-	if _, err := pmonctl.FoldAndCleanup(ctx, st, s.cfg, id); err != nil {
+	_, _, cfg, cfgErr := st.GetCommandConfig(id)
+	folded, err := pmonctl.FoldAndCleanup(ctx, st, s.cfg, id)
+	if err != nil {
 		return fmt.Errorf("fold %s: %w", id, err)
+	}
+	// Only a command this cleanup removed loses its timer here. The cleanup of
+	// a monitor runs after a restart may have started the next run already,
+	// possibly from inside the timer's own unit, and a timer left behind
+	// unschedules itself at its next run.
+	if folded.Removed && cfgErr == nil && cfg.Healthcheck != nil {
+		s.unscheduleHealthcheck(ctx, id)
 	}
 	return nil
 }

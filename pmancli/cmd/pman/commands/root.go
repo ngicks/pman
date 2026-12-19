@@ -82,6 +82,7 @@ It simply starts a monitor process and the monitor damonizes itself and starts s
 	cleanupCmd(cmd, &rf)
 	createCmd(cmd, &rf)
 	eventsCmd(cmd, &rf)
+	healthcheckCmd(cmd, &rf)
 	inspectCmd(cmd, &rf)
 	logsCmd(cmd, &rf)
 	lsCmd(cmd, &rf)

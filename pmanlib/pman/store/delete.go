@@ -25,6 +25,9 @@ func deleteCommandRows(ctx context.Context, q *query.Queries, id string) error {
 	if err := q.DeleteCommandExitCode(ctx, id); err != nil {
 		return err
 	}
+	if err := q.DeleteCommandHealth(ctx, id); err != nil {
+		return err
+	}
 	if err := q.DeleteCommandState(ctx, id); err != nil {
 		return err
 	}

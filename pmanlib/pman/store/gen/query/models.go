@@ -21,6 +21,13 @@ type Commandexitcode struct {
 	Exitcode  int64
 }
 
+type Commandhealth struct {
+	ID            string
+	Status        string
+	Failingstreak int64
+	Json          string
+}
+
 type Commandstate struct {
 	ID       string
 	State    string

@@ -25,6 +25,9 @@ type CommandInfo struct {
 	// ForceKilled reports that the stop that ended the command's latest run
 	// ran out its grace period and resorted to SIGKILL.
 	ForceKilled bool
+	// Unhealthy reports that the healthcheck of the command's current run
+	// found it unhealthy.
+	Unhealthy bool
 
 	// ScaleIndex and ScaleCount are the command's replica identity within its
 	// compose command: its 1-based index among the replicas, and the replica

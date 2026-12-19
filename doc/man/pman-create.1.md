@@ -21,7 +21,14 @@ without shell parsing. Use an explicit shell such as `sh -c '...'` when shell
 syntax is required.
 
 The working directory, environment, restart policy, stop signal, stop timeout,
-TTY choice, scrollback limit, log driver, labels, and argv are persisted.
+healthcheck, TTY choice, scrollback limit, log driver, labels, and argv are
+persisted.
+
+With `--health-cmd`, the command gets a healthcheck. A timer probes the
+command every interval while it runs, and the command's health moves between
+`starting`, `healthy`, and `unhealthy`. The other `--health-*` flags refine the
+healthcheck and require `--health-cmd`. See
+[pman-healthcheck-run(1)](./pman-healthcheck-run.1.md).
 
 With `--lifecycle-hooks`, the command stores lifecycle hooks that run around
 its create, start, stop, and removal. Create runs `create_pre` before it stores
@@ -75,6 +82,28 @@ command. The removal is not undone when the new command fails to be created.
   command with a stop command runs it first for at most the same time, so its
   stop can take up to twice the timeout before `SIGKILL`. Only the `stop` key
   of [pman-compose(5)](./pman-compose.5.md) sets a stop command.
+- `--health-cmd CMD`: the healthcheck probe. A JSON array of strings is the
+  probe argv, for example `["curl", "-fsS", "http://localhost:8080/health"]`.
+  Any other value runs as `sh -c CMD`. The shell test `[ -f FILE ]` is no JSON
+  array, so it runs in the shell. The probe passes when it exits 0 within the
+  timeout.
+- `--health-interval DURATION|disable`: time between two probes; default 30
+  seconds. Each `--health-*` duration is integer seconds or a Go duration such
+  as `1m30s`. Only the start period may be zero. `disable` schedules no timer.
+  [pman-healthcheck-run(1)](./pman-healthcheck-run.1.md) then probes the
+  command only when you run it.
+- `--health-timeout DURATION`: time one probe may run before it fails; default
+  30 seconds.
+- `--health-retries N`: consecutive failed probes that make the command
+  `unhealthy`; default 3. The value must be at least 1.
+- `--health-start-period DURATION`: time after the start of a run during which
+  a failed probe of a `starting` command does not count; default 0.
+- `--health-on-failure none|kill|stop|restart`: action on a command that turns
+  `unhealthy`; default `none`. `kill` and `stop` keep the restart policy from
+  starting the command again. `restart` restarts it whatever its restart
+  policy.
+- `--no-healthcheck`: create the command without a healthcheck. It conflicts
+  with the other `--health-*` flags.
 - `-t, --tty`: allocate a PTY; required for `attach` and `send-keys`.
 - `--rm`: remove the command record after its terminal exit. pman runs no
   lifecycle hook for this removal, so `--rm` is rejected together with a
@@ -98,10 +127,13 @@ pman create --replace --name worker --restart always -- ./worker
 pman create --name shell --tty --env TERM=xterm-256color -- /bin/zsh
 pman create --name inner --inject-env=false -- ./entrypoint
 pman create --name web --lifecycle-hooks hooks.yaml -- ./web
+pman create --name api --health-cmd '["curl", "-fsS", "http://localhost:8080/health"]' \
+  --health-interval 10s --health-on-failure restart -- ./api
 pman start worker
 ```
 
 ## See Also
 
 [pman-run(1)](./pman-run.1.md), [pman-start(1)](./pman-start.1.md),
+[pman-healthcheck-run(1)](./pman-healthcheck-run.1.md),
 [pman-lifecycle-hooks(5)](./pman-lifecycle-hooks.5.md)

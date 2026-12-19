@@ -31,6 +31,8 @@ The value passed to --format has this shape (Go field name, type, JSON key):
   ├─ .EventWatcherKind        WatcherKind  # inotify (linux) or poll    (event_watcher_kind)
   ├─ .DefaultHooks            HookSet      # OSC/BEL hooks by event     (default_hooks)
   ├─ .DefaultFrame            string       # frame def shown by default (default_frame)
+  ├─ .PmonPath                string       # pmon binary, else PATH     (pmon_path)
+  ├─ .HealthcheckScheduler    string       # systemd or none            (healthcheck_scheduler)
   └─ .ConfigPath              string       # --config value, if given   (not serialized)
 
 LogDriver and WatcherKind are string types; HookSet is a map keyed by event name.

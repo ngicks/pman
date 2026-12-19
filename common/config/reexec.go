@@ -26,6 +26,9 @@ type ReexecArgv struct {
 	// Cleanup returns the argv pmon runs once, when the monitor of command id
 	// exits.
 	Cleanup func(cfg Config, id string) ([]string, error)
+	// Healthcheck returns the argv a healthcheck timer runs to probe command
+	// id once.
+	Healthcheck func(cfg Config, id string) ([]string, error)
 	// Attach returns the argv of a pane that attaches to command id.
 	Attach func(cfg Config, id string) ([]string, error)
 	// Logs returns the argv of a pane that follows the logs of command id
@@ -43,6 +46,15 @@ func (c Config) CleanupArgv(id string) ([]string, error) {
 		return nil, fmt.Errorf("%w: Cleanup", ErrNoReexecArgv)
 	}
 	return checkArgv("Cleanup")(c.Reexec.Cleanup(c, id))
+}
+
+// HealthcheckArgv returns the argv [ReexecArgv.Healthcheck] builds for id
+// under c.
+func (c Config) HealthcheckArgv(id string) ([]string, error) {
+	if c.Reexec.Healthcheck == nil {
+		return nil, fmt.Errorf("%w: Healthcheck", ErrNoReexecArgv)
+	}
+	return checkArgv("Healthcheck")(c.Reexec.Healthcheck(c, id))
 }
 
 // AttachArgv returns the argv [ReexecArgv.Attach] builds for id under c.

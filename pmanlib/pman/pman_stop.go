@@ -44,6 +44,10 @@ type StopResult struct {
 	FailedReleases []lifecycle.FailedRelease
 }
 
+// Stop stops each target. A target with a healthcheck loses its healthcheck
+// timer before the stop begins, so no healthcheck run that the timer fires
+// during the stop grace can restart it. A target still running after a
+// failed stop gets its timer back.
 func (s *Service) Stop(ctx context.Context, req StopRequest) ([]StopResult, error) {
 	if err := checkStopTimeout(req.Timeout); err != nil {
 		return nil, err
@@ -59,8 +63,18 @@ func (s *Service) Stop(ctx context.Context, req StopRequest) ([]StopResult, erro
 
 	results := make([]StopResult, 0, len(ids))
 	for _, id := range ids {
+		// Read ahead of the stop: the fold of a command created with
+		// auto-remove deletes its record once it stops.
+		_, _, cfg, cfgErr := st.GetCommandConfig(id)
+		hasHealthcheck := cfgErr == nil && cfg.Healthcheck != nil
+		if hasHealthcheck {
+			s.unscheduleHealthcheck(ctx, id)
+		}
 		forceKilled, out, err := s.stopWithHooks(
 			ctx, st, id, req.Signal, req.Timeout, req.Lifecycle)
+		if err != nil && hasHealthcheck {
+			s.scheduleHealthcheck(ctx, st, id, cfg)
+		}
 		results = append(results, StopResult{
 			ID:             id,
 			Err:            err,

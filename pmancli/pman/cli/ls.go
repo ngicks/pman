@@ -57,6 +57,7 @@ const DefaultLsRowFormat = `{{- cell (shortID .ID) .W.ID -}}
 {{- cell .Name .W.Name -}}
 {{- cell (printf "%v" .State) .W.State -}}
 {{- cell (exitCode .ExitCode) .W.Code -}}
+{{- cell (health .Health) .W.Health -}}
 {{- cell (or .Status "-") .W.Status -}}
 {{- cell .Bell .W.Bell -}}
 {{- cell (or .Detail "-") .W.Detail -}}
@@ -96,7 +97,7 @@ func RenderEntries(
 	if format == "" {
 		fmt.Fprintln(out, cell("ID", w["ID"])+cell("NAME", w["Name"])+
 			cell("STATE", w["State"])+cell("EXIT CODE", w["Code"])+
-			cell("STATUS", w["Status"])+cell("BELL", w["Bell"])+
+			cell("HEALTH", w["Health"])+cell("STATUS", w["Status"])+cell("BELL", w["Bell"])+
 			cell("DETAIL", w["Detail"])+cell("TITLE", w["Title"])+"COMMAND")
 		format = DefaultLsRowFormat
 	}
@@ -117,6 +118,7 @@ func measureLs(
 		"Name":   width("NAME"),
 		"State":  width("STATE"),
 		"Code":   width("EXIT CODE"),
+		"Health": width("HEALTH"),
 		"Status": width("STATUS"),
 		"Detail": width("DETAIL"),
 		"Bell":   width("BELL"),
@@ -127,13 +129,14 @@ func measureLs(
 		w["Name"] = max(w["Name"], width(e.Name))
 		w["State"] = max(w["State"], width(fmt.Sprintf("%v", e.State)))
 		w["Code"] = max(w["Code"], width(exitCode(e.ExitCode)))
+		w["Health"] = max(w["Health"], width(health(e.Health)))
 		rs := runtime[e.ID]
 		w["Status"] = max(w["Status"], width(rs.Status))
 		w["Detail"] = max(w["Detail"], width(rs.Detail))
 		w["Title"] = max(w["Title"], width(titleText(rs.Title)))
 	}
-	w["Used"] = w["ID"] + w["Name"] + w["State"] + w["Code"] +
-		w["Status"] + w["Detail"] + w["Bell"] + w["Title"] + 8*len(columnGap)
+	w["Used"] = w["ID"] + w["Name"] + w["State"] + w["Code"] + w["Health"] +
+		w["Status"] + w["Detail"] + w["Bell"] + w["Title"] + 9*len(columnGap)
 	return w
 }
 

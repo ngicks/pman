@@ -42,6 +42,16 @@ the `SIGKILL` that follows its timeout. The field is absent otherwise, and the
 next start resets it. [pman-events(1)](./pman-events.1.md) describes the
 event attributes that record the same anomalies.
 
+`Health` holds the health of the current run of a command that has a
+healthcheck and is running. It carries `status` (`starting`, `healthy`, or
+`unhealthy`), `failing_streak`, and `log`, the last 5 probes with their start
+and end times, exit code, and output. `Health` is absent for a command without a
+healthcheck and for a command that is not running. The template function
+`health` renders the status of `.Health`, or `-` when it is absent:
+`{{health .Health}}`. The definition carries the healthcheck itself under
+`healthcheck`. See
+[pman-healthcheck-run(1)](./pman-healthcheck-run.1.md).
+
 Inspection does not require the command to be running.
 
 ## Options

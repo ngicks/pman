@@ -2,6 +2,7 @@ package compose
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -173,11 +174,31 @@ func (s *Service) upStartAction(
 		return actionResult{State: v.Snapshot.State, Err: heldErr}
 	}
 
+	// A dependent on the healthy condition waits for every covered replica to
+	// turn healthy. The wait comes before any completion wait: a command that
+	// ran to completion is never healthy.
+	awaitHealth := g.anyDependentNeedsHealthy(v.ID)
+	var (
+		healthy   bool
+		healthErr error
+	)
+	if awaitHealth {
+		healthErr = s.awaitHealthy(ctx, *cmd, replicas, instances)
+		healthy = healthErr == nil
+	}
+
 	// No dependent waits on our termination: record running and let dependents
 	// on the running condition proceed without blocking on completion.
 	if !g.anyDependentNeedsCompletion(v.ID) {
-		s.reportReplicas(*cmd, replicas, PhaseRunning, nil, v.Snapshot.ExitCode)
-		return actionResult{State: model.EventTypeRunning, ExitCode: v.Snapshot.ExitCode}
+		if !awaitHealth {
+			s.reportReplicas(*cmd, replicas, PhaseRunning, nil, v.Snapshot.ExitCode)
+		}
+		return actionResult{
+			State:     model.EventTypeRunning,
+			ExitCode:  v.Snapshot.ExitCode,
+			Healthy:   healthy,
+			HealthErr: healthErr,
+		}
 	}
 
 	// A completion edge depends on us: observe the terminal state of every
@@ -191,7 +212,12 @@ func (s *Service) upStartAction(
 	})
 	if werr != nil {
 		s.reportReplicas(*cmd, replicas, PhaseError, werr, nil)
-		return actionResult{State: model.EventTypeRunning, Err: werr}
+		return actionResult{
+			State:     model.EventTypeRunning,
+			Err:       werr,
+			Healthy:   healthy,
+			HealthErr: healthErr,
+		}
 	}
 
 	// Reduce per-replica wait results to a single terminal state for the vertex,
@@ -222,14 +248,61 @@ func (s *Service) upStartAction(
 		insts = append(insts, instanceSnapshot{State: st, ExitCode: r.ExitCode})
 	}
 	state, exit := aggregateInstances(insts)
+	res := actionResult{
+		State:     model.EventTypeFailed,
+		ExitCode:  exit,
+		Healthy:   healthy,
+		HealthErr: healthErr,
+	}
 	switch {
 	case firstErr != nil:
-		return actionResult{State: model.EventTypeFailed, ExitCode: exit, Err: firstErr}
+		res.Err = firstErr
 	case state == model.EventTypeExited:
-		return actionResult{State: model.EventTypeExited, ExitCode: exit}
-	default:
-		return actionResult{State: model.EventTypeFailed, ExitCode: exit}
+		res.State = model.EventTypeExited
 	}
+	return res
+}
+
+// awaitHealthy waits until every replica of cmd in instances is healthy,
+// reporting each replica's outcome; instances[i] is replica replicas[i]. It
+// returns the first failure: a replica that turned unhealthy, or whose run
+// ended, before it was healthy. A wait cut short by ctx reports the replicas
+// it did not see healthy with PhaseError, not PhaseUnhealthy.
+func (s *Service) awaitHealthy(
+	ctx context.Context,
+	cmd Command,
+	replicas []int,
+	instances []string,
+) error {
+	s.reportReplicas(cmd, replicas, PhaseWaiting, nil, nil)
+	results, err := s.svc.Wait(ctx, pman.WaitRequest{
+		Targets:   instances,
+		Condition: pman.WaitConditionHealthy,
+	})
+	if err != nil {
+		werr := fmt.Errorf("wait for command %q to be healthy: %w", cmd.Name, err)
+		s.reportReplicas(cmd, replicas, PhaseError, werr, nil)
+		return werr
+	}
+	var firstErr error
+	for i, r := range results {
+		disp := instanceDisplayName(cmd, replicas[i])
+		if r.Err != nil {
+			werr := fmt.Errorf("command %q (%s): %w", disp, instances[i], r.Err)
+			phase := PhaseUnhealthy
+			if ctx.Err() != nil || errors.Is(r.Err, context.Canceled) {
+				// The wait was given up; the replica's health is unknown.
+				phase = PhaseError
+			}
+			s.report(disp, phase, werr, r.ExitCode)
+			if firstErr == nil {
+				firstErr = werr
+			}
+			continue
+		}
+		s.report(disp, PhaseHealthy, nil, nil)
+	}
+	return firstErr
 }
 
 // reconcileStop converges the targeted commands to a stopped state by walking

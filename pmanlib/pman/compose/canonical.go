@@ -51,6 +51,7 @@ type CanonicalCommand struct {
 	StopSignal      string                    `yaml:"stop_signal,omitempty" json:"stop_signal,omitzero"`             //nolint:lll // dual yaml+json snake_case tags exceed the line limit
 	StopGracePeriod string                    `yaml:"stop_grace_period,omitempty" json:"stop_grace_period,omitzero"` //nolint:lll // dual yaml+json snake_case tags exceed the line limit
 	Stop            []string                  `yaml:"stop,omitempty" json:"stop,omitzero"`
+	Healthcheck     *CanonicalHealthcheck     `yaml:"healthcheck,omitempty" json:"healthcheck,omitzero"` //nolint:lll // dual yaml+json snake_case tags exceed the line limit
 	Tty             bool                      `yaml:"tty,omitempty" json:"tty,omitzero"`
 	ScrollbackBytes int                       `yaml:"scrollback_bytes,omitempty" json:"scrollback_bytes,omitzero"` //nolint:lll // dual yaml+json snake_case tags exceed the line limit
 	LogDriver       string                    `yaml:"log_driver,omitempty" json:"log_driver,omitzero"`
@@ -58,6 +59,19 @@ type CanonicalCommand struct {
 	After           map[string]CanonicalAfter `yaml:"after,omitempty" json:"after,omitzero"`
 	Scale           int                       `yaml:"scale,omitempty" json:"scale,omitzero"`
 	Hooks           []CanonicalLifecycleHook  `yaml:"hooks,omitempty" json:"hooks,omitzero"`
+}
+
+// CanonicalHealthcheck is the resolved healthcheck of a [CanonicalCommand].
+// Test is always the ["CMD", argv...] form: a CMD-SHELL string renders as the
+// sh -c argv it runs. Fields the compose file leaves unset are omitted, and
+// Interval is "disable" when the probe runs on no timer.
+type CanonicalHealthcheck struct {
+	Test        []string `yaml:"test" json:"test"`
+	Interval    string   `yaml:"interval,omitempty" json:"interval,omitzero"`
+	Timeout     string   `yaml:"timeout,omitempty" json:"timeout,omitzero"`
+	StartPeriod string   `yaml:"start_period,omitempty" json:"start_period,omitzero"`
+	Retries     int      `yaml:"retries,omitempty" json:"retries,omitzero"`
+	OnFailure   string   `yaml:"on_failure,omitempty" json:"on_failure,omitzero"`
 }
 
 // CanonicalLifecycleHook is one resolved hook item in a [CanonicalCommand].
@@ -134,8 +148,9 @@ func canonicalCommand(c Command) CanonicalCommand {
 		Labels:          c.Labels,
 		RestartPolicy:   canonicalRestartPolicy(c.RestartPolicy, c.MaxRetries),
 		StopSignal:      c.StopSignal,
-		StopGracePeriod: canonicalStopGracePeriod(c.StopGracePeriod),
+		StopGracePeriod: canonicalDuration(c.StopGracePeriod),
 		Stop:            c.Stop,
+		Healthcheck:     canonicalHealthcheck(c.Healthcheck),
 		Tty:             c.Tty,
 		ScrollbackBytes: c.ScrollbackBytes,
 		LogDriver:       string(c.LogDriver),
@@ -175,6 +190,24 @@ func canonicalLifecycleHooks(hooks []model.LifecycleHook) []CanonicalLifecycleHo
 	return out
 }
 
+func canonicalHealthcheck(hc *model.Healthcheck) *CanonicalHealthcheck {
+	if hc == nil {
+		return nil
+	}
+	interval := canonicalDuration(time.Duration(hc.Interval))
+	if hc.NoTimer {
+		interval = healthcheckIntervalDisable
+	}
+	return &CanonicalHealthcheck{
+		Test:        append([]string{healthcheckTestCmd}, hc.Test...),
+		Interval:    interval,
+		Timeout:     canonicalDuration(time.Duration(hc.Timeout)),
+		StartPeriod: canonicalDuration(time.Duration(hc.StartPeriod)),
+		Retries:     hc.Retries,
+		OnFailure:   string(hc.OnFailure),
+	}
+}
+
 // canonicalScale renders the scale only when it deviates from the default of 1,
 // so an unscaled command omits the field (consistent with the other
 // omit-when-default canonical fields).
@@ -185,9 +218,9 @@ func canonicalScale(scale int) int {
 	return scale
 }
 
-// canonicalStopGracePeriod renders the grace period as a Go duration string, and
-// an unset (zero) period as empty so the field is omitted.
-func canonicalStopGracePeriod(d time.Duration) string {
+// canonicalDuration renders a duration as a Go duration string, and an unset
+// (zero) duration as empty so the field is omitted.
+func canonicalDuration(d time.Duration) string {
 	if d <= 0 {
 		return ""
 	}

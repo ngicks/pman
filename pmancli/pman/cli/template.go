@@ -47,6 +47,8 @@ var templateFuncMap = func() template.FuncMap {
 	m["bell"] = bellMark
 	m["shortID"] = shortID
 	m["exitCode"] = exitCode
+	m["health"] = health
+	m["healthStatus"] = healthText
 	m["cell"] = cell
 	m["fit"] = fitColumn
 	return m

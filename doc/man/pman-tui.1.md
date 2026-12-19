@@ -30,6 +30,11 @@ The dashboard's command list marks a command whose latest run a stop ended
 with the `SIGKILL` that follows its timeout. The row shows `force-killed` after
 the exit state. [pman-stop(1)](./pman-stop.1.md) describes the forced kill.
 
+The command list also marks a running command whose healthcheck found its
+current run unhealthy. The row shows `unhealthy` after the command's title.
+[pman-healthcheck-run(1)](./pman-healthcheck-run.1.md) describes the health
+of a command.
+
 The TUI can also be launched in a multiplexer popup. Driver inference uses the
 current environment; v1 implements tmux only. The popup launcher and child
 communicate over an internal IPC endpoint.

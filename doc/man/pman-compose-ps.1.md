@@ -24,7 +24,12 @@ Intermediates are listed after the replicas of their service. Optional service
 names select an intermediate by the replica it belongs to.
 
 Columns: `COMMAND` (the compose service name), `ID`, `NAME`, `KIND`, `OWNER`,
-`STATE`, `EXIT CODE`, `STATUS`, `BELL`, `DETAIL`, `TITLE`, `ARGV`.
+`STATE`, `EXIT CODE`, `HEALTH`, `STATUS`, `BELL`, `DETAIL`, `TITLE`, `ARGV`.
+
+- `HEALTH` is the health status of the current run: `starting`, `healthy`, or
+  `unhealthy`; `-` for a command without a healthcheck or that is not running.
+  The template field is `.Health`, empty when the command has no health, and
+  `{{healthStatus .Health}}` renders the column's text.
 
 - `KIND` is `exec` or `holder` for an intermediate, `-` for a replica. The
   template field is `.Intermediate`, empty for a replica.

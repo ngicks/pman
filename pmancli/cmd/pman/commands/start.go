@@ -26,12 +26,12 @@ func runStart(cmd *cobra.Command, args []string, rf *rootFlags) error {
 }
 
 func doStart(cmd *cobra.Command, idOrName string, rf *rootFlags) error {
-	svc, printSkews, err := startingService(cmd, rf)
+	svc, notes, err := startingService(cmd, rf)
 	if err != nil {
 		return err
 	}
 	defer svc.Close()
-	defer printSkews()
+	defer notes.Print()
 
 	return svc.Start(cmd.Context(), pman.StartRequest{
 		IDOrName:  idOrName,

@@ -142,6 +142,20 @@ cleared when the command restarts and gone once it exits. Writing requires a
 running monitor and fails without one; reading a command that has none reports
 nothing rather than failing.
 
+## Healthchecks
+
+A command can carry a healthcheck: a probe argv that pman runs while the
+command runs. Each probe that passes or fails moves the health of the current
+run between `starting`, `healthy`, and `unhealthy`. A timer outside pman runs
+`pman healthcheck run` for the command every interval, and that pman process
+runs the probe, records the result, and carries out the on-failure action. The
+monitor runs no probe. The `healthcheck_scheduler` config file key chooses the
+timer driver: `systemd` (default) or `none`. The `--health-*` flags of
+[pman-create(1)](./pman-create.1.md) and the `healthcheck` key of
+[pman-compose(5)](./pman-compose.5.md) define a healthcheck.
+[pman-healthcheck-run(1)](./pman-healthcheck-run.1.md) describes the health
+model, the on-failure actions, and the timers.
+
 ## Storage And Runtime Directories
 
 `--data-dir` selects persistent state: command definitions, the state database,
@@ -185,7 +199,8 @@ it is not an overlay applied at process start.
 Lifecycle: [create](./pman-create.1.md), [run](./pman-run.1.md),
 [start](./pman-start.1.md), [stop](./pman-stop.1.md),
 [restart](./pman-restart.1.md), [rm](./pman-rm.1.md),
-[wait](./pman-wait.1.md), [signal](./pman-signal.1.md).
+[wait](./pman-wait.1.md), [signal](./pman-signal.1.md),
+[healthcheck](./pman-healthcheck-run.1.md) (subcommand: `run`).
 
 Interaction and observation: [attach](./pman-attach.1.md),
 [send-keys](./pman-send-keys.1.md),

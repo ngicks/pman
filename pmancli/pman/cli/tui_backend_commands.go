@@ -113,6 +113,7 @@ func commandInfos(entries []store.CommandEntry) []tui.CommandInfo {
 			LogDriver:   driver,
 			Tty:         tty,
 			ForceKilled: e.StateJSON != nil && e.StateJSON.ForceKilled,
+			Unhealthy:   e.Health != nil && e.Health.Status == model.HealthStatusUnhealthy,
 			ScaleIndex:  scaleIndex,
 			ScaleCount:  scaleCount,
 		})

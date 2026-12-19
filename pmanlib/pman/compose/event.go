@@ -30,8 +30,14 @@ const (
 	PhaseWaiting  Phase = "waiting"
 	// Terminal (start phase). PhaseExited is reported when a running command was
 	// awaited to completion (an after.Condition needed its terminal state).
-	PhaseRunning Phase = "running"
-	PhaseExited  Phase = "exited"
+	// PhaseHealthy and PhaseUnhealthy are reported when a running command was
+	// awaited to turn healthy (an after.Condition healthy needed it):
+	// PhaseHealthy once it is, PhaseUnhealthy with [Event.Err] when it turned
+	// unhealthy or its run ended first.
+	PhaseRunning   Phase = "running"
+	PhaseExited    Phase = "exited"
+	PhaseHealthy   Phase = "healthy"
+	PhaseUnhealthy Phase = "unhealthy"
 
 	// Transient (stop / down stop phase).
 	PhaseStopping Phase = "stopping"
@@ -92,7 +98,7 @@ func (p Phase) Terminal() bool {
 
 // Failed reports whether p is a terminal phase that represents a failure.
 func (p Phase) Failed() bool {
-	return p == PhaseFailed || p == PhaseError || p == PhaseHookFailed
+	return p == PhaseFailed || p == PhaseError || p == PhaseHookFailed || p == PhaseUnhealthy
 }
 
 // Event is one lifecycle state-transition emitted while an operation runs. The

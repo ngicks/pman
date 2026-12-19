@@ -2,6 +2,7 @@ package pman
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -38,12 +39,29 @@ const (
 	WaitConditionRunning  = model.EventTypeRunning
 	WaitConditionExited   = model.EventTypeExited
 	WaitConditionFailed   = model.EventTypeFailed
+	// WaitConditionHealthy is satisfied once the current run of a command
+	// with a healthcheck is healthy. It names a health status, not an event
+	// type.
+	WaitConditionHealthy model.EventType = "healthy"
 )
+
+// ErrUnhealthy reports a command that turned unhealthy while a wait for the
+// healthy condition waited for it.
+var ErrUnhealthy = errors.New("command is unhealthy")
+
+// ErrRunEnded reports a command whose run exited or failed while a wait for
+// the healthy condition waited for it.
+var ErrRunEnded = errors.New("command run ended")
 
 // Wait blocks until each target reaches req.Condition (default "stopped",
 // matching either EventTypeExited or EventTypeFailed), then returns one WaitResult
 // per target in argument order. A target removed from the store while we
-// poll is treated as terminal. With Ignore=true, targets that fail to
+// poll is treated as terminal.
+//
+// The "healthy" condition fails a target without a healthcheck at once with
+// [ErrNoHealthcheck], and a target that turns unhealthy or whose run ends
+// while waiting with [ErrUnhealthy] or [ErrRunEnded]. A target that has not
+// been started yet is waited for. With Ignore=true, targets that fail to
 // resolve are skipped silently instead of being reported.
 func (s *Service) Wait(ctx context.Context, req WaitRequest) ([]WaitResult, error) {
 	condition := req.Condition
@@ -75,7 +93,12 @@ func (s *Service) Wait(ctx context.Context, req WaitRequest) ([]WaitResult, erro
 			})
 			continue
 		}
-		exitCode, err := s.waitForCondition(ctx, st, id, condition, interval)
+		var exitCode *int
+		if condition == WaitConditionHealthy {
+			exitCode, err = s.waitForHealthy(ctx, st, id, interval)
+		} else {
+			exitCode, err = s.waitForCondition(ctx, st, id, condition, interval)
+		}
 		results = append(results, WaitResult{ID: id, ExitCode: exitCode, Err: err})
 	}
 	return results, nil
@@ -84,7 +107,8 @@ func (s *Service) Wait(ctx context.Context, req WaitRequest) ([]WaitResult, erro
 func validWaitCondition(c model.EventType) bool {
 	switch c {
 	case WaitConditionStopped, WaitConditionCreated, WaitConditionStarting,
-		WaitConditionRunning, WaitConditionExited, WaitConditionFailed:
+		WaitConditionRunning, WaitConditionExited, WaitConditionFailed,
+		WaitConditionHealthy:
 		return true
 	}
 	return false
@@ -150,6 +174,72 @@ func (s *Service) waitForCondition(
 				events = nil
 			}
 			lastExit = exitOfRecord(rec, lastExit)
+		}
+	}
+}
+
+// waitForHealthy blocks until the current run of id is healthy. Health
+// changes and run ends are both events of id, so the subscription wakes the
+// wait on either; the poll covers a missing event log.
+func (s *Service) waitForHealthy(
+	ctx context.Context,
+	st *store.Store,
+	id string,
+	interval time.Duration,
+) (*int, error) {
+	_, _, cfg, err := st.GetCommandConfig(id)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Healthcheck == nil {
+		return nil, fmt.Errorf("%s: %w", id, ErrNoHealthcheck)
+	}
+
+	var events <-chan eventlog.Record
+	if sub, err := s.Events(ctx, EventsRequest{
+		IDFilter: []string{id},
+	}); err == nil {
+		defer sub.Close()
+		events = sub.Records()
+	}
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		state, exitCode, stateJSON, err := s.commandState(ctx, st, id)
+		if final, removed := commandRemoved(err); removed {
+			if final != nil {
+				exitCode = final.ExitCode
+			}
+			return exitCode, fmt.Errorf("%s: %w", id, ErrRunEnded)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if state == model.EventTypeExited || state == model.EventTypeFailed {
+			return exitCode, fmt.Errorf("%s is %s: %w", id, state, ErrRunEnded)
+		}
+		health, err := commandHealth(ctx, st, id, cfg, state, stateJSON)
+		if err != nil {
+			return nil, err
+		}
+		if health != nil {
+			switch health.Status {
+			case model.HealthStatusHealthy:
+				return nil, nil
+			case model.HealthStatusUnhealthy:
+				return nil, fmt.Errorf("%s: %w", id, ErrUnhealthy)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-ticker.C:
+		case _, ok := <-events:
+			if !ok {
+				events = nil
+			}
 		}
 	}
 }

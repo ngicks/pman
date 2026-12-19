@@ -47,7 +47,11 @@ type CreateRequest struct {
 	// sends SIGKILL. Zero leaves it unset; a negative value is rejected.
 	StopTimeout time.Duration
 	// StopCommand is an argv run before the stop signal. Empty leaves it unset.
-	StopCommand     []string
+	StopCommand []string
+	// Healthcheck probes the running command. Nil probes nothing. A zero
+	// Interval, Timeout or Retries and an empty OnFailure take the defaults
+	// (see [model.DefaultHealthcheckInterval]); a negative value is rejected.
+	Healthcheck     *model.Healthcheck
 	AutoRemove      bool
 	Tty             bool
 	ScrollbackBytes int
@@ -269,6 +273,7 @@ func (s *Service) buildCommandConfig(req CreateRequest) *model.CommandConfig {
 		StopSignal:      stopSignal,
 		StopTimeout:     stopTimeout,
 		StopCommand:     stopCommand,
+		Healthcheck:     healthcheckWithDefaults(req.Healthcheck),
 		Tty:             req.Tty,
 		ScrollbackBytes: scrollbackBytes,
 		LogDriver:       logDriver,
@@ -282,4 +287,27 @@ func (s *Service) buildCommandConfig(req CreateRequest) *model.CommandConfig {
 			EnvAliases: maps.Clone(req.LifecycleContext.EnvAliases),
 		},
 	}
+}
+
+// healthcheckWithDefaults returns a copy of hc with the fields left unset
+// filled with their defaults.
+func healthcheckWithDefaults(hc *model.Healthcheck) *model.Healthcheck {
+	if hc == nil {
+		return nil
+	}
+	out := *hc
+	out.Test = slices.Clone(hc.Test)
+	if out.Interval == 0 {
+		out.Interval = model.Duration(model.DefaultHealthcheckInterval)
+	}
+	if out.Timeout == 0 {
+		out.Timeout = model.Duration(model.DefaultHealthcheckTimeout)
+	}
+	if out.Retries == 0 {
+		out.Retries = model.DefaultHealthcheckRetries
+	}
+	if out.OnFailure == "" {
+		out.OnFailure = model.HealthOnFailureNone
+	}
+	return &out
 }

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"gotest.tools/v3/assert"
+
 	"github.com/ngicks/pman/pmanlib/pman"
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 )
@@ -365,12 +367,14 @@ func TestProgressMarkerByCategory(t *testing.T) {
 		compose.PhaseRecreated: "◌",
 		compose.PhaseUnchanged: "◌",
 		compose.PhaseRunning:   "●", // running
+		compose.PhaseHealthy:   "●",
 		compose.PhaseExited:    "✔", // completed
 		compose.PhaseStopped:   "✔",
 		compose.PhaseRemoved:   "✔",
 		compose.PhaseSkipped:   "⊘", // skipped
 		compose.PhaseError:     "✘", // failed
 		compose.PhaseFailed:    "✘",
+		compose.PhaseUnhealthy: "✘",
 	}
 	for phase, want := range cases {
 		if got := progressMarker(phase, 0); !strings.Contains(got, want) {
@@ -510,4 +514,27 @@ func splitNonEmptyLines(s string) []string {
 		}
 	}
 	return out
+}
+
+// A line printed while the block is on screen goes above it, and the block is
+// drawn again below the line.
+func TestTTYReporterInterrupt(t *testing.T) {
+	var out bytes.Buffer
+	r := newTTYReporter(&out)
+	// Settled phases keep the spinner from repainting during the test.
+	r.Report(compose.Event{Command: "db", Phase: compose.PhaseRunning})
+	r.Report(compose.Event{Command: "api", Phase: compose.PhaseRunning})
+	out.Reset()
+
+	r.Interrupt(func() { out.WriteString("warning: x\n") })
+
+	got := out.String()
+	assert.Assert(t, strings.HasPrefix(got, "\x1b[1A\r\x1b[Jwarning: x\n\r\x1b[2K"), "%q", got)
+	assert.Assert(t, !strings.Contains(got[len("\x1b[1A"):], "\x1b[1A"), "%q", got)
+	assert.Assert(t, strings.Contains(got, "db") && strings.Contains(got, "api"), "%q", got)
+	assert.NilError(t, r.Close())
+
+	out.Reset()
+	r.Interrupt(func() { out.WriteString("warning: y\n") })
+	assert.Equal(t, out.String(), "warning: y\n")
 }

@@ -1077,6 +1077,40 @@ func TestCommandRowMarksForcedKill(t *testing.T) {
 	}
 }
 
+// TestCommandRowMarksUnhealthy is the word a running row adds when the
+// healthcheck of its run found it unhealthy.
+func TestCommandRowMarksUnhealthy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		c    core.CommandRow
+		want bool
+	}{
+		{
+			name: "an unhealthy run",
+			c:    core.CommandRow{State: model.EventTypeRunning, Unhealthy: true},
+			want: true,
+		},
+		{
+			name: "a healthy run",
+			c:    core.CommandRow{State: model.EventTypeRunning},
+		},
+		{
+			name: "an action in flight",
+			c: core.CommandRow{
+				State: model.EventTypeRunning, Unhealthy: true, Pending: "stopping",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.c.ID, tc.c.Name = "1", "web"
+			line := rowLine(t, rowSeed(tc.c), "web", 80)
+			if got := strings.Contains(line, rowSep+unhealthyMark); got != tc.want {
+				t.Errorf("row carries %q: %v, want %v: %q", unhealthyMark, got, tc.want, line)
+			}
+		})
+	}
+}
+
 // TestCommandRowKeepsDetailWithoutTheStatusWord is what survived the status word
 // the row no longer spends a column on: the name's color says what the command
 // reported, so the row keeps only the words the command chose itself — its title

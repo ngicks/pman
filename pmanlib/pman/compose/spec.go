@@ -64,15 +64,18 @@ const (
 	ConditionCompleted             AfterCondition = "completed"
 	ConditionRunning               AfterCondition = "running"
 	ConditionCompletedSuccessfully AfterCondition = "completed_successfully"
+	// ConditionHealthy is satisfied once every replica of the dependency is
+	// healthy. The dependency must have a healthcheck.
+	ConditionHealthy AfterCondition = "healthy"
 )
 
 func (c AfterCondition) Validate() error {
 	switch c {
-	case ConditionCompleted, ConditionRunning, ConditionCompletedSuccessfully:
+	case ConditionCompleted, ConditionRunning, ConditionCompletedSuccessfully, ConditionHealthy:
 		return nil
 	default:
 		return fmt.Errorf(
-			"unknown condition %q (allowed: completed, running, completed_successfully)",
+			"unknown condition %q (allowed: completed, running, completed_successfully, healthy)",
 			c,
 		)
 	}
@@ -121,6 +124,7 @@ type RawCommand struct {
 	StopSignal      string               `yaml:"stop_signal" json:"stop_signal"`
 	StopGracePeriod string               `yaml:"stop_grace_period" json:"stop_grace_period"`
 	Stop            *RawStopCommand      `yaml:"stop" json:"stop"`
+	Healthcheck     *RawHealthcheck      `yaml:"healthcheck" json:"healthcheck"`
 	Tty             bool                 `yaml:"tty" json:"tty"`
 	ScrollbackBytes int                  `yaml:"scrollback_bytes" json:"scrollback_bytes"`
 	LogDriver       string               `yaml:"log_driver" json:"log_driver"`
@@ -167,6 +171,52 @@ func (s *RawStopCommand) UnmarshalYAML(node *yaml.Node) error {
 		return nil
 	default:
 		return fmt.Errorf("line %d: stop must be an argv list or a mapping with args", node.Line)
+	}
+}
+
+// RawHealthcheck is the raw YAML shape of a command's healthcheck: field.
+// Durations are integer seconds or Go durations.
+type RawHealthcheck struct {
+	Test RawHealthcheckTest `yaml:"test" json:"test"`
+	// Interval also accepts "disable", which keeps the probe off any timer.
+	Interval    string `yaml:"interval" json:"interval"`
+	Timeout     string `yaml:"timeout" json:"timeout"`
+	StartPeriod string `yaml:"start_period" json:"start_period"`
+	// Retries is a pointer so an explicit 0 is told apart from absence and
+	// rejected instead of taking the default.
+	Retries   *int   `yaml:"retries" json:"retries"`
+	OnFailure string `yaml:"on_failure" json:"on_failure"`
+	// Disable turns the healthcheck off, as test: ["NONE"] does.
+	Disable bool `yaml:"disable" json:"disable"`
+	// Unknown captures unrecognized keys so Normalize can warn about them.
+	Unknown map[string]any `yaml:",inline" json:"-"`
+}
+
+// RawHealthcheckTest is the test: of a [RawHealthcheck]. A list starts with
+// "CMD", "CMD-SHELL" or "NONE"; see [RawHealthcheckTest.UnmarshalYAML] for the
+// string form.
+type RawHealthcheckTest []string
+
+// UnmarshalYAML accepts a sequence as it is and a plain string as the shell
+// form: s decodes as ["CMD-SHELL", s].
+func (t *RawHealthcheckTest) UnmarshalYAML(node *yaml.Node) error {
+	switch node.Kind {
+	case yaml.SequenceNode:
+		var test []string
+		if err := node.Decode(&test); err != nil {
+			return err
+		}
+		*t = test
+		return nil
+	case yaml.ScalarNode:
+		var s string
+		if err := node.Decode(&s); err != nil {
+			return err
+		}
+		*t = RawHealthcheckTest{healthcheckTestShell, s}
+		return nil
+	default:
+		return fmt.Errorf("line %d: healthcheck test must be a list or a string", node.Line)
 	}
 }
 
@@ -246,7 +296,11 @@ type Command struct {
 	// StopGracePeriod is the parsed stop_grace_period. Zero means unset.
 	StopGracePeriod time.Duration
 	// Stop is the stop: argv with its args interpolated. Nil means unset.
-	Stop            []string
+	Stop []string
+	// Healthcheck is the probe with its test resolved to an argv and its
+	// test interpolated. Nil means no healthcheck. Fields the author left
+	// unset stay zero; pman fills the defaults at create.
+	Healthcheck     *model.Healthcheck
 	Tty             bool
 	ScrollbackBytes int
 	LogDriver       logdriver.LogDriver

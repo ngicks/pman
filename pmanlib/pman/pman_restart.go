@@ -30,6 +30,8 @@ type RestartResult struct {
 	FailedReleases []lifecycle.FailedRelease
 }
 
+// Restart restarts each target. A target with a healthcheck keeps its
+// healthcheck timer across the restart.
 func (s *Service) Restart(ctx context.Context, req RestartRequest) ([]RestartResult, error) {
 	if err := checkStopTimeout(req.Timeout); err != nil {
 		return nil, err

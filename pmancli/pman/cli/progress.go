@@ -59,6 +59,12 @@ type ComposeProgress interface {
 	Close() error
 }
 
+// interruptible is a progress display that draws in place, and so needs to
+// get out of the way of a line printed while it runs.
+type interruptible interface {
+	Interrupt(write func())
+}
+
 // NewComposeProgress builds a progress reporter for op, the compose verb it
 // reports ("up", "create", "restart", ...), choosing the renderer from mode
 // and, for ProgressAuto, whether out is a terminal.

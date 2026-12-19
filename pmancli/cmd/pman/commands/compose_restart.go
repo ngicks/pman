@@ -55,17 +55,18 @@ func runComposeRestart(
 		return err
 	}
 
-	svc, printSkews, err := startingService(cmd, rf)
+	svc, notes, err := startingService(cmd, rf)
 	if err != nil {
 		return err
 	}
 	defer svc.Close()
-	defer printSkews()
+	defer notes.Print()
 
 	prog, err := resolveComposeProgress(cmd, progress, "restart")
 	if err != nil {
 		return err
 	}
+	notes.Above(prog)
 	defer prog.Close()
 
 	result, err := compose.NewService(svc, compose.WithReporter(prog), parallel).Restart(

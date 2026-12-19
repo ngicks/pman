@@ -261,6 +261,7 @@ var waitConditionCompletions = cobra.FixedCompletions(
 		string(model.EventTypeRunning),
 		string(model.EventTypeExited),
 		string(model.EventTypeFailed),
+		string(pman.WaitConditionHealthy),
 	},
 	cobra.ShellCompDirectiveNoFileComp,
 )

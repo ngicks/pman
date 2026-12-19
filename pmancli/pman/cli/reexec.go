@@ -3,21 +3,24 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/ngicks/pman/common/config"
 )
 
 // ReexecArgv returns the builders with which pmanlib re-executes this binary:
-// the attach, logs and tui widget commands a multiplexer pane runs, and the
-// cleanup command pmon runs when a monitor exits. The wiring
+// the attach, logs and tui widget commands a multiplexer pane runs, the
+// cleanup command pmon runs when a monitor exits, and the healthcheck command a
+// healthcheck timer runs. The wiring
 // layer stores the result on [config.Config.Reexec] right after loading the
 // configuration.
 func ReexecArgv() config.ReexecArgv {
 	return config.ReexecArgv{
-		Cleanup: cleanupArgv,
-		Attach:  attachPaneArgv,
-		Logs:    logsPaneArgv,
-		Widget:  widgetPaneArgv,
+		Cleanup:     cleanupArgv,
+		Healthcheck: healthcheckArgv,
+		Attach:      attachPaneArgv,
+		Logs:        logsPaneArgv,
+		Widget:      widgetPaneArgv,
 	}
 }
 
@@ -27,16 +30,50 @@ func ReexecArgv() config.ReexecArgv {
 // from, so --config travels too: without it the cleanup could resolve another
 // store.
 func cleanupArgv(cfg config.Config, id string) ([]string, error) {
+	argv, err := detachedArgvPrefix(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return append(argv, "__cleanup", "--id", id), nil
+}
+
+// healthcheckArgv is
+// `pman [--config C] [--data-dir D] [--runtime-dir R] healthcheck run <id>`.
+// A timer runs it far from this process, with only part of its environment,
+// so it carries the same flags as cleanupArgv.
+func healthcheckArgv(cfg config.Config, id string) ([]string, error) {
+	argv, err := detachedArgvPrefix(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return append(argv, "healthcheck", "run", id), nil
+}
+
+// detachedArgvPrefix is paneArgvPrefix with --config, for a command another
+// process runs with an environment and a working directory of its own.
+//
+// The config file comes from --config, else from $PMAN_CONF. Either may be
+// relative to the working directory of this process, so --config carries the
+// absolute path. A config file from the default location is left to the
+// HOME and XDG_CONFIG_HOME of the other process.
+func detachedArgvPrefix(cfg config.Config) ([]string, error) {
 	prefix, err := paneArgvPrefix(cfg)
 	if err != nil {
 		return nil, err
 	}
 	argv := []string{prefix[0]}
-	if cfg.ConfigPath != "" {
-		argv = append(argv, "--config", cfg.ConfigPath)
+	path := cfg.ConfigPath
+	if path == "" {
+		path = os.Getenv(config.ENV_PMAN_CONF)
 	}
-	argv = append(argv, prefix[1:]...)
-	return append(argv, "__cleanup", "--id", id), nil
+	if path != "" {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, fmt.Errorf("resolve config path: %w", err)
+		}
+		argv = append(argv, "--config", abs)
+	}
+	return append(argv, prefix[1:]...), nil
 }
 
 // attachPaneArgv is `pman [--data-dir D] [--runtime-dir R] attach <id>`.

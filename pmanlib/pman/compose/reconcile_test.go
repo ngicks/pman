@@ -2,11 +2,13 @@ package compose
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
 
 	"github.com/ngicks/pman/common/model"
+	"github.com/ngicks/pman/pmanlib/pman/store"
 )
 
 // fullClosure marks every command in the spec as in-closure.
@@ -139,5 +141,149 @@ func TestWalkDownClosureExcludesUntargetedCommands(t *testing.T) {
 	if g.Vertices["worker"].Err != nil {
 		t.Fatalf("worker should be satisfied by api's running snapshot, got %v",
 			g.Vertices["worker"].Err)
+	}
+}
+
+// healthSnapshot is the snapshot of a single replica in state whose current
+// run has health status (none when status is empty).
+func healthSnapshot(state model.EventType, status model.HealthStatus) commandSnapshot {
+	entry := store.CommandEntry{State: state}
+	if status != "" {
+		entry.Health = &model.HealthState{Status: status}
+	}
+	return commandSnapshot{
+		Instances: []instanceSnapshot{{ScaleIndex: 1, State: state, Entry: entry}},
+		State:     state,
+	}
+}
+
+func TestWalkDownHealthyOutOfClosure(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		snap    commandSnapshot
+		blocked bool
+	}{
+		{
+			name: "healthy",
+			snap: healthSnapshot(model.EventTypeRunning, model.HealthStatusHealthy),
+		},
+		{
+			name:    "starting",
+			snap:    healthSnapshot(model.EventTypeRunning, model.HealthStatusStarting),
+			blocked: true,
+		},
+		{
+			name:    "unhealthy",
+			snap:    healthSnapshot(model.EventTypeRunning, model.HealthStatusUnhealthy),
+			blocked: true,
+		},
+		{
+			name:    "not running",
+			snap:    healthSnapshot(model.EventTypeExited, ""),
+			blocked: true,
+		},
+		{name: "absent", snap: commandSnapshot{}, blocked: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := reconcileSpec(
+				reconcileCmd("api"),
+				reconcileCmd("worker", AfterSpec{Name: "api", Condition: ConditionHealthy}),
+			)
+			closure := map[string]struct{}{"worker": {}}
+			g := buildReconcileGraph(
+				spec, map[string]commandSnapshot{"api": tc.snap}, closure, nil)
+
+			var (
+				mu    sync.Mutex
+				order []string
+			)
+			g.walk(context.Background(), walkFromBegin, 4, recordOrder(&mu, &order))
+
+			worker := g.Vertices["worker"]
+			if !tc.blocked {
+				if worker.Err != nil || !slices.Equal(order, []string{"worker"}) {
+					t.Fatalf("worker should start on a healthy api, got order %v err %v",
+						order, worker.Err)
+				}
+				return
+			}
+			if len(order) != 0 || !worker.Blocked {
+				t.Fatalf("worker should be blocked, got order %v", order)
+			}
+			want := `dependency "api" is not healthy and is outside the reconciliation set`
+			if worker.Err == nil || worker.Err.Error() != want {
+				t.Fatalf("worker error = %v, want %q", worker.Err, want)
+			}
+		})
+	}
+}
+
+func TestWalkDownHealthyInClosure(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		res     actionResult
+		wantErr string
+	}{
+		{
+			name: "healthy",
+			res:  actionResult{State: model.EventTypeRunning, Healthy: true},
+		},
+		{
+			name: "unhealthy",
+			res: actionResult{
+				State:     model.EventTypeRunning,
+				HealthErr: errors.New("command is unhealthy"),
+			},
+			wantErr: `dependency "api" did not become healthy: command is unhealthy`,
+		},
+		{
+			name:    "not awaited",
+			res:     actionResult{State: model.EventTypeRunning},
+			wantErr: `dependency "api" was not observed healthy`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := reconcileSpec(
+				reconcileCmd("api"),
+				reconcileCmd("worker", AfterSpec{Name: "api", Condition: ConditionHealthy}),
+			)
+			g := buildReconcileGraph(spec, nil, fullClosure(spec), nil)
+			if !g.anyDependentNeedsHealthy("api") || g.anyDependentNeedsCompletion("api") {
+				t.Fatal("api should be awaited for health and not for completion")
+			}
+
+			var (
+				mu    sync.Mutex
+				order []string
+			)
+			g.walk(context.Background(), walkFromBegin, 4,
+				func(_ context.Context, _ *reconcileGraph, v *graphVertex) actionResult {
+					mu.Lock()
+					order = append(order, string(v.ID))
+					mu.Unlock()
+					if v.ID == "api" {
+						return tc.res
+					}
+					return actionResult{State: model.EventTypeRunning}
+				})
+
+			worker := g.Vertices["worker"]
+			if g.Vertices["api"].Err != nil {
+				t.Fatalf("a failed health wait must not fail api: %v", g.Vertices["api"].Err)
+			}
+			if tc.wantErr == "" {
+				if worker.Err != nil || !slices.Equal(order, []string{"api", "worker"}) {
+					t.Fatalf("worker should start after api, got order %v err %v",
+						order, worker.Err)
+				}
+				return
+			}
+			if !slices.Equal(order, []string{"api"}) {
+				t.Fatalf("worker must not start, got order %v", order)
+			}
+			if worker.Err == nil || worker.Err.Error() != tc.wantErr {
+				t.Fatalf("worker error = %v, want %q", worker.Err, tc.wantErr)
+			}
+		})
 	}
 }

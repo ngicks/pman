@@ -40,6 +40,9 @@ const (
 	EventTypeStopped EventType = "stopped"
 	// EventTypeSignaled is published when a raw signal is sent.
 	EventTypeSignaled EventType = "signaled"
+	// EventTypeHealthStatus is published when the health status of a command
+	// changes. Its attrs carry "health_status" and "failing_streak".
+	EventTypeHealthStatus EventType = "health_status"
 	// EventTypeRotation is the on-disk event log rotation marker. Readers
 	// consume it internally and do not surface it to subscribers.
 	EventTypeRotation EventType = "_rotation"
@@ -51,7 +54,8 @@ func IsEventType(s string) bool {
 	case EventTypeCreated, EventTypeRemoved,
 		EventTypeStarting, EventTypeRunning,
 		EventTypeExited, EventTypeFailed,
-		EventTypeStopped, EventTypeSignaled:
+		EventTypeStopped, EventTypeSignaled,
+		EventTypeHealthStatus:
 		return true
 	}
 	return false

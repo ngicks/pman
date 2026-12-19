@@ -57,13 +57,16 @@ type CommandStatus struct {
 	Intermediate string `json:",omitzero"`
 	// Owner is the pman command name of the replica an intermediate belongs
 	// to.
-	Owner      string `json:",omitzero"`
-	State      model.EventType
-	ExitCode   *int     `json:",omitzero"`
-	Argv       []string `json:",omitzero"`
-	Title      string   `json:",omitzero"`
-	Status     string   `json:",omitzero"`
-	Detail     string   `json:",omitzero"`
+	Owner string `json:",omitzero"`
+	State model.EventType
+	// Health is the health status of the current run. It is empty for a
+	// command without a healthcheck or one that is not running.
+	Health     model.HealthStatus `json:",omitzero"`
+	ExitCode   *int               `json:",omitzero"`
+	Argv       []string           `json:",omitzero"`
+	Title      string             `json:",omitzero"`
+	Status     string             `json:",omitzero"`
+	Detail     string             `json:",omitzero"`
 	BellUnread bool
 }
 
@@ -259,6 +262,7 @@ func commandStatus(entry pmanEntry, command string, rs pman.RuntimeState) Comman
 		ID:         entry.ID,
 		Name:       entry.Name,
 		State:      entry.State,
+		Health:     entryHealthStatus(entry),
 		ExitCode:   entry.ExitCode,
 		Argv:       slices.Clone(entry.ConfigJSON.Argv),
 		Title:      rs.Title,
@@ -266,6 +270,15 @@ func commandStatus(entry pmanEntry, command string, rs pman.RuntimeState) Comman
 		Detail:     rs.Detail,
 		BellUnread: rs.BellUnread,
 	}
+}
+
+// entryHealthStatus returns the health status of entry's current run, or empty
+// when it has none.
+func entryHealthStatus(entry pmanEntry) model.HealthStatus {
+	if entry.Health == nil {
+		return ""
+	}
+	return entry.Health.Status
 }
 
 // ownedIntermediate is an intermediate together with the replica it belongs

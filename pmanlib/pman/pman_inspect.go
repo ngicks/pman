@@ -26,6 +26,9 @@ type InspectOutput struct {
 	ExitHistory []store.ExitRecord `json:",omitzero"`
 	ConfigPath  string             `json:",omitzero"`
 	LiveStatus  *LiveStatusInfo    `json:",omitzero"`
+	// Health is the health of the current run. It is nil for a command
+	// without a healthcheck or that is not running.
+	Health *model.HealthState `json:",omitzero"`
 }
 
 // LiveStatusInfo is the live status from the monitor's status call: the
@@ -56,6 +59,10 @@ func (s *Service) Inspect(ctx context.Context, idOrName string) (*InspectOutput,
 		return nil, fmt.Errorf("get state: %w", err)
 	}
 	exitHistory, _ := st.GetExitHistory(id)
+	health, err := commandHealth(ctx, st, id, cfg, state, stateJSON)
+	if err != nil {
+		return nil, fmt.Errorf("get health: %w", err)
+	}
 
 	out := &InspectOutput{
 		ID:          id,
@@ -66,6 +73,7 @@ func (s *Service) Inspect(ctx context.Context, idOrName string) (*InspectOutput,
 		StateJSON:   stateJSON,
 		ExitHistory: exitHistory,
 		ConfigPath:  store.CommandConfigPath(cfg.CommandDir),
+		Health:      health,
 	}
 
 	if stateJSON.SocketPath != "" {

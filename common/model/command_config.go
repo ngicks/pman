@@ -30,7 +30,9 @@ type CommandConfig struct {
 	// stop signal before it sends SIGKILL. Nil leaves the stop's own default.
 	StopTimeout *Duration `json:"stop_timeout,omitzero"`
 	// StopCommand is run before the stop signal is sent. Nil runs nothing.
-	StopCommand     *StopCommand        `json:"stop_command,omitzero"`
+	StopCommand *StopCommand `json:"stop_command,omitzero"`
+	// Healthcheck probes the running command. Nil probes nothing.
+	Healthcheck     *Healthcheck        `json:"healthcheck,omitzero"`
 	Tty             bool                `json:"tty"`
 	ScrollbackBytes int                 `json:"scrollback_bytes"`
 	LogDriver       logdriver.LogDriver `json:"log_driver"`
@@ -112,6 +114,11 @@ func (c *CommandConfig) ValidateCreate() error {
 	}
 	if c.StopCommand != nil && (len(c.StopCommand.Args) == 0 || c.StopCommand.Args[0] == "") {
 		return errors.New("command config: stop_command needs a program name")
+	}
+	if c.Healthcheck != nil {
+		if err := c.Healthcheck.Validate(); err != nil {
+			return fmt.Errorf("command config: %w", err)
+		}
 	}
 	if c.ScrollbackBytes <= 0 {
 		return fmt.Errorf(

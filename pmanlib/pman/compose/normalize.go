@@ -308,6 +308,12 @@ func Normalize(
 			return ComposeSpec{}, fmt.Errorf("command %q: %w", name, err)
 		}
 
+		healthcheck, err := normalizeHealthcheck(
+			ctx, project, name, cmd.Healthcheck, finalLookup)
+		if err != nil {
+			return ComposeSpec{}, fmt.Errorf("command %q: %w", name, err)
+		}
+
 		nc := Command{
 			Name:            name,
 			Dir:             cmdDir,
@@ -321,6 +327,7 @@ func Normalize(
 			StopSignal:      cmd.StopSignal,
 			StopGracePeriod: stopGracePeriod,
 			Stop:            stop,
+			Healthcheck:     healthcheck,
 			Tty:             cmd.Tty,
 			ScrollbackBytes: cmd.ScrollbackBytes,
 			LogDriver:       logdriver.LogDriver(cmd.LogDriver),
@@ -337,6 +344,9 @@ func Normalize(
 	}
 
 	if err := ValidateDAG(normalized); err != nil {
+		return ComposeSpec{}, err
+	}
+	if err := validateHealthyConditions(normalized); err != nil {
 		return ComposeSpec{}, err
 	}
 

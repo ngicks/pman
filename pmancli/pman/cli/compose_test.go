@@ -32,6 +32,7 @@ func TestRenderComposePsRuntimeColumns(t *testing.T) {
 			Status:     pman.ReportedStatusWorking,
 			Detail:     "building",
 			BellUnread: true,
+			Health:     model.HealthStatusHealthy,
 		},
 		{
 			Command: "worker",
@@ -49,15 +50,15 @@ func TestRenderComposePsRuntimeColumns(t *testing.T) {
 	assert.Equal(t, len(lines), 3, "output = %q", out.String())
 	assert.DeepEqual(t, strings.Fields(lines[0]), []string{
 		"COMMAND", "ID", "NAME", "KIND", "OWNER", "STATE", "EXIT", "CODE",
-		"STATUS", "BELL", "DETAIL", "TITLE", "ARGV",
+		"HEALTH", "STATUS", "BELL", "DETAIL", "TITLE", "ARGV",
 	})
 	assert.DeepEqual(t, strings.Fields(lines[1]), []string{
 		"api", "id-api", "proj-api-1", "-", "-", "running", "-",
-		"working", "*", "building", "api-server", "/bin/api",
+		"healthy", "working", "*", "building", "api-server", "/bin/api",
 	})
 	assert.DeepEqual(t, strings.Fields(lines[2]), []string{
 		"worker", "id-worker", "proj-worker-1", "-", "-", "exited",
-		"-", "-", "-", "-", "-", "/bin/worker",
+		"-", "-", "-", "-", "-", "-", "/bin/worker",
 	})
 
 	out.Reset()

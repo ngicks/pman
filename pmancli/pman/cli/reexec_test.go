@@ -3,6 +3,7 @@ package cli_test
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"gotest.tools/v3/assert"
@@ -43,6 +44,7 @@ func TestReexecArgvPanes(t *testing.T) {
 }
 
 func TestReexecArgvCleanup(t *testing.T) {
+	t.Setenv(config.ENV_PMAN_CONF, "")
 	exe := testExecutable(t)
 	cfg := config.Config{
 		DataDir:    "/data",
@@ -61,12 +63,62 @@ func TestReexecArgvCleanup(t *testing.T) {
 		"__cleanup", "--id", "abc",
 	})
 
-	// --config is forwarded only when the user passed it.
+	// Without --config and $PMAN_CONF, the default location needs no flag.
 	cfg.ConfigPath = ""
 	argv, err = cfg.CleanupArgv("abc")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, argv,
 		[]string{exe, "--data-dir", "/data", "--runtime-dir", "/run", "__cleanup", "--id", "abc"})
+}
+
+func TestReexecArgvHealthcheck(t *testing.T) {
+	t.Setenv(config.ENV_PMAN_CONF, "")
+	exe := testExecutable(t)
+	cfg := config.Config{
+		DataDir:    "/data",
+		RuntimeDir: "/run",
+		ConfigPath: "/etc/pman.json",
+		Reexec:     cli.ReexecArgv(),
+	}
+
+	argv, err := cfg.HealthcheckArgv("abc")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv, []string{
+		exe,
+		"--config", "/etc/pman.json",
+		"--data-dir", "/data",
+		"--runtime-dir", "/run",
+		"healthcheck", "run", "abc",
+	})
+
+	cfg.ConfigPath = ""
+	argv, err = cfg.HealthcheckArgv("abc")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv,
+		[]string{exe, "--data-dir", "/data", "--runtime-dir", "/run", "healthcheck", "run", "abc"})
+}
+
+// A timer runs in a working directory of its own, so a relative config path,
+// from --config or from $PMAN_CONF, reaches it as an absolute --config.
+func TestReexecArgvHealthcheckAbsoluteConfig(t *testing.T) {
+	exe := testExecutable(t)
+	wd, err := os.Getwd()
+	assert.NilError(t, err)
+	want := []string{
+		exe, "--config", filepath.Join(wd, "conf", "pman.json"),
+		"healthcheck", "run", "abc",
+	}
+
+	t.Setenv(config.ENV_PMAN_CONF, "")
+	argv, err := config.Config{ConfigPath: "conf/pman.json", Reexec: cli.ReexecArgv()}.
+		HealthcheckArgv("abc")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv, want)
+
+	t.Setenv(config.ENV_PMAN_CONF, "conf/pman.json")
+	argv, err = config.Config{Reexec: cli.ReexecArgv()}.HealthcheckArgv("abc")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv, want)
 }
 
 func TestReexecArgvWidget(t *testing.T) {

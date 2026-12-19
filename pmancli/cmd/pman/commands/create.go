@@ -32,6 +32,18 @@ type createFlags struct {
 	LogOpts         []string
 	Replace         bool
 	LifecycleHooks  string
+	Health          healthFlags
+}
+
+// healthFlags are the healthcheck flags of create and run.
+type healthFlags struct {
+	Cmd         string
+	Interval    string
+	Timeout     string
+	Retries     int
+	StartPeriod string
+	OnFailure   string
+	None        bool
 }
 
 func bindCreateFlags(cmd *cobra.Command, f *createFlags) {
@@ -104,7 +116,53 @@ func bindCreateFlags(cmd *cobra.Command, f *createFlags) {
 			"file (- for stdin), in the syntax of a compose command's hooks: list",
 	)
 
+	flags.StringVar(
+		&f.Health.Cmd,
+		"health-cmd",
+		"",
+		"Healthcheck probe: a JSON array is the argv; any other string runs as sh -c STRING",
+	)
+	flags.StringVar(
+		&f.Health.Interval,
+		"health-interval",
+		"",
+		"Time between two probes, as integer seconds or a duration like 1m30s, "+
+			"or disable to run no timer (default 30s)",
+	)
+	flags.StringVar(
+		&f.Health.Timeout,
+		"health-timeout",
+		"",
+		"Time a probe may run before it counts as failed (default 30s)",
+	)
+	flags.IntVar(
+		&f.Health.Retries,
+		"health-retries",
+		0,
+		"Consecutive failed probes that make the command unhealthy (default 3)",
+	)
+	flags.StringVar(
+		&f.Health.StartPeriod,
+		"health-start-period",
+		"",
+		"Time after the start during which a failed probe of a starting command "+
+			"does not count (default 0)",
+	)
+	flags.StringVar(
+		&f.Health.OnFailure,
+		"health-on-failure",
+		"",
+		"Action on a command that turns unhealthy: none, kill, stop, restart (default none)",
+	)
+	flags.BoolVar(
+		&f.Health.None,
+		"no-healthcheck",
+		false,
+		"Create the command without a healthcheck",
+	)
+
 	_ = cmd.RegisterFlagCompletionFunc("restart", restartPolicyCompletions)
+	_ = cmd.RegisterFlagCompletionFunc("health-on-failure", healthOnFailureCompletions)
 	_ = cmd.RegisterFlagCompletionFunc("stop-signal", signalCompletions)
 	_ = cmd.RegisterFlagCompletionFunc("log-driver", logDriverCompletions)
 }
@@ -185,6 +243,11 @@ func doCreate(
 		}
 	}
 
+	healthcheck, err := parseHealthFlags(cmd.Flags(), flags.Health)
+	if err != nil {
+		return "", "", err
+	}
+
 	var lifecycleHooks []model.LifecycleHook
 	if flags.LifecycleHooks != "" {
 		lifecycleHooks, err = cli.ReadLifecycleHooksFile(
@@ -205,6 +268,7 @@ func doCreate(
 		MaxRetries:      maxRetries,
 		StopSignal:      flags.StopSignal,
 		StopTimeout:     stopTimeout,
+		Healthcheck:     healthcheck,
 		AutoRemove:      flags.Rm,
 		Tty:             flags.Tty,
 		ScrollbackBytes: flags.ScrollbackBytes,

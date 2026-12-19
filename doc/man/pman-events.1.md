@@ -17,7 +17,9 @@ following without time bounds, historical records are skipped so the stream
 begins at the current end of the log.
 
 Event types include command lifecycle states such as `created`, `starting`,
-`running`, `exited`, and `failed`.
+`running`, `exited`, and `failed`. A `health_status` event records a change of
+the health status of a command with a healthcheck (see
+[pman-healthcheck-run(1)](./pman-healthcheck-run.1.md)).
 
 JSON or templates are the stable formats for scripted consumption.
 
@@ -37,6 +39,10 @@ when the event has nothing extra to report.
   run is still waiting out its timeout.
 - `restart_count`: the decimal restart counter. It appears on the `starting`
   event of a restart, never on the first start.
+- `health_status`: the new health status, `healthy` or `unhealthy`. It appears
+  on `health_status` events.
+- `failing_streak`: the decimal count of consecutive failed probes. It appears
+  on `health_status` events.
 
 Three attributes describe an anomaly at the end of a run. They appear on the
 run's terminal `exited` or `failed` event and are absent when nothing went
@@ -74,6 +80,7 @@ command's `warnings`.
 pman events
 pman events --no-follow --since -1h --type failed
 pman events --id COMMAND_ID --format json
+pman events --type health_status
 ```
 
 ## See Also

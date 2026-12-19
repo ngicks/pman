@@ -88,7 +88,7 @@ func stripScaleIndexSuffix(instanceName string, scaleIndex int) string {
 //   - reserved compose labels (added at plan time)
 //
 // Fields added after the format was first used are omitted when unset
-// (stop_grace_period, stop), so a command that sets none of them keeps the hash
+// (stop_grace_period, stop, healthcheck), so a command that sets none of them keeps the hash
 // it had before they existed and is not recreated.
 type hashCanonical struct {
 	Name            string            `json:"name"`
@@ -102,6 +102,7 @@ type hashCanonical struct {
 	StopSignal      string            `json:"stop_signal"`
 	StopGracePeriod time.Duration     `json:"stop_grace_period,omitzero"`
 	Stop            []string          `json:"stop,omitzero"`
+	Healthcheck     *hashHealthcheck  `json:"healthcheck,omitzero"`
 	Tty             bool              `json:"tty"`
 	ScrollbackBytes int               `json:"scrollback_bytes"`
 	LogDriver       string            `json:"log_driver"`
@@ -111,6 +112,18 @@ type hashCanonical struct {
 	// Hooks keeps declaration order, so reordering the hooks: list counts as a
 	// config change, as reordering args does.
 	Hooks []hashLifecycleHook `json:"hooks,omitzero"`
+}
+
+// hashHealthcheck mirrors [model.Healthcheck] field by field, so a change to
+// the model's JSON shape cannot move the digest by itself.
+type hashHealthcheck struct {
+	Test        []string      `json:"test"`
+	Interval    time.Duration `json:"interval,omitzero"`
+	Timeout     time.Duration `json:"timeout,omitzero"`
+	StartPeriod time.Duration `json:"start_period,omitzero"`
+	Retries     int           `json:"retries,omitzero"`
+	OnFailure   string        `json:"on_failure,omitzero"`
+	NoTimer     bool          `json:"no_timer,omitzero"`
 }
 
 type hashAfterSpec struct {
@@ -176,6 +189,19 @@ func Hash(cmd Command) (string, error) {
 		stop = cmd.Stop
 	}
 
+	var healthcheck *hashHealthcheck
+	if hc := cmd.Healthcheck; hc != nil {
+		healthcheck = &hashHealthcheck{
+			Test:        hc.Test,
+			Interval:    time.Duration(hc.Interval),
+			Timeout:     time.Duration(hc.Timeout),
+			StartPeriod: time.Duration(hc.StartPeriod),
+			Retries:     hc.Retries,
+			OnFailure:   string(hc.OnFailure),
+			NoTimer:     hc.NoTimer,
+		}
+	}
+
 	envCopy := make([]string, len(cmd.Env))
 	copy(envCopy, cmd.Env)
 	slices.Sort(envCopy)
@@ -192,6 +218,7 @@ func Hash(cmd Command) (string, error) {
 		StopSignal:      cmd.StopSignal,
 		StopGracePeriod: cmd.StopGracePeriod,
 		Stop:            stop,
+		Healthcheck:     healthcheck,
 		Tty:             cmd.Tty,
 		ScrollbackBytes: cmd.ScrollbackBytes,
 		LogDriver:       string(cmd.LogDriver),

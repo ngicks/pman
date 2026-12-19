@@ -95,9 +95,12 @@ Two process roles per command:
   exception (`pmonclient.ErrUnimplemented`) becomes a `pman.VersionSkew` handed to the
   `pman.WithVersionSkewHandler` service option and logged at warn. Any other error (the
   monitor is already gone) is a debug log. The check never
-  fails a start. The CLI wiring (`startingService` in `./cmd`) installs `cli.VersionSkewNotes`
-  for `start` / `run` / `restart` and compose `up` / `start` / `restart` / `scale`, which print
-  one stderr line per distinct skew after the verb ends. The TUI installs no handler.
+  fails a start. The CLI wiring (`startingService` in `./cmd`) installs `cli.StartNotes` for
+  `start` / `run` / `restart` and compose `up` / `start` / `restart` / `scale`. It prints one
+  stderr line per distinct skew after the verb ends, and one stderr line per distinct
+  healthcheck timer error as it arrives (`cli.HealthcheckTimerNotes`; above the TTY progress
+  block through `ttyReporter.Interrupt`), then names the other commands that failed with the
+  same error after the verb ends. The TUI installs no handler.
 - The multiplexer panes still re-exec `pman`: `mux.PaneArgvOpts{Config}` calls the
   `config.ReexecArgv` `Attach` / `Logs` builders, and frame components call `Widget`.
   `cli.ReexecArgv` fills them where `./cmd` loads the config. A missing builder fails with
@@ -200,6 +203,67 @@ is still `starting` or `running`. The second fold keeps a monitor that recorded 
 just before exiting from being marked dead. `MarkMonitorDied` (the stop path, when the socket is
 unreachable) writes `state.json` too, so the next fold does not bring the old state back.
 
+**Healthchecks** (podman's model; `pman/pman_healthcheck.go` = the run,
+`pman/pman_healthcheck_timer.go` = timer scheduling, package `pman/healthcheck`): the
+monitor runs no probe and the wire schema knows nothing of health. A timer driver fires
+`pman healthcheck run ID` (`Service.HealthcheckRun`) every interval; that CLI process runs the
+probe, records the result and carries out the on-failure action.
+
+- Definition: `model.Healthcheck` on `CommandConfig.Healthcheck` (`Test` argv, `Interval`,
+  `Timeout`, `StartPeriod`, `Retries`, `OnFailure`, `NoTimer`). `Create` fills the defaults
+  (30 s / 30 s / 3 / 0 / `none`). Sources: `create` / `run` `--health-cmd` (a JSON array is the
+  argv, any other string `sh -c`), `--health-interval` (`disable` = `NoTimer`),
+  `--health-timeout`, `--health-retries`, `--health-start-period`, `--health-on-failure`,
+  `--no-healthcheck` (`cmd/pman/commands/zz_health_flags.go`); compose `healthcheck:`.
+- Timers: `healthcheck.Scheduler` (`Schedule(ctx, Timer{CommandId, Interval, Argv, Env})`,
+  `Unschedule(ctx, id)`, both idempotent). Drivers: `systemd` (transient
+  `pman-healthcheck-<id>` timer units via `systemd-run`, `--user` unless uid 0, one
+  `--setenv` per `Env` entry; `Unschedule` stops the timer with a blocking `systemctl stop`, so
+  a `Schedule` right after it does not see the old timer active, and the service with
+  `--no-block`, because a run unschedules its own unit from inside that service) and `None`.
+  `Env` is `PATH`, `HOME`, `XDG_*` and `PMAN_*` of `Config.DefaultEnvironment`.
+  `healthcheck.NewScheduler(cfg.HealthcheckScheduler)` picks one; `pmanService` in `./cmd`
+  installs it on every Service with `pman.WithHealthcheckScheduler`. Without the option, or with
+  `None`, a start does no timer work at all. The argv is `config.ReexecArgv.Healthcheck`
+  (`cli.healthcheckArgv`: `pman [--config C] --data-dir D --runtime-dir R healthcheck run ID`;
+  `C` is the absolute path of `--config`, else of `$PMAN_CONF`).
+- `Start` (and the start inside `Restart`) schedules once the command runs, unless `NoTimer`. A
+  failed schedule never fails the start: it is logged and handed to
+  `pman.WithHealthcheckTimerFailureHandler`. `Stop` and `Remove` unschedule before the stop, so
+  a run fired during the stop grace cannot restart the command, and schedule again when the
+  stop fails; the `__cleanup` of a removed command unschedules; a restart under the restart
+  policy keeps the timer. A `healthcheck run`
+  that finds its command not running (and not `starting`) or gone unschedules itself.
+- State: `model.HealthState` (`Status` `starting`/`healthy`/`unhealthy`, `FailingStreak`, the
+  last 5 probes in `Log`, output capped at 4096 bytes) lives in the `CommandHealth` table, not in
+  `CommandState`, because the fold overwrites `CommandState` from `state.json`.
+  `Store.UpdateCommandHealth` is a read-modify-write in one `BEGIN IMMEDIATE` transaction, so
+  concurrent probe runs serialize.
+- Run scoping: a stored health belongs to the run whose `StartedAt`, `MonitorPID` and
+  `RestartCount` it records (`HealthState.BelongsTo`). Any other run reads as `starting`
+  (`healthcheck.Current`). A command without a healthcheck or that is not running has no health.
+- Transitions (`healthcheck.Next`): a pass makes `healthy` and resets the streak; a fail adds to
+  the streak and a streak of `Retries` makes `unhealthy`; a fail of a `starting` command within
+  `StartPeriod` of the run's start is logged and counts for nothing. A status change appends a
+  `health_status` event (attrs `health_status`, `failing_streak`).
+- On-failure: every probe that records `unhealthy` acts again, as podman does. Just before it
+  acts, `healthcheckAction` folds the state again and acts only while the recorded health still
+  `BelongsTo` the current run, so a run replaced by a stop or a restart since the probe started
+  gets no action. A stop in progress is still the current run, so the guard does not cover the
+  stop grace; unscheduling before the stop does. `kill` = SIGKILL through the monitor's stop,
+  `stop` = the hooked stop, both suppress the restart policy and then unschedule; `restart` =
+  `Service.Restart`, whatever the policy, keeping the timer.
+- Readers: `InspectOutput.Health`, `store.CommandEntry.Health` (filled by `Service.List`; `ls`
+  HEALTH column, template func `health`), `compose.CommandStatus.Health` (`compose ps` HEALTH,
+  template func `healthStatus`), the TUI row mark `unhealthy`. `wait --condition healthy`
+  (`pman.WaitConditionHealthy`) fails at once without a healthcheck and fails on `unhealthy` or
+  a run end (`ErrUnhealthy`, `ErrRunEnded`). Compose `after: condition: healthy` makes `up`
+  wait, with no timeout, for every replica of the dependency (`PhaseWaiting` →
+  `PhaseHealthy` / `PhaseUnhealthy`, `PhaseError` when the context ends the wait); a dependency
+  without a healthcheck is a normalize error.
+- `healthcheck run` exits 0 on a passed probe; otherwise it prints the status and returns
+  `cli.ExitCodeError{Code: 1}`.
+
 **TUI compose down job** (`cli/compose_down_job.go`, `cli/compose_down_follow.go`): `D` then `y`
 in a widget launches a supervised command `<workdir-hash>-<project>.down` running
 `pman compose down --progress json --close-windows` with the widget's environment, so the down
@@ -284,7 +348,8 @@ IPC socket. Cancellable stdio for `attach` / `logs` / `events` comes from the ex
   `<data-dir>/commands/<id>/config.json`. The schema has no column for the files.
 - Driver: `modernc.org/sqlite` (pure-Go, **CGO-free**). WAL mode, busy-timeout, `foreign_keys=ON`.
 - Schema (`store/schema.go`): `DBConfig`, `CommandConfig`(id, name, createdAt, JSON),
-  `CommandState`(state, exitCode, JSON), `CommandExitCode`(append-only history).
+  `CommandState`(state, exitCode, JSON), `CommandExitCode`(append-only history),
+  `CommandHealth`(status, failingStreak, JSON; the health of the current run, see Healthchecks).
 - Domain blobs are `model.CommandConfig` / `model.CommandState` marshaled to the `JSON` columns.
 - Migrations: embedded `NNNN_description.sql` files in `store/migration`, replayed as the whole
   chain for a fresh DB; the schema version is derived from the highest file
@@ -306,12 +371,13 @@ common/                      module github.com/ngicks/pman/common
   version.go                 Version(): common's version, compared by the skew check
   attachframe/               2-byte frame codec of the attach socket
   config/                    canonical config: Config, generated ConfigPartial, Load, paths,
-                             XDG, env; reexec.go = ReexecArgv (Cleanup / Attach / Logs /
-                             Widget argv builders); socket and PID file paths
+                             XDG, env; reexec.go = ReexecArgv (Cleanup / Healthcheck /
+                             Attach / Logs / Widget argv builders); socket and PID file paths
   eventlog/                  append-only JSONL event log; inotify(linux)/poll watcher
   logdriver/                 structured log Writer/Reader; k8sfile/ = podman k8s-file format
   model/                     domain types: CommandConfig, CommandState, EventType, RestartPolicy,
-                             HookSet (output hooks), LifecycleHook (lifecycle hooks)
+                             HookSet (output hooks), LifecycleHook (lifecycle hooks),
+                             Healthcheck / HealthState
   monstate/                  state.json / exits.jsonl format, atomic writer, reader; private
                              to pman and pmon
   pidlock/                   Hold / Stale: take or probe the flock on a monitor's PID file
@@ -335,6 +401,8 @@ pmanlib/                     module github.com/ngicks/pman/pmanlib
     compose/                 docker-compose-like: spec, DAG (graph.go), plan, reconcile engine
     lifecycle/               per-command lifecycle hook engine: Runner over a hook-free
                              Backend, exec commands, resource holders, hook-file parsing
+    healthcheck/             Scheduler interface + systemd / None drivers, NewScheduler;
+                             the probe runner (RunProbe); Current / Next health transitions
     frame/                   frame defs: dock components (switcher, command) around
                              the screen edges; ordered carve of the remaining rectangle
     mux/                     pman's YAML layer: resolves command names → muxctl spec → Run
@@ -354,8 +422,10 @@ pmancli/                     module github.com/ngicks/pman/pmancli
     main.go                  cmdsignals.NotifyContext + commands.Execute
     commands/                one file per subcommand; root.go composes them
   pman/cli/                  CLI PRESENTATION layer (tables, progress, attach, templates, tui
-                             launch, version); reexec.go = ReexecArgv, the pane and cleanup
-                             builders pmanlib re-execs; version_skew.go = VersionSkewNotes
+                             launch, version); reexec.go = ReexecArgv, the pane, cleanup
+                             and healthcheck builders pmanlib re-execs; version_skew.go =
+                             VersionSkewNotes; healthcheck.go = HealthcheckTimerNotes,
+                             PrintHealthcheckRun
   pman/tui/                  bubbletea Model/Update/View dashboard (functional)
   internal/
     cmdsignals               ExitSignals + thin wrapper over go-common/atomicsignal
@@ -389,8 +459,9 @@ closing/rebuilding a session must never stop a supervised process. Driver autode
 
 ## CLI surface
 
-Top-level: `attach capture-screen config create events inspect logs ls migrate mux restart rm run send-keys
-signal start status stop tui version wait compose` (+ hidden `__cleanup` and `tui __child`).
+Top-level: `attach capture-screen config create events healthcheck inspect logs ls migrate mux restart
+rm run send-keys signal start status stop tui version wait compose` (+ hidden `__cleanup` and
+`tui __child`). `healthcheck` has the `run` subcommand.
 `__cleanup --id ID` is pmon's exit command: it folds the command's state files and performs
 auto-remove. The monitor is no subcommand: it is the `pmon` binary (flags `--data-dir`,
 `--runtime-dir`, `--config`, `--id`, `--name`, `--exit-command`, `--exit-command-arg`
@@ -402,7 +473,8 @@ Root carries the persistent flags `--config`, `--data-dir`, `--runtime-dir`.
 has `get` / `set` / `unset` subcommands. `stop`, `restart`, and `compose stop` / `down` /
 `restart` take `-t, --timeout DURATION` (integer seconds or a Go duration, positive; unset =
 each command's stored stop timeout, else 10 s); `create` / `run` store one with
-`--stop-timeout` and read lifecycle hooks with `--lifecycle-hooks FILE`. The compose group
+`--stop-timeout`, read lifecycle hooks with `--lifecycle-hooks FILE`, and take the `--health-*`
+flags. The compose group
 carries a persistent `--parallel N` (default 4, `-1`
 unlimited, per invocation) that only `stop` / `down` / `restart` read. Most listing/inspect
 commands support `--format` Go templates: the generic helpers live in `internal/templateutil`
@@ -444,7 +516,8 @@ commands support `--format` Go templates: the generic helpers live in `internal/
   ride in `ConfigPartial` as `json:"-"` fields that no layer defines.
   - Config file: JSON with **snake_case** keys — `data_dir`, `runtime_dir`, `default_working_dir`,
     `default_scrollback_bytes`, `default_log_driver`, `event_watcher_kind`, `default_hooks`,
-    `default_frame`, `pmon_path`. Resolution: `--config` → `$PMAN_CONF` →
+    `default_frame`, `pmon_path`, `healthcheck_scheduler` (`systemd` default, `none`).
+    Resolution: `--config` → `$PMAN_CONF` →
     `<user config dir>/pman/config.json`. Decoded with `encoding/json` (v1); a top-level
     `null` counts as absent.
   - Env layer (caarlos0/env, `PMAN_` prefix, env tags on `Config` copied onto the partial, a

@@ -1,5 +1,5 @@
 -- schema.sql is sqlc's schema input ONLY. It is a hand-maintained squash of the
--- end state of the embedded migration chain in migration/*.sql (0001 — 0003). It
+-- end state of the embedded migration chain in migration/*.sql (0001 — 0004). It
 -- exists because sqlc v1.31.1's SQLite engine silently ignores
 -- `ALTER TABLE ... ADD COLUMN` (0002_created_at.sql), so pointing sqlc at the raw
 -- chain leaves CreatedAt invisible ("column does not exist"). The runtime still
@@ -54,4 +54,15 @@ CREATE TABLE IF NOT EXISTS ComposeHistory (
     File     TEXT NOT NULL,
     LastUsed TEXT NOT NULL,
     PRIMARY KEY (WorkDir, Project)
+);
+
+-- CommandHealth: see migration/0004_command_health.sql for what the columns mean.
+CREATE TABLE IF NOT EXISTS CommandHealth (
+    ID              TEXT PRIMARY KEY,
+    Status          TEXT NOT NULL,
+    FailingStreak   INTEGER NOT NULL,
+    JSON            TEXT NOT NULL,
+    FOREIGN KEY (ID) REFERENCES CommandConfig(ID)
+        ON DELETE CASCADE
+        DEFERRABLE INITIALLY DEFERRED
 );

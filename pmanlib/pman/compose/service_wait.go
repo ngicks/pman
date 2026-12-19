@@ -17,7 +17,9 @@ type WaitOption struct {
 	// stored replica.
 	Targets []Target
 	// Condition is the wait condition (default "stopped").
-	// Valid values: "stopped", "created", "starting", "running", "exited", "failed".
+	// Valid values: "stopped", "created", "starting", "running", "exited", "failed",
+	// "healthy". "healthy" fails a replica without a healthcheck at once, and
+	// one that turns unhealthy or whose run ends while waiting.
 	Condition model.EventType
 	// Interval is the polling interval (default: 250ms when zero).
 	Interval time.Duration

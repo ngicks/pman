@@ -96,6 +96,10 @@ type Config struct {
 	// monitor. Validate does not check the file: every verb loads the
 	// configuration, and only a start needs the binary.
 	PmonPath string `json:"pmon_path" yaml:"pmon_path" env:"PMON_PATH"`
+	// HealthcheckScheduler names the driver of the timers that run the
+	// healthchecks of running commands. Valid values are "systemd" and
+	// "none". It is a config-file field only.
+	HealthcheckScheduler HealthcheckScheduler `json:"healthcheck_scheduler" yaml:"healthcheck_scheduler"`
 	// ConfigPath is the --config value [Load] resolved this Config with; it is
 	// "" when the file came from $PMAN_CONF or the default location. It is
 	// provenance rather than a setting - no layer sets it, and it has no
@@ -107,6 +111,27 @@ type Config struct {
 	// binary (see [ReexecArgv]). Like ConfigPath, no layer can set it: the
 	// host binary fills it after [Load].
 	Reexec ReexecArgv `json:"-" yaml:"-"`
+}
+
+// HealthcheckScheduler names the driver of healthcheck timers.
+type HealthcheckScheduler string
+
+const (
+	// HealthcheckSchedulerSystemd runs each timer as a transient systemd timer
+	// unit.
+	HealthcheckSchedulerSystemd HealthcheckScheduler = "systemd"
+	// HealthcheckSchedulerNone runs no timer: only an explicit healthcheck run
+	// probes a command.
+	HealthcheckSchedulerNone HealthcheckScheduler = "none"
+)
+
+// IsHealthcheckScheduler reports whether s is a known [HealthcheckScheduler].
+func IsHealthcheckScheduler(s string) bool {
+	switch HealthcheckScheduler(s) {
+	case HealthcheckSchedulerSystemd, HealthcheckSchedulerNone:
+		return true
+	}
+	return false
 }
 
 // DefaultScrollbackBytes is the scrollback ring size a command gets when
@@ -134,6 +159,7 @@ func DefaultConfig() (Config, error) {
 		DefaultScrollbackBytes: DefaultScrollbackBytes,
 		DefaultLogDriver:       model.DefaultLogDriver,
 		EventWatcherKind:       defaultEventWatcherKind(),
+		HealthcheckScheduler:   HealthcheckSchedulerSystemd,
 	}, nil
 }
 
@@ -162,6 +188,11 @@ func (c Config) Validate() error {
 		return fmt.Errorf(
 			"pman config: invalid event watcher kind %q",
 			c.EventWatcherKind,
+		)
+	case !IsHealthcheckScheduler(string(c.HealthcheckScheduler)):
+		return fmt.Errorf(
+			"pman config: invalid healthcheck scheduler %q",
+			c.HealthcheckScheduler,
 		)
 	}
 	if err := c.DefaultHooks.Validate(); err != nil {

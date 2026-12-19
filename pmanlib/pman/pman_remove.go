@@ -124,11 +124,20 @@ func (s *Service) rmOne(ctx context.Context, st *store.Store, id string, force b
 		return err
 	}
 
-	if state == model.EventTypeRunning || state == model.EventTypeStarting {
-		if !force {
-			return fmt.Errorf("command is %s, use --force to remove", state)
-		}
+	live := state == model.EventTypeRunning || state == model.EventTypeStarting
+	if live && !force {
+		return fmt.Errorf("command is %s, use --force to remove", state)
+	}
+	// Unschedule ahead of the stop: a healthcheck run the timer fires during
+	// the stop grace could otherwise restart the command.
+	if commandCfg.Healthcheck != nil {
+		s.unscheduleHealthcheck(ctx, id)
+	}
+	if live {
 		if err := s.stopForRemoval(ctx, st, id, stateJSON.MonitorPID); err != nil {
+			if commandCfg.Healthcheck != nil {
+				s.scheduleHealthcheck(ctx, st, id, commandCfg)
+			}
 			return err
 		}
 	}

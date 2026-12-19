@@ -11,6 +11,7 @@ import (
 	"github.com/ngicks/pman/pmancli/internal/cmdsignals"
 	"github.com/ngicks/pman/pmancli/pman/cli"
 	"github.com/ngicks/pman/pmanlib/pman"
+	"github.com/ngicks/pman/pmanlib/pman/healthcheck"
 )
 
 // loadConfig assembles the configuration for cmd: config.Load layers defaults <
@@ -40,22 +41,28 @@ func pmanService(
 	if err != nil {
 		return nil, err
 	}
+	scheduler, err := healthcheck.NewScheduler(cfg.HealthcheckScheduler)
+	if err != nil {
+		return nil, err
+	}
+	opts = append([]pman.ServiceOption{pman.WithHealthcheckScheduler(scheduler)}, opts...)
 	return pman.NewService(cfg, opts...), nil
 }
 
 // startingService is pmanService for a verb that starts commands. The
-// monitor version skews its starts observe go to cmd's stderr when the caller
-// runs printSkews, which it defers right after the service's Close.
+// warnings its starts observe go to cmd's stderr: the unscheduled healthcheck
+// timers as they arrive, and the monitor version skews when the caller runs
+// notes.Print, which it defers right after the service's Close.
 func startingService(
 	cmd *cobra.Command,
 	rf *rootFlags,
-) (svc *pman.Service, printSkews func(), err error) {
-	notes := new(cli.VersionSkewNotes)
-	svc, err = pmanService(cmd, rf, pman.WithVersionSkewHandler(notes.Handle))
+) (svc *pman.Service, notes *cli.StartNotes, err error) {
+	notes = cli.NewStartNotes(cmd.ErrOrStderr())
+	svc, err = pmanService(cmd, rf, notes.ServiceOptions()...)
 	if err != nil {
 		return nil, nil, err
 	}
-	return svc, func() { notes.Print(cmd.ErrOrStderr()) }, nil
+	return svc, notes, nil
 }
 
 func parseLabels(labelSlice []string) (map[string]string, error) {

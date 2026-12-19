@@ -26,7 +26,10 @@ type StartRequest struct {
 // A missing binary fails the start before any hook runs, and leaves the
 // command's state as it was. Once the command runs, Start asks the monitor for
 // its versions and hands a [VersionSkew] to the handler of
-// [WithVersionSkewHandler]; a skew never fails the start.
+// [WithVersionSkewHandler]; a skew never fails the start. A running command
+// with a healthcheck gets its healthcheck timer, unless the healthcheck
+// disables it; a timer that cannot be scheduled never fails the start either
+// (see [WithHealthcheckTimerFailureHandler]).
 func (s *Service) Start(ctx context.Context, req StartRequest) error {
 	st, err := s.openStore(ctx, true)
 	if err != nil {
@@ -45,6 +48,7 @@ func (s *Service) Start(ctx context.Context, req StartRequest) error {
 			return err
 		}
 		s.checkMonitorVersion(ctx, st, id)
+		s.scheduleHealthcheck(ctx, st, id, cfg)
 		return nil
 	}
 	if len(cfg.LifecycleHooks) == 0 {

@@ -27,6 +27,15 @@ func (q *Queries) DeleteCommandExitCode(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteCommandHealth = `-- name: DeleteCommandHealth :exec
+DELETE FROM CommandHealth WHERE ID = ?
+`
+
+func (q *Queries) DeleteCommandHealth(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteCommandHealth, id)
+	return err
+}
+
 const deleteCommandState = `-- name: DeleteCommandState :exec
 DELETE FROM CommandState WHERE ID = ?
 `

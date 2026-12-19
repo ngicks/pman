@@ -96,6 +96,7 @@ func TestDefaultLsFormatAligns(t *testing.T) {
 			Name:       "web",
 			State:      model.EventTypeRunning,
 			ConfigJSON: &model.CommandConfig{Argv: []string{"/usr/bin/node"}},
+			Health:     &model.HealthState{Status: model.HealthStatusStarting},
 		},
 		{
 			ID:         "ff00",
@@ -121,7 +122,7 @@ func TestDefaultLsFormatAligns(t *testing.T) {
 	assert.Equal(t, len(lines), 3, "output = %q", out.String())
 
 	want := columnStarts(lines[0]) // header offsets
-	assert.Assert(t, len(want) == 9, "header columns = %v", want)
+	assert.Assert(t, len(want) == 10, "header columns = %v", want)
 	for _, l := range lines[1:] {
 		assert.DeepEqual(t, columnStarts(l), want)
 	}

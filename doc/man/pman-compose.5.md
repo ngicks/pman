@@ -111,6 +111,8 @@ Absolute paths are cleaned and used as-is.
 - `log_driver`: `k8s-file` or `none`.
 - `log_opts`: driver-specific logging options.
 - `after`: dependency map keyed by another command name.
+- `healthcheck`: probe that pman runs while the command runs. See
+  [Healthchecks](#healthchecks).
 - `hooks`: ordered list of lifecycle hook items. See
   [Lifecycle Hooks](#lifecycle-hooks).
 
@@ -264,8 +266,8 @@ commands:
 ## Interpolation
 
 String fields that support interpolation include `work_dir`, command `dir`,
-`args`, `env_file.path` and `env` values at both levels, `log_opts.path`, and
-the `args` of hook events.
+`args`, `env_file.path` and `env` values at both levels, `log_opts.path`,
+`healthcheck.test`, and the `args` of hook events.
 
 Supported forms are compose-style variable expressions such as:
 
@@ -298,9 +300,78 @@ Allowed conditions are:
   default.
 - `running`: dependency must reach the running state.
 - `completed_successfully`: dependency must stop with a zero exit code.
+- `healthy`: every replica of the dependency must turn `healthy`. The
+  dependency must have a healthcheck; a file whose dependency has none, or has
+  a disabled one, is rejected. A replica that turns `unhealthy` or whose run
+  ends before it turns `healthy` fails the dependent command.
 
 A command cannot depend on itself. Dependency targets must exist, and cycles are
 rejected.
+
+`compose up` waits for the `healthy` condition without a timeout. Only a probe
+moves a replica to `healthy`. When nothing fires the probes, `up` waits until a
+`pman healthcheck run` of each replica passes or the verb is interrupted. That
+happens with `interval: disable` and with the `none` value of the
+`healthcheck_scheduler` config file key.
+
+## Healthchecks
+
+`healthcheck` gives a command a probe:
+
+```yaml
+commands:
+  db:
+    args: [./db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      on_failure: restart
+  api:
+    args: [./api]
+    after:
+      db:
+        condition: healthy
+```
+
+The keys are:
+
+- `test`: the probe. Required unless `disable` is `true`. Write it in one of
+  these forms:
+  - `["CMD", PROGRAM, ARGS...]`: the probe argv.
+  - `["CMD-SHELL", "COMMAND"]`: runs as `sh -c COMMAND`.
+  - `["NONE"]`: the command gets no healthcheck.
+  - a plain string: the same as `CMD-SHELL`.
+- `interval`: time between two probes. Defaults to 30 seconds. `disable`
+  schedules no timer. `pman healthcheck run` then probes the command only when
+  you run it.
+- `timeout`: time one probe may run before it fails. Defaults to 30 seconds.
+- `retries`: consecutive failed probes that make the command `unhealthy`.
+  Defaults to 3. The value must be at least 1.
+- `start_period`: time after the start of a run during which a failed probe of
+  a `starting` command does not count. Defaults to 0.
+- `on_failure`: action on a command that turns `unhealthy`: `none` (default),
+  `kill`, `stop`, or `restart`.
+- `disable`: `true` gives the command no healthcheck. It cannot be combined
+  with a `test` other than `["NONE"]`.
+
+Durations are integer seconds or a Go duration such as `1m30s`. Unknown keys
+under `healthcheck` are ignored with a warning.
+
+The probe runs in the command's `dir`. It gets the environment that the `stop`
+command gets, and `PMAN_MAIN_PID` holds the pid of the command's process. pman
+interpolates `test` when it loads the compose file, so write `$$` for a variable
+that the probe's shell reads when it runs:
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", 'kill -0 "$$PMAN_MAIN_PID"']
+```
+
+[pman-healthcheck-run(1)](./pman-healthcheck-run.1.md) describes the health
+model, the on-failure actions, and the timers.
 
 ## Logging
 
@@ -332,7 +403,8 @@ Orphans are retained unless `--remove-orphan` is used or `compose down` removes
 the selected project.
 
 The hash covers `hooks` and the order of their items. Editing a hook therefore
-recreates the command. [Lifecycle Hooks](#lifecycle-hooks) lists the hooks a
+recreates the command. The hash also covers `healthcheck`, so editing the
+healthcheck recreates the command too. [Lifecycle Hooks](#lifecycle-hooks) lists the hooks a
 recreate runs.
 
 ## Lifecycle Hooks
@@ -635,6 +707,14 @@ warning line follows the replica's `Stopped` line:
 progress output does not mark a forced kill. A forced kill does not fail the
 verb. [pman-events(1)](./pman-events.1.md) describes the events that record
 it in every case.
+
+`compose up` reports the wait for a `healthy` dependency in the records of the
+dependency's replicas. A `waiting` record starts the wait. A `healthy` record
+ends it for a replica that turned `healthy`. An `unhealthy` record with `error`
+ends it for a replica that turned `unhealthy` or whose run ended first, and
+`compose up` fails. An `error` record ends it when `compose up` is interrupted
+before the replica turned `healthy`. A replica that some command waits on for `healthy` gets a
+`healthy` record in place of its `running` record.
 
 `compose create` and `compose restart` write one result line per outcome to
 standard output after their progress output. The other verbs write only

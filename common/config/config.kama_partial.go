@@ -4,7 +4,7 @@
 //	merge_nested: "recursive"
 //	option_file: null
 //	package_option_file: null
-// generated: 2026-12-17T00:36:37Z
+// generated: 2026-12-19T01:27:41Z
 
 package config
 
@@ -31,6 +31,7 @@ type ConfigPartial struct {
 	DefaultHooks           und.Und[model.HookSet]        `json:"default_hooks,omitzero" yaml:"default_hooks,omitempty"`
 	DefaultFrame           und.Und[string]               `json:"default_frame,omitzero" yaml:"default_frame,omitempty"`
 	PmonPath               und.Und[string]               `json:"pmon_path,omitzero" yaml:"pmon_path,omitempty" env:"PMON_PATH"`
+	HealthcheckScheduler   und.Und[HealthcheckScheduler] `json:"healthcheck_scheduler,omitzero" yaml:"healthcheck_scheduler,omitempty"`
 	ConfigPath             und.Und[string]               `json:"-" yaml:"-"`
 	Reexec                 und.Und[ReexecArgv]           `json:"-" yaml:"-"`
 }
@@ -50,6 +51,7 @@ func (p *ConfigPartial) FromValue(v Config) {
 	p.DefaultHooks = und.WrapMap(v.DefaultHooks).CollapseToNull()
 	p.DefaultFrame = und.Defined(v.DefaultFrame)
 	p.PmonPath = und.Defined(v.PmonPath)
+	p.HealthcheckScheduler = und.Defined(v.HealthcheckScheduler)
 	p.ConfigPath = und.Defined(v.ConfigPath)
 	p.Reexec = und.Defined(v.Reexec)
 }
@@ -70,6 +72,7 @@ func (p ConfigPartial) ToValue() Config {
 	v.DefaultHooks = p.DefaultHooks.Value()
 	v.DefaultFrame = p.DefaultFrame.Value()
 	v.PmonPath = p.PmonPath.Value()
+	v.HealthcheckScheduler = p.HealthcheckScheduler.Value()
 	v.ConfigPath = p.ConfigPath.Value()
 	v.Reexec = p.Reexec.Value()
 	return v
@@ -107,6 +110,9 @@ func (p ConfigPartial) Merge(r ConfigPartial) ConfigPartial {
 	}
 	if !r.PmonPath.IsUndefined() {
 		p.PmonPath = r.PmonPath
+	}
+	if !r.HealthcheckScheduler.IsUndefined() {
+		p.HealthcheckScheduler = r.HealthcheckScheduler
 	}
 	if !r.ConfigPath.IsUndefined() {
 		p.ConfigPath = r.ConfigPath

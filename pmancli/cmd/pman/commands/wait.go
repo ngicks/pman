@@ -29,7 +29,7 @@ func waitCmd(parent *cobra.Command, rf *rootFlags) {
 	}
 
 	cmd.Flags().StringVarP(&flagCondition, "condition", "c", string(pman.WaitConditionStopped),
-		"Condition to wait on (stopped|created|starting|running|exited|failed)")
+		"Condition to wait on (stopped|created|starting|running|exited|failed|healthy)")
 	cmd.Flags().DurationVarP(&flagInterval, "interval", "i", 250*time.Millisecond,
 		"Time interval between state checks")
 	cmd.Flags().BoolVar(&flagIgnore, "ignore", false,

@@ -17,6 +17,10 @@ type CommandEntry struct {
 	ExitCode   *int
 	ConfigJSON *model.CommandConfig
 	StateJSON  *model.CommandState
+	// Health is the health of the current run, nil for a command without a
+	// healthcheck or that is not running. [Store.ListCommands] leaves it nil;
+	// the Service's List fills it.
+	Health *model.HealthState
 }
 
 // ListCommands lists commands, optionally filtering by state and labels.

@@ -146,6 +146,28 @@ func (r *ttyReporter) Close() error {
 	return nil
 }
 
+// Interrupt runs write, which prints lines of its own to the terminal, above
+// the live block: it erases the block, runs write, and draws the block again
+// below what write printed. A line printed through the block instead would
+// desync the cursor-up count of the next repaint.
+func (r *ttyReporter) Interrupt(write func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || r.drawn == 0 {
+		write()
+		return
+	}
+	var b strings.Builder
+	if r.drawn > 1 {
+		fmt.Fprintf(&b, "\x1b[%dA", r.drawn-1)
+	}
+	b.WriteString("\r\x1b[J") // carriage return + clear to the end of the screen
+	_, _ = io.WriteString(r.out, b.String())
+	r.drawn = 0
+	write()
+	r.render()
+}
+
 // animate advances the spinner while any command is still in progress.
 func (r *ttyReporter) animate() {
 	defer close(r.tickDone)
@@ -318,12 +340,12 @@ func outputSnippet(s string) string {
 //
 //	in progress  ⠹  spinner (dim)        creating/recreating/starting/waiting/stopping/removing
 //	pending      ◌  cyan                 created/recreated/unchanged (ready, not running)
-//	running      ●  green                running
+//	running      ●  green                running/healthy
 //	completed    ✔  green                exited/stopped/removed
 //	skipped      ⊘  yellow               skipped
 //	warning      !  yellow               hook-warning/unreleased
 //	ignored      -  dim                  hook-ignored
-//	failed       ✘  red                  error/failed/hook-failed
+//	failed       ✘  red                  error/failed/hook-failed/unhealthy
 func progressMarker(p compose.Phase, frame int) string {
 	switch {
 	case !p.Terminal():
@@ -338,7 +360,7 @@ func progressMarker(p compose.Phase, frame int) string {
 		return styleDim.Render("-")
 	case isPendingPhase(p):
 		return stylePending.Render("◌")
-	case p == compose.PhaseRunning:
+	case p == compose.PhaseRunning, p == compose.PhaseHealthy:
 		return styleOK.Render("●")
 	default: // completed: exited, stopped, removed
 		return styleOK.Render("✔")

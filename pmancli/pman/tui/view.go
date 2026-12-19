@@ -57,6 +57,15 @@ var (
 // force-killed.
 const forceKilledMark = "force-killed"
 
+// unhealthyMark follows a running row whose healthcheck found it unhealthy.
+const unhealthyMark = "unhealthy"
+
+// showsUnhealthy reports whether row c carries unhealthyMark: only a running
+// row with no action in flight does.
+func showsUnhealthy(c core.CommandRow) bool {
+	return c.Unhealthy && c.Pending == "" && c.State == model.EventTypeRunning
+}
+
 // showsForceKilled reports whether row c carries forceKilledMark: only a row
 // that shows the exit state of the force-killed run does, not one with an
 // action in flight.
@@ -418,6 +427,15 @@ func (m Model) renderCommandList(title string, width, height int) string {
 					}
 					plain += rowSep + text
 					styled += stylePath.Render(rowSep) + style.Render(text)
+				}
+			}
+			// A failing healthcheck is worth a word on a row that otherwise shows
+			// only what the command says about itself.
+			if showsUnhealthy(c) {
+				room := cw - core.Cells.StringWidth(plain) - core.GlyphWidth(rowSep)
+				if mark := core.ClampCells(unhealthyMark, room); mark != "" {
+					plain += rowSep + mark
+					styled += stylePath.Render(rowSep) + styleMarkErr.Render(mark)
 				}
 			}
 			// A run a stop had to SIGKILL may have left detached processes behind,

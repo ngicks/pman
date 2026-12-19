@@ -43,12 +43,13 @@ func TestRenderEntriesExitCode(t *testing.T) {
 			assert.Equal(t, len(lines), 2, "output = %q", out.String())
 
 			// Cells here contain no internal spaces, so Fields recovers the
-			// columns: ID NAME STATE EXIT-CODE STATUS DETAIL BELL TITLE
-			// COMMAND. Nothing was dialed, so every runtime cell is "-".
+			// columns: ID NAME STATE EXIT-CODE HEALTH STATUS DETAIL BELL TITLE
+			// COMMAND. The command has no health and nothing was dialed, so
+			// every other cell is "-".
 			fields := strings.Fields(lines[1])
 			want := []string{
 				"123456789abc", "test", "exited", tt.want,
-				"-", "-", "-", "-", "/bin/true",
+				"-", "-", "-", "-", "-", "/bin/true",
 			}
 			assert.DeepEqual(t, fields, want)
 		})
@@ -66,6 +67,7 @@ func TestRenderEntriesRuntimeColumns(t *testing.T) {
 			Name:       "api",
 			State:      model.EventTypeRunning,
 			ConfigJSON: &model.CommandConfig{Argv: []string{"/bin/api"}},
+			Health:     &model.HealthState{Status: model.HealthStatusUnhealthy},
 		},
 		{
 			ID:         "id-worker",
@@ -90,21 +92,24 @@ func TestRenderEntriesRuntimeColumns(t *testing.T) {
 	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
 	assert.Equal(t, len(lines), 3, "output = %q", out.String())
 	assert.DeepEqual(t, strings.Fields(lines[0]), []string{
-		"ID", "NAME", "STATE", "EXIT", "CODE", "STATUS", "BELL", "DETAIL", "TITLE", "COMMAND",
+		"ID", "NAME", "STATE", "EXIT", "CODE", "HEALTH", "STATUS", "BELL", "DETAIL", "TITLE",
+		"COMMAND",
 	})
 	assert.DeepEqual(t, strings.Fields(lines[1]), []string{
-		"id-api", "api", "running", "-", "waiting", "*", "needs-input", "api-server", "/bin/api",
+		"id-api", "api", "running", "-", "unhealthy", "waiting", "*", "needs-input",
+		"api-server", "/bin/api",
 	})
 	assert.DeepEqual(t, strings.Fields(lines[2]), []string{
-		"id-worker", "worker", "exited", "0", "-", "-", "-", "-", "/bin/worker",
+		"id-worker", "worker", "exited", "0", "-", "-", "-", "-", "-", "/bin/worker",
 	})
 
 	// The same values under a user --format, where they are the raw fields
 	// rather than the table's placeholders.
 	out.Reset()
 	assert.NilError(t, RenderEntries(&out, entries, runtime, false,
-		`{{.Name}}={{.Status}}/{{.Detail}}/{{bell .BellUnread}}/{{.Title}}`))
-	assert.Equal(t, out.String(), "api=waiting/needs-input/*/api-server\nworker=//-/\n")
+		`{{.Name}}={{.Status}}/{{.Detail}}/{{bell .BellUnread}}/{{.Title}}/{{health .Health}}`))
+	assert.Equal(t, out.String(),
+		"api=waiting/needs-input/*/api-server/unhealthy\nworker=//-//-\n")
 
 	// Quiet mode is IDs only: it never asks for runtime state, so it must not
 	// print any either.

@@ -21,6 +21,8 @@ type CommandRow struct {
 	// ForceKilled carries CommandInfo.ForceKilled: the stop that ended the
 	// latest run resorted to SIGKILL.
 	ForceKilled bool
+	// Unhealthy carries CommandInfo.Unhealthy: the current run is unhealthy.
+	Unhealthy bool
 
 	// ScaleIndex and ScaleCount are the command's replica identity (see
 	// CommandInfo), carried through so every listing can badge a replica with
@@ -110,6 +112,7 @@ func GroupFromInfos(infos []CommandInfo) []ProjectGroup {
 			Tty:       ci.Tty,
 
 			ForceKilled: ci.ForceKilled,
+			Unhealthy:   ci.Unhealthy,
 
 			ScaleIndex: ci.ScaleIndex,
 			ScaleCount: ci.ScaleCount,

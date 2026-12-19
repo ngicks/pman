@@ -383,6 +383,7 @@ func buildCreateRequest(
 		StopSignal:      nc.StopSignal,
 		StopTimeout:     nc.StopGracePeriod,
 		StopCommand:     nc.Stop,
+		Healthcheck:     nc.Healthcheck,
 		Tty:             nc.Tty,
 		ScrollbackBytes: nc.ScrollbackBytes,
 		LogDriver:       nc.LogDriver,

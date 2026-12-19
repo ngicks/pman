@@ -58,6 +58,7 @@ func TestDefaultConfig(t *testing.T) {
 	assert.Equal(t, cfg.EventWatcherKind, defaultEventWatcherKind())
 	assert.Assert(t, cfg.DefaultHooks == nil)
 	assert.Equal(t, cfg.DefaultFrame, "")
+	assert.Equal(t, cfg.HealthcheckScheduler, HealthcheckSchedulerSystemd)
 	assert.NilError(t, cfg.Validate())
 }
 
@@ -356,6 +357,25 @@ func TestLoad_RejectsInvalidWatcherKind(t *testing.T) {
 
 	_, err := Load(LoadOption{})
 	assert.ErrorContains(t, err, "invalid event watcher kind")
+}
+
+func TestLoad_HealthcheckSchedulerFromConfigFile(t *testing.T) {
+	home := configTestEnv(t)
+	writeConf(t, filepath.Join(home, "pman-config.json"),
+		`{"healthcheck_scheduler": "none"}`)
+
+	cfg, err := Load(LoadOption{})
+	assert.NilError(t, err)
+	assert.Equal(t, cfg.HealthcheckScheduler, HealthcheckSchedulerNone)
+}
+
+func TestLoad_RejectsInvalidHealthcheckScheduler(t *testing.T) {
+	home := configTestEnv(t)
+	writeConf(t, filepath.Join(home, "pman-config.json"),
+		`{"healthcheck_scheduler": "cron"}`)
+
+	_, err := Load(LoadOption{})
+	assert.ErrorContains(t, err, `invalid healthcheck scheduler "cron"`)
 }
 
 // The config subdirectories track $PMAN_CONF, and fall back to the user

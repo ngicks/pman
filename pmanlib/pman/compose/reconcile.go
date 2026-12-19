@@ -58,6 +58,21 @@ func (s commandSnapshot) only(scaleIndices []int) commandSnapshot {
 	return commandSnapshot{Instances: insts, State: state, ExitCode: exit}
 }
 
+// healthy reports whether s has replicas and every one of them is running
+// with a healthy current run.
+func (s commandSnapshot) healthy() bool {
+	if len(s.Instances) == 0 {
+		return false
+	}
+	for _, in := range s.Instances {
+		if in.State != model.EventTypeRunning || in.Entry.Health == nil ||
+			in.Entry.Health.Status != model.HealthStatusHealthy {
+			return false
+		}
+	}
+	return true
+}
+
 // activeInstances returns the replicas with a live monitor (running/starting) —
 // the only ones a stop can act on.
 func (s commandSnapshot) activeInstances() []instanceSnapshot {
@@ -254,6 +269,13 @@ type graphVertex struct {
 	ExitCode    *int
 	Err         error
 	ForceKilled bool
+	// Healthy and HealthErr record the health wait the action made for a
+	// dependent on the healthy condition: Healthy once every replica turned
+	// healthy, HealthErr when one turned unhealthy or its run ended first. A
+	// failed health wait leaves Err alone, since the start itself succeeded;
+	// only the healthy edges fail.
+	Healthy   bool
+	HealthErr error
 
 	// Order is a monotonic consumption sequence assigned when the vertex is
 	// finished (completed or finalized). It records the order the walk acted on
@@ -306,6 +328,10 @@ type actionResult struct {
 	// ForceKilled reports that a stop the action made ended a replica with the
 	// SIGKILL that followed its grace period.
 	ForceKilled bool
+	// Healthy and HealthErr are the result of the action's health wait; see
+	// [graphVertex.Healthy].
+	Healthy   bool
+	HealthErr error
 }
 
 // graphAction performs the operation for one vertex. It runs outside the graph
@@ -548,6 +574,8 @@ func (g *reconcileGraph) complete(id vertexID, res actionResult, dir walkDirecti
 	v.ExitCode = res.ExitCode
 	v.Err = res.Err
 	v.ForceKilled = res.ForceKilled
+	v.Healthy = res.Healthy
+	v.HealthErr = res.HealthErr
 
 	var next []vertexID
 	frontier, skip := v.Children, endVertex
@@ -632,6 +660,15 @@ func (g *reconcileGraph) evalDownEdgeLocked(
 		switch cond {
 		case ConditionRunning:
 			return edgeSatisfied, ""
+		case ConditionHealthy:
+			if p.HealthErr != nil {
+				return edgeBlocked, fmt.Sprintf(
+					"dependency %q did not become healthy: %v", p.ID, p.HealthErr)
+			}
+			if p.Healthy {
+				return edgeSatisfied, ""
+			}
+			return edgeBlocked, fmt.Sprintf("dependency %q was not observed healthy", p.ID)
 		case ConditionCompleted:
 			if isTerminalState(p.State) {
 				return edgeSatisfied, ""
@@ -661,6 +698,12 @@ func (g *reconcileGraph) evalDownEdgeLocked(
 		}
 		return edgeBlocked, fmt.Sprintf(
 			"dependency %q is not running and is outside the reconciliation set", p.ID)
+	case ConditionHealthy:
+		if snap.healthy() {
+			return edgeSatisfied, ""
+		}
+		return edgeBlocked, fmt.Sprintf(
+			"dependency %q is not healthy and is outside the reconciliation set", p.ID)
 	case ConditionCompleted:
 		if isTerminalState(snap.State) {
 			return edgeSatisfied, ""
@@ -683,6 +726,19 @@ func (g *reconcileGraph) evalDownEdgeLocked(
 // requires the command to terminate (condition completed or
 // completed_successfully). The action uses this to decide whether to Wait.
 func (g *reconcileGraph) anyDependentNeedsCompletion(id vertexID) bool {
+	return g.anyDependentOn(id, ConditionCompleted, ConditionCompletedSuccessfully)
+}
+
+// anyDependentNeedsHealthy reports whether any in-closure dependent of id
+// requires the command to be healthy. The action uses this to decide whether
+// to wait for health.
+func (g *reconcileGraph) anyDependentNeedsHealthy(id vertexID) bool {
+	return g.anyDependentOn(id, ConditionHealthy)
+}
+
+// anyDependentOn reports whether any in-closure dependent of id depends on it
+// with one of conds.
+func (g *reconcileGraph) anyDependentOn(id vertexID, conds ...AfterCondition) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
@@ -698,8 +754,7 @@ func (g *reconcileGraph) anyDependentNeedsCompletion(id vertexID) bool {
 		if c == nil || !c.InClosure {
 			continue
 		}
-		if edge.Condition == ConditionCompleted ||
-			edge.Condition == ConditionCompletedSuccessfully {
+		if slices.Contains(conds, edge.Condition) {
 			return true
 		}
 	}
