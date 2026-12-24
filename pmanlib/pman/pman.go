@@ -182,6 +182,18 @@ func (s *Service) openStore(ctx context.Context, validate bool) (*store.Store, e
 	if err != nil {
 		return nil, err
 	}
+	if s.cfg.TransientStore {
+		// OpenStore creates missing parents readable by everyone. The runtime
+		// dir may be in a shared /tmp, and command definitions hold the
+		// environment of their commands.
+		root, err := s.cfg.RuntimeRoot()
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			return nil, fmt.Errorf("create transient store dir: %w", err)
+		}
+	}
 	s.store, err = store.OpenStore(ctx, dbPath, validate)
 	return s.store, err
 }

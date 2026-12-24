@@ -5,16 +5,21 @@
 // package.
 package pmoncmd
 
-import "github.com/ngicks/pman/common/config"
+import (
+	"strconv"
+
+	"github.com/ngicks/pman/common/config"
+)
 
 // BinaryName is the file name of the monitor binary.
 const BinaryName = "pmon"
 
-// Flag names of the pmon command line. --data-dir and --runtime-dir are the
-// flags [config.ConfigPartial.RegisterFlags] defines.
+// Flag names of the pmon command line. --data-dir, --runtime-dir and
+// --transient-store are the flags [config.ConfigPartial.RegisterFlags] defines.
 const (
 	FlagDataDir        = "data-dir"
 	FlagRuntimeDir     = "runtime-dir"
+	FlagTransientStore = "transient-store"
 	FlagConfig         = "config"
 	FlagId             = "id"
 	FlagName           = "name"
@@ -31,8 +36,10 @@ const EnvDaemon = "__PMAN_INTERNAL_MONITOR_DAEMON"
 // monitor of command id, named name, under cfg, with the exit command
 // exitArgv. Nil or empty exitArgv gives the monitor no exit command.
 //
-// The dirs and --config travel as flags so the monitor supervises the same
-// store no matter what its own environment would resolve. The child inherits
+// The dirs, --transient-store and --config travel as flags so the monitor
+// supervises the same store no matter what its own environment would resolve.
+// --transient-store is written out even when false, so that neither the config
+// file nor the environment of the monitor can turn it on. The child inherits
 // $PMAN_CONF but not --config, and without it the file-only settings the
 // monitor reads (config.DefaultHooks) would fall back to the default location.
 func Argv(cfg config.Config, pmon, id, name string, exitArgv []string) []string {
@@ -40,6 +47,8 @@ func Argv(cfg config.Config, pmon, id, name string, exitArgv []string) []string 
 		pmon,
 		"--" + FlagDataDir, cfg.DataDir,
 		"--" + FlagRuntimeDir, cfg.RuntimeDir,
+		// A bool flag takes its value only in the = form.
+		"--" + FlagTransientStore + "=" + strconv.FormatBool(cfg.TransientStore),
 	}
 	if cfg.ConfigPath != "" {
 		argv = append(argv, "--"+FlagConfig, cfg.ConfigPath)

@@ -22,6 +22,34 @@ var healthOptionFlags = []string{
 	"health-retries",
 	"health-start-period",
 	"health-on-failure",
+	"health-start-interval",
+	"health-startup-cmd",
+	"health-startup-interval",
+	"health-startup-timeout",
+	"health-startup-retries",
+	"health-startup-success",
+	"health-max-log-count",
+	"health-max-log-size",
+}
+
+// healthStartupOptionFlags are the healthcheck flags that refine
+// --health-startup-cmd.
+var healthStartupOptionFlags = []string{
+	"health-startup-interval",
+	"health-startup-timeout",
+	"health-startup-retries",
+	"health-startup-success",
+}
+
+// changedFlags returns those of names the user set, each with its dashes.
+func changedFlags(fs *pflag.FlagSet, names []string) []string {
+	var changed []string
+	for _, name := range names {
+		if fs.Changed(name) {
+			changed = append(changed, "--"+name)
+		}
+	}
+	return changed
 }
 
 // healthIntervalDisable is the --health-interval value that runs no timer.
@@ -31,12 +59,7 @@ const healthIntervalDisable = "disable"
 // command gets none. fs tells which flags the user set: an unset option takes
 // the default the service fills in.
 func parseHealthFlags(fs *pflag.FlagSet, f healthFlags) (*model.Healthcheck, error) {
-	var changed []string
-	for _, name := range healthOptionFlags {
-		if fs.Changed(name) {
-			changed = append(changed, "--"+name)
-		}
-	}
+	changed := changedFlags(fs, healthOptionFlags)
 	hasCmd := fs.Changed("health-cmd")
 	if f.None {
 		if hasCmd || len(changed) > 0 {
@@ -51,7 +74,15 @@ func parseHealthFlags(fs *pflag.FlagSet, f healthFlags) (*model.Healthcheck, err
 		return nil, nil
 	}
 
-	test, err := parseHealthCmd(f.Cmd)
+	if isHealthCmdNone(f.Cmd) {
+		if len(changed) > 0 {
+			return nil, fmt.Errorf(
+				"--health-cmd %s conflicts with the other health flags", f.Cmd)
+		}
+		return nil, nil
+	}
+
+	test, err := parseHealthCmd("health-cmd", f.Cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -96,22 +127,104 @@ func parseHealthFlags(fs *pflag.FlagSet, f healthFlags) (*model.Healthcheck, err
 		}
 		hc.OnFailure = model.HealthOnFailure(f.OnFailure)
 	}
+	if fs.Changed("health-start-interval") {
+		d, err := hrstr.ParseTimeout(f.StartInterval)
+		if err != nil {
+			return nil, fmt.Errorf("--health-start-interval: %w", err)
+		}
+		hc.StartInterval = model.Duration(d)
+	}
+	if hc.MaxLogCount, err = healthCount(fs, "health-max-log-count", f.MaxLogCount); err != nil {
+		return nil, err
+	}
+	if hc.MaxLogSize, err = healthCount(fs, "health-max-log-size", f.MaxLogSize); err != nil {
+		return nil, err
+	}
+	hc.Startup, err = parseHealthStartupFlags(fs, f)
+	if err != nil {
+		return nil, err
+	}
 	return hc, nil
 }
 
-// parseHealthCmd returns the probe argv of a --health-cmd value. A JSON array
+// parseHealthStartupFlags returns the startup probe f describes, or nil when
+// the healthcheck has none.
+func parseHealthStartupFlags(
+	fs *pflag.FlagSet,
+	f healthFlags,
+) (*model.StartupHealthcheck, error) {
+	if !fs.Changed("health-startup-cmd") {
+		if changed := changedFlags(fs, healthStartupOptionFlags); len(changed) > 0 {
+			return nil, fmt.Errorf("%s needs --health-startup-cmd", strings.Join(changed, ", "))
+		}
+		return nil, nil
+	}
+	test, err := parseHealthCmd("health-startup-cmd", f.StartupCmd)
+	if err != nil {
+		return nil, err
+	}
+	startup := &model.StartupHealthcheck{Test: test}
+	if fs.Changed("health-startup-interval") {
+		d, err := hrstr.ParseTimeout(f.StartupInterval)
+		if err != nil {
+			return nil, fmt.Errorf("--health-startup-interval: %w", err)
+		}
+		startup.Interval = model.Duration(d)
+	}
+	if fs.Changed("health-startup-timeout") {
+		d, err := hrstr.ParseTimeout(f.StartupTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("--health-startup-timeout: %w", err)
+		}
+		startup.Timeout = model.Duration(d)
+	}
+	if _, err := healthCount(fs, "health-startup-retries", f.StartupRetries); err != nil {
+		return nil, err
+	}
+	startup.Retries = f.StartupRetries
+	if _, err := healthCount(fs, "health-startup-success", f.StartupSuccess); err != nil {
+		return nil, err
+	}
+	startup.Success = f.StartupSuccess
+	return startup, nil
+}
+
+// healthCount returns n, the value of the flag name, or nil when the user did
+// not set it. A negative n is an error.
+func healthCount(fs *pflag.FlagSet, name string, n int) (*int, error) {
+	if !fs.Changed(name) {
+		return nil, nil
+	}
+	if n < 0 {
+		return nil, fmt.Errorf("--%s must be non-negative: %d", name, n)
+	}
+	return &n, nil
+}
+
+// isHealthCmdNone reports whether s is the --health-cmd value that gives the
+// command no healthcheck: none, or the JSON array of that one word, in any
+// letter case.
+func isHealthCmdNone(s string) bool {
+	var argv []string
+	if err := json.Unmarshal([]byte(s), &argv); err == nil {
+		return len(argv) == 1 && strings.EqualFold(argv[0], "none")
+	}
+	return strings.EqualFold(strings.TrimSpace(s), "none")
+}
+
+// parseHealthCmd returns the probe argv of s, the value of the flag name. A JSON array
 // of strings is the argv itself. Any other value is a shell command line, the
 // shell test `[ -f FILE ]` included.
-func parseHealthCmd(s string) ([]string, error) {
+func parseHealthCmd(name, s string) ([]string, error) {
 	if strings.TrimSpace(s) == "" {
-		return nil, errors.New("--health-cmd is empty")
+		return nil, fmt.Errorf("--%s is empty", name)
 	}
 	var argv []string
 	if err := json.Unmarshal([]byte(s), &argv); err != nil {
 		return []string{"sh", "-c", s}, nil
 	}
 	if len(argv) == 0 || argv[0] == "" {
-		return nil, errors.New("--health-cmd: the JSON array needs a program name")
+		return nil, fmt.Errorf("--%s: the JSON array needs a program name", name)
 	}
 	return argv, nil
 }

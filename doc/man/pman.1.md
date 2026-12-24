@@ -162,7 +162,7 @@ model, the on-failure actions, and the timers.
 and command data directories. `--runtime-dir` selects ephemeral state: the IPC
 endpoints used to communicate with live monitors, and the event log. Every
 command that needs to address the same pman installation must use the same
-pair.
+pair, and the same `--transient-store` setting.
 
 Each command keeps these files:
 
@@ -182,6 +182,49 @@ format may change between versions.
 The event log is cleared with the runtime dir, e.g. on reboot, so
 `events --since` cannot reach history recorded before it was cleared.
 
+### Transient Store
+
+`--transient-store` makes pman keep everything under the runtime directory:
+
+```text
+<runtime-dir>/transient/data/commands.db   state database
+<runtime-dir>/transient/data/commands/     command data directories
+<runtime-dir>/transient/cmd/               sockets and PID files
+<runtime-dir>/transient/events.log         event log
+```
+
+A frequent healthcheck writes to the state database at every probe. The
+transient store keeps these writes off the disk when the runtime directory is on
+a tmpfs.
+
+The transient store and the persistent store are separate. pman uses one of them
+per invocation: `pman ls` lists the commands of the persistent store, and
+`pman --transient-store ls` lists the commands of the transient store. The same
+command name can exist in both.
+
+`--data-dir` does not apply to the transient store. `--runtime-dir` moves it.
+
+The transient store disappears when the runtime directory is cleared. A reboot
+clears it only when the runtime directory is on a tmpfs. The default runtime
+directory is `$XDG_RUNTIME_DIR/pman`. `XDG_RUNTIME_DIR` is usually on a tmpfs.
+The default is `/tmp/pman` when `XDG_RUNTIME_DIR` is not set. `/tmp` can be on a
+disk.
+
+Any of these settings selects the transient store. A later one overrides an
+earlier one:
+
+1. `"transient_store": true` in the config file.
+2. `PMAN_TRANSIENT_STORE=true` in the environment. An empty value counts as
+   unset.
+3. `--transient-store`. `--transient-store=false` selects the persistent store.
+
+pman sets `PMAN_TRANSIENT_STORE` for the commands, hooks, and probes it runs. A
+`pman` started by one of them reaches the store that holds the command.
+`PMAN_DATA_DIR` and `PMAN_RUNTIME_DIR` keep the configured directories.
+`PMAN_CMD_DATA_DIR` names the command's directory inside the selected store.
+
+### Stored Environment
+
 Commands persist the environment captured at creation time. Supplying one or
 more explicit environment entries replaces the default inherited environment;
 it is not an overlay applied at process start.
@@ -190,6 +233,9 @@ it is not an overlay applied at process start.
 
 - `--data-dir DIR`: use an alternate persistent data directory.
 - `--runtime-dir DIR`: use an alternate runtime/IPC directory.
+- `--transient-store`: use the transient store under the runtime directory
+  instead of the persistent store. Default false. See
+  [Transient Store](#transient-store).
 - `--log[=text|json]`: enable pman diagnostic logging.
 - `--log-level LEVEL`: set diagnostic verbosity.
 - `--version`: alias for `pman version`.

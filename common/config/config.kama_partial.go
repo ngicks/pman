@@ -4,7 +4,7 @@
 //	merge_nested: "recursive"
 //	option_file: null
 //	package_option_file: null
-// generated: 2026-12-19T01:27:41Z
+// generated: 2026-12-24T12:27:48Z
 
 package config
 
@@ -23,6 +23,7 @@ import (
 type ConfigPartial struct {
 	DataDir                und.Und[string]               `json:"data_dir,omitzero" yaml:"data_dir,omitempty" env:"DATA_DIR"`
 	RuntimeDir             und.Und[string]               `json:"runtime_dir,omitzero" yaml:"runtime_dir,omitempty" env:"RUNTIME_DIR"`
+	TransientStore         und.Und[bool]                 `json:"transient_store,omitzero" yaml:"transient_store,omitempty" env:"TRANSIENT_STORE"`
 	DefaultWorkingDir      und.Und[string]               `json:"default_working_dir,omitzero" yaml:"default_working_dir,omitempty"`
 	DefaultEnvironment     und.Und[[]string]             `json:"-" yaml:"-"`
 	DefaultScrollbackBytes und.Und[int]                  `json:"default_scrollback_bytes,omitzero" yaml:"default_scrollback_bytes,omitempty"`
@@ -43,6 +44,7 @@ type ConfigPartial struct {
 func (p *ConfigPartial) FromValue(v Config) {
 	p.DataDir = und.Defined(v.DataDir)
 	p.RuntimeDir = und.Defined(v.RuntimeDir)
+	p.TransientStore = und.Defined(v.TransientStore)
 	p.DefaultWorkingDir = und.Defined(v.DefaultWorkingDir)
 	p.DefaultEnvironment = und.WrapSlice(v.DefaultEnvironment).CollapseToNull()
 	p.DefaultScrollbackBytes = und.Defined(v.DefaultScrollbackBytes)
@@ -64,6 +66,7 @@ func (p ConfigPartial) ToValue() Config {
 	var v Config
 	v.DataDir = p.DataDir.Value()
 	v.RuntimeDir = p.RuntimeDir.Value()
+	v.TransientStore = p.TransientStore.Value()
 	v.DefaultWorkingDir = p.DefaultWorkingDir.Value()
 	v.DefaultEnvironment = p.DefaultEnvironment.Value()
 	v.DefaultScrollbackBytes = p.DefaultScrollbackBytes.Value()
@@ -88,6 +91,9 @@ func (p ConfigPartial) Merge(r ConfigPartial) ConfigPartial {
 	}
 	if !r.RuntimeDir.IsUndefined() {
 		p.RuntimeDir = r.RuntimeDir
+	}
+	if !r.TransientStore.IsUndefined() {
+		p.TransientStore = r.TransientStore
 	}
 	if !r.DefaultWorkingDir.IsUndefined() {
 		p.DefaultWorkingDir = r.DefaultWorkingDir
@@ -152,6 +158,7 @@ func (p ConfigPartial) UnknownKeys() [][]string {
 func (p *ConfigPartial) RegisterFlags(f PartialFlagSet, prefix string) {
 	f.StringP(prefix+"data-dir", "", "", "Pman data directory")
 	f.StringP(prefix+"runtime-dir", "", "", "Pman runtime directory")
+	f.BoolP(prefix+"transient-store", "", false, "Use the transient store under the runtime directory")
 }
 
 // FromFlagSet sets each field of p with a flag option to the value of
@@ -174,6 +181,13 @@ func (p *ConfigPartial) FromFlagSet(f PartialFlagSet, prefix string) error {
 			return fmt.Errorf("flag --%s: %w", prefix+"runtime-dir", err)
 		}
 		p.RuntimeDir = und.Defined(v)
+	}
+	if f.Changed(prefix + "transient-store") {
+		v, err := f.GetBool(prefix + "transient-store")
+		if err != nil {
+			return fmt.Errorf("flag --%s: %w", prefix+"transient-store", err)
+		}
+		p.TransientStore = und.Defined(v)
 	}
 	return nil
 }

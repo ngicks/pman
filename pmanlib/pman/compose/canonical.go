@@ -62,8 +62,8 @@ type CanonicalCommand struct {
 }
 
 // CanonicalHealthcheck is the resolved healthcheck of a [CanonicalCommand].
-// Test is always the ["CMD", argv...] form: a CMD-SHELL string renders as the
-// sh -c argv it runs. Fields the compose file leaves unset are omitted, and
+// Test and StartupTest are always the ["CMD", argv...] form: a CMD-SHELL string
+// renders as the sh -c argv it runs. Fields the compose file leaves unset are omitted, and
 // Interval is "disable" when the probe runs on no timer.
 type CanonicalHealthcheck struct {
 	Test        []string `yaml:"test" json:"test"`
@@ -72,6 +72,15 @@ type CanonicalHealthcheck struct {
 	StartPeriod string   `yaml:"start_period,omitempty" json:"start_period,omitzero"`
 	Retries     int      `yaml:"retries,omitempty" json:"retries,omitzero"`
 	OnFailure   string   `yaml:"on_failure,omitempty" json:"on_failure,omitzero"`
+
+	StartInterval   string   `yaml:"start_interval,omitempty" json:"start_interval,omitzero"`
+	StartupTest     []string `yaml:"startup_test,omitempty" json:"startup_test,omitzero"`
+	StartupInterval string   `yaml:"startup_interval,omitempty" json:"startup_interval,omitzero"`
+	StartupTimeout  string   `yaml:"startup_timeout,omitempty" json:"startup_timeout,omitzero"`
+	StartupRetries  int      `yaml:"startup_retries,omitempty" json:"startup_retries,omitzero"`
+	StartupSuccess  int      `yaml:"startup_success,omitempty" json:"startup_success,omitzero"`
+	MaxLogCount     *int     `yaml:"max_log_count,omitempty" json:"max_log_count,omitzero"`
+	MaxLogSize      *int     `yaml:"max_log_size,omitempty" json:"max_log_size,omitzero"`
 }
 
 // CanonicalLifecycleHook is one resolved hook item in a [CanonicalCommand].
@@ -198,14 +207,26 @@ func canonicalHealthcheck(hc *model.Healthcheck) *CanonicalHealthcheck {
 	if hc.NoTimer {
 		interval = healthcheckIntervalDisable
 	}
-	return &CanonicalHealthcheck{
+	out := &CanonicalHealthcheck{
 		Test:        append([]string{healthcheckTestCmd}, hc.Test...),
 		Interval:    interval,
 		Timeout:     canonicalDuration(time.Duration(hc.Timeout)),
 		StartPeriod: canonicalDuration(time.Duration(hc.StartPeriod)),
 		Retries:     hc.Retries,
 		OnFailure:   string(hc.OnFailure),
+
+		StartInterval: canonicalDuration(time.Duration(hc.StartInterval)),
+		MaxLogCount:   hc.MaxLogCount,
+		MaxLogSize:    hc.MaxLogSize,
 	}
+	if s := hc.Startup; s != nil {
+		out.StartupTest = append([]string{healthcheckTestCmd}, s.Test...)
+		out.StartupInterval = canonicalDuration(time.Duration(s.Interval))
+		out.StartupTimeout = canonicalDuration(time.Duration(s.Timeout))
+		out.StartupRetries = s.Retries
+		out.StartupSuccess = s.Success
+	}
+	return out
 }
 
 // canonicalScale renders the scale only when it deviates from the default of 1,

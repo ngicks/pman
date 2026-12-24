@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/ngicks/option/und"
@@ -20,12 +21,14 @@ import (
 )
 
 const (
-	// ENV_PMAN_DATA_DIR and ENV_PMAN_RUNTIME_DIR name the two env-settable
-	// config fields. [Load] does not read them directly - the names live in
-	// the env tags of Config and are parsed by caarlos0/env - but callers that
-	// build a child process environment need them (see WithCommandContextEnv).
-	ENV_PMAN_DATA_DIR    = "PMAN_DATA_DIR"
-	ENV_PMAN_RUNTIME_DIR = "PMAN_RUNTIME_DIR"
+	// ENV_PMAN_DATA_DIR, ENV_PMAN_RUNTIME_DIR and ENV_PMAN_TRANSIENT_STORE name
+	// the env-settable config fields that select the store. [Load] does not
+	// read them directly - the names live in the env tags of Config and are
+	// parsed by caarlos0/env - but callers that build a child process
+	// environment need them (see WithCommandContextEnv).
+	ENV_PMAN_DATA_DIR        = "PMAN_DATA_DIR"
+	ENV_PMAN_RUNTIME_DIR     = "PMAN_RUNTIME_DIR"
+	ENV_PMAN_TRANSIENT_STORE = "PMAN_TRANSIENT_STORE"
 	// ENV_PMAN_PMON_PATH names the env-settable PmonPath field. Errors that
 	// report a missing monitor binary name it.
 	ENV_PMAN_PMON_PATH = "PMAN_PMON_PATH"
@@ -51,9 +54,9 @@ const (
 // Config: the generated [ConfigPartial] is the decode target, and it copies
 // the tags written here.
 //
-// Only DataDir, RuntimeDir and PmonPath carry an env tag; every other field
-// is file-only. The PMAN_ prefix is applied once via envOptions, so the tags
-// hold the bare names (DATA_DIR -> PMAN_DATA_DIR).
+// Only DataDir, RuntimeDir, TransientStore and PmonPath carry an env tag; every
+// other field is file-only. The PMAN_ prefix is applied once via envOptions, so
+// the tags hold the bare names (DATA_DIR -> PMAN_DATA_DIR).
 //
 // DefaultEnvironment, ConfigPath and Reexec are tagged json/yaml "-": no file
 // sets them. The generator has no option to leave a field out of the partial
@@ -63,10 +66,21 @@ const (
 //kama:partial
 //nolint:lll // json/yaml/env tags; one field per line, never wrap tags
 type Config struct {
+	// DataDir and RuntimeDir are the directories as configured. A path inside
+	// the store derives from [Config.DataRoot] and [Config.RuntimeRoot] instead,
+	// which honor TransientStore.
+	//
 	//kama:partial:flag name="data-dir", usage="Pman data directory"
 	DataDir string `json:"data_dir" yaml:"data_dir" env:"DATA_DIR"`
 	//kama:partial:flag name="runtime-dir", usage="Pman runtime directory"
-	RuntimeDir             string              `json:"runtime_dir" yaml:"runtime_dir" env:"RUNTIME_DIR"`
+	RuntimeDir string `json:"runtime_dir" yaml:"runtime_dir" env:"RUNTIME_DIR"`
+	// TransientStore selects the store kept under RuntimeDir instead of the
+	// persistent one. The two share no file. [Load] leaves DataDir and RuntimeDir
+	// as they are: a child process loads its configuration again from the
+	// forwarded dirs and this setting, and rewritten dirs would nest twice.
+	//
+	//kama:partial:flag name="transient-store", usage="Use the transient store under the runtime directory"
+	TransientStore         bool                `json:"transient_store" yaml:"transient_store" env:"TRANSIENT_STORE"`
 	DefaultWorkingDir      string              `json:"default_working_dir" yaml:"default_working_dir"`
 	DefaultEnvironment     []string            `json:"-" yaml:"-"`
 	DefaultScrollbackBytes int                 `json:"default_scrollback_bytes" yaml:"default_scrollback_bytes"`
@@ -201,44 +215,77 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// EventLogPath returns the configured event log file path. It lives in the
-// runtime dir, so it is ephemeral: it is cleared with the runtime dir, e.g. on
-// reboot.
-func (c Config) EventLogPath() (string, error) {
+// RuntimeRoot returns the directory the runtime files of the selected store
+// live in: RuntimeDir, or <RuntimeDir>/transient with TransientStore.
+func (c Config) RuntimeRoot() (string, error) {
 	if c.RuntimeDir == "" {
 		return "", errors.New("pman config: runtime dir is empty")
 	}
-	return filepath.Join(c.RuntimeDir, "events.log"), nil
+	if c.TransientStore {
+		return filepath.Join(c.RuntimeDir, "transient"), nil
+	}
+	return c.RuntimeDir, nil
+}
+
+// DataRoot returns the directory the database and the command dirs of the
+// selected store live in: DataDir, or <RuntimeDir>/transient/data with
+// TransientStore.
+func (c Config) DataRoot() (string, error) {
+	if c.TransientStore {
+		root, err := c.RuntimeRoot()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(root, "data"), nil
+	}
+	if c.DataDir == "" {
+		return "", errors.New("pman config: data dir is empty")
+	}
+	return c.DataDir, nil
+}
+
+// EventLogPath returns the configured event log file path. It lives in the
+// runtime root, so it is ephemeral: it is cleared with the runtime dir, e.g. on
+// reboot.
+func (c Config) EventLogPath() (string, error) {
+	root, err := c.RuntimeRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "events.log"), nil
 }
 
 // DBPath returns the configured SQLite database path.
 func (c Config) DBPath() (string, error) {
-	if c.DataDir == "" {
-		return "", errors.New("pman config: data dir is empty")
+	root, err := c.DataRoot()
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join(c.DataDir, "commands.db"), nil
+	return filepath.Join(root, "commands.db"), nil
 }
 
 // CommandDir returns the configured per-command directory.
 func (c Config) CommandDir(id string) (string, error) {
-	if c.DataDir == "" {
-		return "", errors.New("pman config: data dir is empty")
+	root, err := c.DataRoot()
+	if err != nil {
+		return "", err
 	}
 	if id == "" {
 		return "", errors.New("pman config: command id is empty")
 	}
-	return filepath.Join(c.DataDir, "commands", id), nil
+	return filepath.Join(root, "commands", id), nil
 }
 
 // MonitorRuntimeDir returns the configured per-command runtime directory.
 func (c Config) MonitorRuntimeDir(id string) (string, error) {
-	if c.RuntimeDir == "" {
-		return "", errors.New("pman config: runtime dir is empty")
+	root, err := c.RuntimeRoot()
+	if err != nil {
+		return "", err
 	}
 	if id == "" {
 		return "", errors.New("pman config: command id is empty")
 	}
-	return filepath.Join(c.RuntimeDir, "cmd", id), nil
+	return filepath.Join(root, "cmd", id), nil
 }
 
 // PmonSocketPath returns the configured path of the pmon control socket of
@@ -272,18 +319,25 @@ func (c Config) MonitorPIDPath(id string) (string, error) {
 
 // envOptions configures caarlos0/env for the env layer in [Load]. The variable
 // names live in the env tags of Config, which the generator copies onto
-// ConfigPartial; the PMAN_ prefix is applied here, yielding PMAN_DATA_DIR
-// and PMAN_RUNTIME_DIR.
+// ConfigPartial; the PMAN_ prefix is applied here, yielding PMAN_DATA_DIR and
+// so on.
 //
 // caarlos0/env cannot set an und.Und field by itself, so FuncMap teaches it
-// und.Und[string], the type of both env-settable fields. A field of another
-// type gaining an env tag fails to parse with a "no parser" error rather than
-// being skipped.
+// und.Und[string] and und.Und[bool], the types of the env-settable fields. A
+// field of another type gaining an env tag fails to parse with a "no parser"
+// error rather than being skipped.
 var envOptions = env.Options{
 	Prefix: "PMAN_",
 	FuncMap: map[reflect.Type]env.ParserFunc{
 		reflect.TypeFor[und.Und[string]](): func(v string) (any, error) {
 			return und.Defined(v), nil
+		},
+		reflect.TypeFor[und.Und[bool]](): func(v string) (any, error) {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return nil, err
+			}
+			return und.Defined(b), nil
 		},
 	},
 }

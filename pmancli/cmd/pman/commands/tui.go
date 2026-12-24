@@ -89,7 +89,7 @@ func runTui(
 	}
 
 	if popup.set {
-		// The popup child re-execs pman, so it gets the dirs and the config
+		// The popup child re-execs pman, so it gets the store and the config
 		// file this process resolved rather than resolving them again from its
 		// own environment.
 		cfg, err := loadConfig(cmd, rf)
@@ -99,9 +99,7 @@ func runTui(
 		return cli.LaunchTUIPopup(
 			cmd.Context(),
 			popup.value,
-			cfg.DataDir,
-			cfg.RuntimeDir,
-			cfg.ConfigPath,
+			cfg,
 			tab,
 			flagWorkDir,
 			geom,

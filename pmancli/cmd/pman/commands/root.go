@@ -23,9 +23,9 @@ func Execute(ctx context.Context) error {
 }
 
 // rootFlags carries the root command's persistent --config flag. The flags
-// that set config fields (--data-dir, --runtime-dir) are defined by the
-// generated config.ConfigPartial.RegisterFlags and read back from the parsed
-// flag set by loadConfig, so they need no field here.
+// that set config fields (--data-dir, --runtime-dir, --transient-store) are
+// defined by the generated config.ConfigPartial.RegisterFlags and read back
+// from the parsed flag set by loadConfig, so they need no field here.
 type rootFlags struct {
 	config string
 }

@@ -124,6 +124,20 @@ type hashHealthcheck struct {
 	Retries     int           `json:"retries,omitzero"`
 	OnFailure   string        `json:"on_failure,omitzero"`
 	NoTimer     bool          `json:"no_timer,omitzero"`
+
+	StartInterval time.Duration           `json:"start_interval,omitzero"`
+	Startup       *hashStartupHealthcheck `json:"startup,omitzero"`
+	MaxLogCount   *int                    `json:"max_log_count,omitzero"`
+	MaxLogSize    *int                    `json:"max_log_size,omitzero"`
+}
+
+// hashStartupHealthcheck mirrors [model.StartupHealthcheck].
+type hashStartupHealthcheck struct {
+	Test     []string      `json:"test"`
+	Interval time.Duration `json:"interval,omitzero"`
+	Timeout  time.Duration `json:"timeout,omitzero"`
+	Retries  int           `json:"retries,omitzero"`
+	Success  int           `json:"success,omitzero"`
 }
 
 type hashAfterSpec struct {
@@ -199,6 +213,19 @@ func Hash(cmd Command) (string, error) {
 			Retries:     hc.Retries,
 			OnFailure:   string(hc.OnFailure),
 			NoTimer:     hc.NoTimer,
+
+			StartInterval: time.Duration(hc.StartInterval),
+			MaxLogCount:   hc.MaxLogCount,
+			MaxLogSize:    hc.MaxLogSize,
+		}
+		if s := hc.Startup; s != nil {
+			healthcheck.Startup = &hashStartupHealthcheck{
+				Test:     s.Test,
+				Interval: time.Duration(s.Interval),
+				Timeout:  time.Duration(s.Timeout),
+				Retries:  s.Retries,
+				Success:  s.Success,
+			}
 		}
 	}
 

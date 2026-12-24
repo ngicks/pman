@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -108,6 +109,7 @@ func (f *fakePman) runner() *lifecycle.Runner {
 	env := []string{
 		pman.ENV_PMAN_DATA_DIR + "=" + f.cfg.DataDir,
 		pman.ENV_PMAN_RUNTIME_DIR + "=" + f.cfg.RuntimeDir,
+		pman.ENV_PMAN_TRANSIENT_STORE + "=" + strconv.FormatBool(f.cfg.TransientStore),
 	}
 	if f.cfg.ConfigPath != "" {
 		env = append(env, pman.ENV_PMAN_CONF+"="+f.cfg.ConfigPath)

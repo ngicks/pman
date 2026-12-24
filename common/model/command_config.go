@@ -15,7 +15,7 @@ type CommandConfig struct {
 	Dir  string   `json:"dir,omitzero"`
 	Env  []string `json:"env,omitzero"`
 	// InjectEnv controls whether PMAN_DATA_DIR, PMAN_RUNTIME_DIR,
-	// PMAN_CMD_DATA_DIR, PMAN_CMD_ID and PMAN_CMD_NAME are stripped from
+	// PMAN_TRANSIENT_STORE, PMAN_CMD_DATA_DIR, PMAN_CMD_ID and PMAN_CMD_NAME are stripped from
 	// the command's environment and re-added for this command. False leaves whatever the
 	// environment already carries untouched, so a command supervised by an
 	// outer pman keeps addressing the outer command. Hooks are exempt: a

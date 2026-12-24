@@ -39,6 +39,8 @@ just check  # format, lint, vet and test every module
 
 `pman` schedules the healthcheck timers of commands as transient systemd timer units. Set the `healthcheck_scheduler` config file key to `none` on a machine without systemd; `pman healthcheck run` then probes a command only when you run it.
 
+`pman --transient-store` keeps the whole store under the runtime directory instead of the data directory. The transient store holds its own commands, so every verb that addresses them needs the flag, the `transient_store` config file key, or `PMAN_TRANSIENT_STORE=true`.
+
 Between releases, `pmanlib`, `pmancli` and `pmon` require `common` by the pseudo-version of a pushed commit, and `pmancli` requires `pmanlib` the same way. No `go.mod` carries a `replace` directive.
 
 Regenerating the Cap'n Proto code of `common/wire` with `just generate` needs `nix`: it runs the `capnp` schema compiler through `nix shell nixpkgs#capnproto`.

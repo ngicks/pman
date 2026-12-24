@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"gotest.tools/v3/assert"
+
+	"github.com/ngicks/pman/common/model"
 )
 
 // reexecBuilders fills every builder of a ReexecArgv with one that answers
@@ -12,7 +14,7 @@ import (
 func reexecBuilders(argv []string, err error) ReexecArgv {
 	return ReexecArgv{
 		Cleanup:     func(Config, string) ([]string, error) { return argv, err },
-		Healthcheck: func(Config, string) ([]string, error) { return argv, err },
+		Healthcheck: func(Config, string, model.HealthPhase) ([]string, error) { return argv, err },
 		Attach:      func(Config, string) ([]string, error) { return argv, err },
 		Logs:        func(Config, string) ([]string, error) { return argv, err },
 		Widget:      func(Config, string, string) ([]string, error) { return argv, err },
@@ -23,7 +25,7 @@ func TestConfigReexecArgv(t *testing.T) {
 	methods := map[string]func(Config) ([]string, error){
 		"Cleanup": func(c Config) ([]string, error) { return c.CleanupArgv("id") },
 		"Healthcheck": func(c Config) ([]string, error) {
-			return c.HealthcheckArgv("id")
+			return c.HealthcheckArgv("id", model.HealthPhaseRegular)
 		},
 		"Attach": func(c Config) ([]string, error) { return c.AttachArgv("id") },
 		"Logs":   func(c Config) ([]string, error) { return c.LogsArgv("id") },
@@ -59,6 +61,10 @@ func TestConfigReexecArgvPassesInputs(t *testing.T) {
 			got = []string{"cleanup", c.DataDir, id}
 			return []string{"/host"}, nil
 		},
+		Healthcheck: func(c Config, id string, phase model.HealthPhase) ([]string, error) {
+			got = []string{"healthcheck", c.DataDir, id, string(phase)}
+			return []string{"/host"}, nil
+		},
 		Attach: func(c Config, id string) ([]string, error) {
 			got = []string{c.DataDir, id}
 			return []string{"/host"}, nil
@@ -72,6 +78,10 @@ func TestConfigReexecArgvPassesInputs(t *testing.T) {
 	_, err := cfg.CleanupArgv("abc")
 	assert.NilError(t, err)
 	assert.DeepEqual(t, got, []string{"cleanup", "/data", "abc"})
+
+	_, err = cfg.HealthcheckArgv("abc", model.HealthPhaseStart)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, got, []string{"healthcheck", "/data", "abc", "start"})
 
 	_, err = cfg.AttachArgv("abc")
 	assert.NilError(t, err)

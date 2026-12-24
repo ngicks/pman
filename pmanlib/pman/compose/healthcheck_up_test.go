@@ -145,7 +145,7 @@ func upProbing(
 			continue
 		case <-time.After(50 * time.Millisecond):
 		}
-		r, err := svc.HealthcheckRun(ctx, probeTarget)
+		r, err := svc.HealthcheckRun(ctx, pman.HealthcheckRunRequest{IdOrName: probeTarget})
 		switch {
 		case errors.Is(err, pman.ErrNotRunning), errors.Is(err, store.ErrCommandNotFound):
 		case err != nil:
@@ -325,7 +325,10 @@ commands:
 		t.Fatal("compose wait returned before db was probed")
 	case <-time.After(300 * time.Millisecond):
 	}
-	r, err := svc.HealthcheckRun(ctx, spec.Commands[0].InstanceNames()[0])
+	r, err := svc.HealthcheckRun(
+		ctx,
+		pman.HealthcheckRunRequest{IdOrName: spec.Commands[0].InstanceNames()[0]},
+	)
 	assert.NilError(t, err)
 	assert.Equal(t, r.Status, model.HealthStatusHealthy)
 

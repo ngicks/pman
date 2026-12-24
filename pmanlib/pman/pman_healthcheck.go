@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"strconv"
 	"time"
 
@@ -25,6 +27,15 @@ const (
 	EventAttrFailingStreak = "failing_streak"
 )
 
+// HealthcheckRunRequest defines one run of a command's healthcheck.
+type HealthcheckRunRequest struct {
+	IdOrName string
+	// Phase is the phase of the timer that runs the healthcheck, or empty when
+	// no timer does. It does not choose the probe: a timer can lag behind the
+	// phase the command is in.
+	Phase model.HealthPhase
+}
+
 // HealthcheckRunResult is the outcome of [Service.HealthcheckRun].
 type HealthcheckRunResult struct {
 	Id string
@@ -35,22 +46,27 @@ type HealthcheckRunResult struct {
 	Passed bool
 	// ExitCode is the probe's exit code, or -1 when it did not exit on its own.
 	ExitCode int
-	// Output is the probe's combined output, cut at [model.HealthOutputLimit]
+	// Output is the probe's combined output, cut at the healthcheck's MaxLogSize
 	// bytes.
 	Output   string
 	TimedOut bool
 	// Recorded reports that the probe went into the command's health. A probe
 	// that outlived the run it probed is not recorded.
 	Recorded bool
-	// Action is the on-failure action this run carried out, or empty when it
-	// carried out none. A run whose command was stopped or restarted while it
-	// probed carries out none.
+	// Action is the action this run carried out, or empty when it carried out
+	// none: the on-failure action of an unhealthy command, or the restart of a
+	// command whose startup probe ran out of retries. A run whose command was
+	// stopped or restarted while it probed carries out none.
 	Action model.HealthOnFailure
 }
 
-// HealthcheckRun probes command idOrName once, records the result in the
-// command's health, and carries out the command's on-failure action when the
-// result is unhealthy.
+// HealthcheckRun probes a command once, records the result in the command's
+// health, and carries out the command's on-failure action when the result is
+// unhealthy. The startup probe runs in place of the regular one until it has
+// passed; it restarts the command when it runs out of retries.
+//
+// The last thing a run on behalf of a timer does is to switch the command to
+// the timer of the phase it is in by then.
 //
 // A command without a healthcheck fails with [ErrNoHealthcheck]. A command
 // that is not running fails with [ErrNotRunning], and a command that is gone
@@ -58,11 +74,25 @@ type HealthcheckRunResult struct {
 // which a timer that outlived its run needs. A starting command keeps its
 // timer.
 //
-// A failed on-failure action returns the result along with the error.
+// A failed action returns the result along with the error.
 func (s *Service) HealthcheckRun(
 	ctx context.Context,
-	idOrName string,
+	req HealthcheckRunRequest,
 ) (HealthcheckRunResult, error) {
+	idOrName := req.IdOrName
+	if req.Phase != "" && !model.IsHealthPhase(string(req.Phase)) {
+		return HealthcheckRunResult{}, fmt.Errorf("unknown healthcheck phase %q", req.Phase)
+	}
+	dbPath, err := s.cfg.DBPath()
+	if err != nil {
+		return HealthcheckRunResult{}, err
+	}
+	if _, err := os.Stat(dbPath); errors.Is(err, fs.ErrNotExist) {
+		// Opening the store would create it again for a timer that outlived it.
+		s.unscheduleHealthcheck(ctx, idOrName)
+		return HealthcheckRunResult{}, fmt.Errorf(
+			"resolve command: %w matching %q", store.ErrCommandNotFound, idOrName)
+	}
 	st, err := s.openStore(ctx, true)
 	if err != nil {
 		return HealthcheckRunResult{}, fmt.Errorf("open store: %w", err)
@@ -97,13 +127,24 @@ func (s *Service) HealthcheckRun(
 	}
 	run := stateJSON
 
+	health, err := commandHealth(ctx, st, id, cfg, state, run)
+	if err != nil {
+		return HealthcheckRunResult{}, fmt.Errorf("get command health: %w", err)
+	}
+	test, timeout := hc.Test, hc.Timeout
+	startup := hc.Startup != nil && !health.Startup.Passed
+	if startup {
+		test, timeout = hc.Startup.Test, hc.Startup.Timeout
+	}
+
 	env := config.WithCommandContextEnv(cfg.Env, s.cfg, id, name, cfg.CommandDir)
 	env = config.WithStopCommandEnv(env, s.mainPid(ctx, stateJSON))
 	probe, err := healthcheck.RunProbe(ctx, healthcheck.Probe{
-		Argv:    hc.Test,
-		Dir:     cfg.Dir,
-		Env:     env,
-		Timeout: time.Duration(hc.Timeout),
+		Argv:        test,
+		Dir:         cfg.Dir,
+		Env:         env,
+		Timeout:     time.Duration(timeout),
+		OutputLimit: hc.LogSize(),
 	})
 	if err != nil {
 		return HealthcheckRunResult{}, fmt.Errorf("run probe: %w", err)
@@ -130,15 +171,20 @@ func (s *Service) HealthcheckRun(
 	}
 	if !model.NewHealthState(run).BelongsTo(stateJSON) {
 		res.Status = model.HealthStatusStarting
+		s.switchHealthcheckTimer(ctx, st, id, cfg, req.Phase)
 		return res, nil
 	}
 
-	runStart, _ := time.Parse(time.RFC3339, run.StartedAt)
 	var transition bool
 	_, next, err := st.UpdateCommandHealth(ctx, id,
 		func(prev *model.HealthState) (*model.HealthState, error) {
 			current := healthcheck.Current(hc, state, run, prev)
-			next := healthcheck.Next(*hc, *current, runStart, probe)
+			var next model.HealthState
+			if startup {
+				next = healthcheck.NextStartup(*hc, *current, probe)
+			} else {
+				next = healthcheck.Next(*hc, *current, runStartedAt(run), probe)
+			}
 			transition = next.Status != current.Status
 			return &next, nil
 		})
@@ -161,21 +207,39 @@ func (s *Service) HealthcheckRun(
 		})
 	}
 
-	if next.Status != model.HealthStatusUnhealthy || hc.OnFailure == model.HealthOnFailureNone {
-		return res, nil
+	action, cause := model.HealthOnFailureNone, "on failure"
+	switch {
+	case startup && !res.Passed && healthcheck.StartupFailed(*hc, *next):
+		action, cause = model.HealthOnFailureRestart, "on startup failure"
+	case !startup && next.Status == model.HealthStatusUnhealthy:
+		action = hc.OnFailure
 	}
-	acted, err := s.healthcheckAction(ctx, st, id, next, hc.OnFailure)
-	if acted {
-		res.Action = hc.OnFailure
+	if action != model.HealthOnFailureNone {
+		acted, err := s.healthcheckAction(ctx, st, id, next, action)
+		if acted {
+			// The action left the timer the command needs.
+			res.Action = action
+		}
+		if err != nil {
+			return res, fmt.Errorf("%s %s: %w", cause, action, err)
+		}
+		if acted {
+			return res, nil
+		}
 	}
-	if err != nil {
-		return res, fmt.Errorf("on failure %s: %w", hc.OnFailure, err)
-	}
+	s.switchHealthcheckTimer(ctx, st, id, cfg, req.Phase)
 	return res, nil
 }
 
+// runStartedAt returns when the run state describes started, or the zero time
+// when state does not tell.
+func runStartedAt(state *model.CommandState) time.Time {
+	t, _ := time.Parse(time.RFC3339, state.StartedAt)
+	return t
+}
+
 // healthcheckAction carries out action on command id, whose health turned
-// unhealthy. It reports whether it carried the action out.
+// unhealthy or whose startup failed. It reports whether it carried the action out.
 //
 // Every probe that leaves the command unhealthy acts again, as podman does.
 // The action targets the run health belongs to, and only while that run is
@@ -185,8 +249,9 @@ func (s *Service) HealthcheckRun(
 //
 // HealthcheckRun runs inside the timer's own unit when a timer fires it, and
 // unscheduling stops that unit. A kill or a stop unschedules only once the
-// command is down, as the last step. A restart keeps the timer, which the
-// start of the restart finds active.
+// command is down, as the last step. A restart schedules the timer of the new
+// run only once its start hooks have run, for the same reason: the new run may
+// begin in another phase, and switching to it stops the unit too.
 func (s *Service) healthcheckAction(
 	ctx context.Context,
 	st *store.Store,
@@ -211,7 +276,11 @@ func (s *Service) healthcheckAction(
 	case model.HealthOnFailureStop:
 		_, _, err = s.stopWithHooks(ctx, st, id, "", nil, LifecycleOption{})
 	case model.HealthOnFailureRestart:
-		_, _, err = s.restart(ctx, st, id, RestartRequest{})
+		_, _, err = s.restart(ctx, st, id, RestartRequest{keepTimer: true})
+		// A start_post hook can fail the restart of a command that runs.
+		if _, _, cfg, cfgErr := st.GetCommandConfig(id); cfgErr == nil {
+			s.scheduleHealthcheck(ctx, st, id, cfg)
+		}
 		return true, err
 	default:
 		return false, fmt.Errorf("unknown action %q", action)

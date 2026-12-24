@@ -22,7 +22,7 @@ to managed commands.
 ## Options
 
 No command-specific options. Use global `--data-dir` to select which persistent
-store is migrated.
+store is migrated, or `--transient-store` to migrate the transient store.
 
 ## See Also
 

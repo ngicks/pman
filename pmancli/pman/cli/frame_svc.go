@@ -40,7 +40,7 @@ func NewFrameSvc(svc *pman.Service) mux.FrameSvc {
 }
 
 // Config reports the resolved configuration the service runs against, whose
-// DataDir/RuntimeDir a frame pane's viewer is pointed at.
+// store a frame pane is pointed at.
 func (a *FrameSvc) Config() pman.PmanConfig {
 	return a.svc.Config()
 }

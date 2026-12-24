@@ -19,6 +19,8 @@ type RestartRequest struct {
 	Timeout *time.Duration
 	// Lifecycle configures the stop and start hooks this restart runs.
 	Lifecycle LifecycleOption
+	// keepTimer is that of [StartRequest].
+	keepTimer bool
 }
 
 type RestartResult struct {
@@ -31,7 +33,8 @@ type RestartResult struct {
 }
 
 // Restart restarts each target. A target with a healthcheck keeps its
-// healthcheck timer across the restart.
+// healthcheck timer across the restart, unless the new run begins in another
+// phase than that of the timer.
 func (s *Service) Restart(ctx context.Context, req RestartRequest) ([]RestartResult, error) {
 	if err := checkStopTimeout(req.Timeout); err != nil {
 		return nil, err
@@ -82,7 +85,11 @@ func (s *Service) restart(
 			return forceKilled, failed, fmt.Errorf("stop: %w", err)
 		}
 	}
-	if err := s.Start(ctx, StartRequest{IDOrName: id, Lifecycle: req.Lifecycle}); err != nil {
+	if err := s.Start(ctx, StartRequest{
+		IDOrName:  id,
+		Lifecycle: req.Lifecycle,
+		keepTimer: req.keepTimer,
+	}); err != nil {
 		return forceKilled, failed, fmt.Errorf("start: %w", err)
 	}
 	return forceKilled, failed, nil

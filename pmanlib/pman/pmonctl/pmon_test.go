@@ -77,12 +77,14 @@ func TestPmonArgv(t *testing.T) {
 	assert.NilError(t, err)
 	// Without a Cleanup builder the monitor gets no exit command.
 	assert.DeepEqual(t, argv, []string{
-		"/bin/pmon", "--data-dir", "/data", "--runtime-dir", "/run", "--id", "abc", "--name", "web",
+		"/bin/pmon", "--data-dir", "/data", "--runtime-dir", "/run", "--transient-store=false",
+		"--id", "abc", "--name", "web",
 	})
 
 	// --config reaches the monitor only when the user passed it: the child
 	// inherits $PMAN_CONF but not the flag.
 	cfg.ConfigPath = "/etc/pman.json"
+	cfg.TransientStore = true
 	cfg.Reexec.Cleanup = func(cfg config.Config, id string) ([]string, error) {
 		return []string{"/bin/pman", "--data-dir", cfg.DataDir, "__cleanup", "--id", id}, nil
 	}
@@ -92,6 +94,7 @@ func TestPmonArgv(t *testing.T) {
 		"/bin/pmon",
 		"--data-dir", "/data",
 		"--runtime-dir", "/run",
+		"--transient-store=true",
 		"--config", "/etc/pman.json",
 		"--id", "abc",
 		"--name", "",

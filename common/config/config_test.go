@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ngicks/option/und"
+	"github.com/spf13/pflag"
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/pman/common/eventlog"
@@ -27,6 +28,7 @@ func configTestEnv(t *testing.T) string {
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(tmpHome, "run"))
 	t.Setenv(ENV_PMAN_DATA_DIR, "")
 	t.Setenv(ENV_PMAN_RUNTIME_DIR, "")
+	t.Setenv(ENV_PMAN_TRANSIENT_STORE, "")
 	t.Setenv(ENV_PMAN_PMON_PATH, "")
 	t.Setenv(ENV_PMAN_CONF, filepath.Join(tmpHome, "no-such-config.json"))
 	return tmpHome
@@ -204,6 +206,137 @@ func TestLoad_PmonPathEnvBeatsConfigFile(t *testing.T) {
 
 // An env var that exists but is empty means "unset", the behavior every caller
 // that clears a variable with t.Setenv(k, "") depends on.
+func TestLoad_TransientStoreLayers(t *testing.T) {
+	flag := func(v bool) ConfigPartial { return ConfigPartial{TransientStore: und.Defined(v)} }
+	cases := map[string]struct {
+		file  string
+		env   string
+		flags ConfigPartial
+		want  bool
+	}{
+		"default":               {file: `{}`},
+		"file":                  {file: `{"transient_store": true}`, want: true},
+		"env":                   {file: `{}`, env: "true", want: true},
+		"env beats file":        {file: `{"transient_store": true}`, env: "false"},
+		"empty env keeps file":  {file: `{"transient_store": true}`, want: true},
+		"flag":                  {file: `{}`, flags: flag(true), want: true},
+		"false flag beats file": {file: `{"transient_store": true}`, flags: flag(false)},
+		"false flag beats env":  {file: `{}`, env: "1", flags: flag(false)},
+		"flag beats false in both": {
+			file:  `{"transient_store": false}`,
+			env:   "0",
+			flags: flag(true),
+			want:  true,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			home := configTestEnv(t)
+			writeConf(t, filepath.Join(home, "pman-config.json"), tc.file)
+			t.Setenv(ENV_PMAN_DATA_DIR, "/data")
+			t.Setenv(ENV_PMAN_RUNTIME_DIR, "/run")
+			t.Setenv(ENV_PMAN_TRANSIENT_STORE, tc.env)
+
+			cfg, err := Load(LoadOption{Flags: tc.flags})
+			assert.NilError(t, err)
+			assert.Equal(t, cfg.TransientStore, tc.want)
+			// A child process loads its config from the forwarded dirs, so the
+			// setting must not move them.
+			assert.Equal(t, cfg.DataDir, "/data")
+			assert.Equal(t, cfg.RuntimeDir, "/run")
+		})
+	}
+}
+
+func TestLoad_RejectsInvalidTransientStoreEnv(t *testing.T) {
+	configTestEnv(t)
+	t.Setenv(ENV_PMAN_TRANSIENT_STORE, "maybe")
+
+	_, err := Load(LoadOption{})
+	assert.ErrorContains(t, err, "maybe")
+}
+
+func TestConfigPartial_TransientStoreFlag(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		want und.Und[bool]
+	}{
+		"unset":          {},
+		"bare":           {args: []string{"--transient-store"}, want: und.Defined(true)},
+		"explicit false": {args: []string{"--transient-store=false"}, want: und.Defined(false)},
+		"last one wins": {
+			args: []string{"--transient-store=true", "--transient-store=false"},
+			want: und.Defined(false),
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
+			new(ConfigPartial).RegisterFlags(fs, "")
+			assert.NilError(t, fs.Parse(tc.args))
+			var p ConfigPartial
+			assert.NilError(t, p.FromFlagSet(fs, ""))
+			assert.Equal(t, p.TransientStore.IsUndefined(), tc.want.IsUndefined())
+			assert.Equal(t, p.TransientStore.Value(), tc.want.Value())
+		})
+	}
+}
+
+// The two stores share no path, and an explicit data dir does not move the
+// transient one.
+func TestConfig_StorePaths(t *testing.T) {
+	paths := func(c Config) []string {
+		t.Helper()
+		var out []string
+		for _, f := range []func() (string, error){
+			c.DataRoot,
+			c.RuntimeRoot,
+			c.DBPath,
+			c.EventLogPath,
+			func() (string, error) { return c.CommandDir("abc") },
+			func() (string, error) { return c.MonitorRuntimeDir("abc") },
+			func() (string, error) { return c.PmonSocketPath("abc") },
+			func() (string, error) { return c.AttachSocketPath("abc") },
+			func() (string, error) { return c.MonitorPIDPath("abc") },
+		} {
+			p, err := f()
+			assert.NilError(t, err)
+			out = append(out, p)
+		}
+		return out
+	}
+
+	cfg := Config{DataDir: "/data", RuntimeDir: "/run"}
+	assert.DeepEqual(t, paths(cfg), []string{
+		"/data",
+		"/run",
+		"/data/commands.db",
+		"/run/events.log",
+		"/data/commands/abc",
+		"/run/cmd/abc",
+		"/run/cmd/abc/pmon.sock",
+		"/run/cmd/abc/attach",
+		"/run/cmd/abc/pid",
+	})
+	cfg.TransientStore = true
+	assert.DeepEqual(t, paths(cfg), []string{
+		"/run/transient/data",
+		"/run/transient",
+		"/run/transient/data/commands.db",
+		"/run/transient/events.log",
+		"/run/transient/data/commands/abc",
+		"/run/transient/cmd/abc",
+		"/run/transient/cmd/abc/pmon.sock",
+		"/run/transient/cmd/abc/attach",
+		"/run/transient/cmd/abc/pid",
+	})
+
+	_, err := Config{DataDir: "/data", TransientStore: true}.DBPath()
+	assert.ErrorContains(t, err, "runtime dir is empty")
+	_, err = Config{RuntimeDir: "/run"}.DBPath()
+	assert.ErrorContains(t, err, "data dir is empty")
+}
+
 func TestLoad_EmptyEnvVarIsAbsent(t *testing.T) {
 	home := configTestEnv(t)
 	writeConf(t, filepath.Join(home, "pman-config.json"),
@@ -416,6 +549,7 @@ func TestWithCommandContextEnv(t *testing.T) {
 		"PATH=/bin",
 		ENV_PMAN_DATA_DIR + "=/outer-data",
 		ENV_PMAN_RUNTIME_DIR + "=/outer-run",
+		ENV_PMAN_TRANSIENT_STORE + "=true",
 		ENV_PMAN_CMD_DATA_DIR + "=/outer-data/commands/outer",
 		ENV_PMAN_CMD_ID + "=outer",
 		ENV_PMAN_CMD_NAME + "=outer-name",
@@ -425,6 +559,7 @@ func TestWithCommandContextEnv(t *testing.T) {
 			"PATH=/bin",
 			ENV_PMAN_DATA_DIR + "=/data",
 			ENV_PMAN_RUNTIME_DIR + "=/run",
+			ENV_PMAN_TRANSIENT_STORE + "=false",
 			ENV_PMAN_CMD_DATA_DIR + "=/data/commands/cmd-1",
 			ENV_PMAN_CMD_ID + "=cmd-1",
 			ENV_PMAN_CMD_NAME + "=" + name,
@@ -440,6 +575,19 @@ func TestWithCommandContextEnv(t *testing.T) {
 		WithCommandContextEnv(base, cfg, "cmd-1", "", "/data/commands/cmd-1"),
 		want(""),
 	)
+
+	// The dirs stay the configured ones: a pman reading them derives the
+	// transient store from them itself.
+	cfg.TransientStore = true
+	got := WithCommandContextEnv(
+		[]string{ENV_PMAN_TRANSIENT_STORE + "=false"},
+		cfg, "cmd-1", "", "/run/transient/data/commands/cmd-1",
+	)
+	assert.DeepEqual(t, got[:3], []string{
+		ENV_PMAN_DATA_DIR + "=/data",
+		ENV_PMAN_RUNTIME_DIR + "=/run",
+		ENV_PMAN_TRANSIENT_STORE + "=true",
+	})
 }
 
 func TestWithStopCommandEnv(t *testing.T) {

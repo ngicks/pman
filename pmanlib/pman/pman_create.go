@@ -29,8 +29,9 @@ type CreateRequest struct {
 	// environment (and keeps PATH) rather than starting bare.
 	ImportHostEnv *bool
 	// InjectEnv controls whether the command's environment gets PMAN_DATA_DIR,
-	// PMAN_RUNTIME_DIR, PMAN_CMD_DATA_DIR, PMAN_CMD_ID and PMAN_CMD_NAME
-	// pointing at this command. When false, entries with those names are left exactly as the
+	// PMAN_RUNTIME_DIR, PMAN_TRANSIENT_STORE, PMAN_CMD_DATA_DIR, PMAN_CMD_ID and
+	// PMAN_CMD_NAME pointing at this command. When false, entries with those names are left exactly
+	// as the
 	// environment already carries them, which keeps a command that runs under an
 	// outer pman addressing the outer command. A nil pointer defaults to true.
 	InjectEnv *bool
@@ -49,8 +50,10 @@ type CreateRequest struct {
 	// StopCommand is an argv run before the stop signal. Empty leaves it unset.
 	StopCommand []string
 	// Healthcheck probes the running command. Nil probes nothing. A zero
-	// Interval, Timeout or Retries and an empty OnFailure take the defaults
-	// (see [model.DefaultHealthcheckInterval]); a negative value is rejected.
+	// Interval, Timeout or Retries, an empty OnFailure and a nil MaxLogCount or
+	// MaxLogSize take the defaults (see [model.DefaultHealthcheckInterval]), as
+	// do a zero Interval and Timeout of its Startup; a negative value is
+	// rejected.
 	Healthcheck     *model.Healthcheck
 	AutoRemove      bool
 	Tty             bool
@@ -308,6 +311,19 @@ func healthcheckWithDefaults(hc *model.Healthcheck) *model.Healthcheck {
 	}
 	if out.OnFailure == "" {
 		out.OnFailure = model.HealthOnFailureNone
+	}
+	out.MaxLogCount = new(hc.LogCount())
+	out.MaxLogSize = new(hc.LogSize())
+	if hc.Startup != nil {
+		startup := *hc.Startup
+		startup.Test = slices.Clone(hc.Startup.Test)
+		if startup.Interval == 0 {
+			startup.Interval = model.Duration(model.DefaultHealthcheckInterval)
+		}
+		if startup.Timeout == 0 {
+			startup.Timeout = model.Duration(model.DefaultHealthcheckTimeout)
+		}
+		out.Startup = &startup
 	}
 	return &out
 }

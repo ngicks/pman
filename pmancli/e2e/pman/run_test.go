@@ -253,6 +253,7 @@ func TestRun_InjectsPmanContextEnv(t *testing.T) {
 		"--name", name,
 		"-E", pman.ENV_PMAN_DATA_DIR+"=/wrong",
 		"-E", pman.ENV_PMAN_RUNTIME_DIR+"=/wrong",
+		"-E", pman.ENV_PMAN_TRANSIENT_STORE+"=true",
 		"-E", pman.ENV_PMAN_CMD_DATA_DIR+"=/wrong",
 		"-E", pman.ENV_PMAN_CMD_ID+"=wrong",
 		"-E", pman.ENV_PMAN_CMD_NAME+"=wrong",
@@ -280,11 +281,12 @@ test -f "$PMAN_CMD_DATA_DIR/config.json"
 	cfg, _ := info["Config"].(map[string]any)
 	envList, _ := cfg["env"].([]any)
 	want := map[string]string{
-		pman.ENV_PMAN_DATA_DIR:     env.dataHome,
-		pman.ENV_PMAN_RUNTIME_DIR:  env.runtimeDir,
-		pman.ENV_PMAN_CMD_DATA_DIR: filepath.Join(env.dataHome, "commands", id),
-		pman.ENV_PMAN_CMD_ID:       id,
-		pman.ENV_PMAN_CMD_NAME:     name,
+		pman.ENV_PMAN_DATA_DIR:        env.dataHome,
+		pman.ENV_PMAN_RUNTIME_DIR:     env.runtimeDir,
+		pman.ENV_PMAN_CMD_DATA_DIR:    filepath.Join(env.dataHome, "commands", id),
+		pman.ENV_PMAN_CMD_ID:          id,
+		pman.ENV_PMAN_CMD_NAME:        name,
+		pman.ENV_PMAN_TRANSIENT_STORE: "false",
 	}
 	counts := map[string]int{}
 	for _, e := range envList {

@@ -358,9 +358,7 @@ func TestFrameLifecycle(t *testing.T) {
 // and returns the id of that session's shell window.
 //
 // The server is started with the pman environment, and it is also set on the
-// server explicitly: a docked widget's argv (built by cli.ReexecArgv) carries no
-// --data-dir, so the switcher in a frame pane finds the test's runtime only
-// through the environment tmux hands its panes.
+// server explicitly, so a pman a pane's shell runs finds the test's runtime.
 func startFrameLifeSession(t *testing.T, e *testEnv, tmuxTmpdir, startDir string) string {
 	t.Helper()
 

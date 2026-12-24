@@ -66,7 +66,7 @@ type CommandStatus struct {
 // discipline the frame verbs keep — it is all they are able to do.
 type FrameSvc interface {
 	// Config reports the resolved pman configuration the service runs
-	// against. DataDir/RuntimeDir go into the viewer's argv so a frame pane
+	// against. DataDir, RuntimeDir and TransientStore go into the argv of a frame pane so it
 	// talks to the same pman runtime as the verb that docked it.
 	Config() config.Config
 	// ListCommands reports every command the service holds, in every state.

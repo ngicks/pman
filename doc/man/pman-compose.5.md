@@ -84,7 +84,7 @@ Absolute paths are cleaned and used as-is.
 - `import_host_env`: whether the host environment is imported as the command's
   base environment. Defaults to `true`.
 - `inject_env`: whether pman injects `PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`,
-  `PMAN_CMD_DATA_DIR`, `PMAN_CMD_ID`, and `PMAN_CMD_NAME`. Defaults to
+  `PMAN_TRANSIENT_STORE`, `PMAN_CMD_DATA_DIR`, `PMAN_CMD_ID`, and `PMAN_CMD_NAME`. Defaults to
   `true`. `PMAN_CMD_NAME` holds the replica's command name, such as
   `<workdir-hash>-<project>-web-1`, so it differs per replica.
 - `labels`: user metadata. Keys starting with `pman.compose.` are reserved.
@@ -165,8 +165,8 @@ Injected variables are applied after `env`, so they override an `env` entry of
 the same name. They are injected even when `inject_env` is `false`.
 
 The `stop` command runs with the environment of its command. pman sets
-`PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`, `PMAN_CMD_DATA_DIR`,
-`PMAN_CMD_ID`, and `PMAN_CMD_NAME` for the command even when `inject_env`
+`PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`, `PMAN_TRANSIENT_STORE`,
+`PMAN_CMD_DATA_DIR`, `PMAN_CMD_ID`, and `PMAN_CMD_NAME` for the command even when `inject_env`
 is `false`, and adds
 this variable:
 
@@ -267,7 +267,7 @@ commands:
 
 String fields that support interpolation include `work_dir`, command `dir`,
 `args`, `env_file.path` and `env` values at both levels, `log_opts.path`,
-`healthcheck.test`, and the `args` of hook events.
+`healthcheck.test` and `healthcheck.startup_test`, and the `args` of hook events.
 
 Supported forms are compose-style variable expressions such as:
 
@@ -352,8 +352,26 @@ The keys are:
   Defaults to 3. The value must be at least 1.
 - `start_period`: time after the start of a run during which a failed probe of
   a `starting` command does not count. Defaults to 0.
+- `start_interval`: time between two probes while the command is `starting`
+  within the start period. Defaults to `interval`. It has no effect without a
+  `start_period`.
 - `on_failure`: action on a command that turns `unhealthy`: `none` (default),
   `kill`, `stop`, or `restart`.
+- `startup_test`: the startup probe, in the forms of `test`. It runs in place of
+  `test` until it has passed, and the command stays `starting` meanwhile.
+  `["NONE"]` sets no startup probe. The other `startup_*` keys require
+  `startup_test`.
+- `startup_interval`: time between two startup probes. Defaults to 30 seconds.
+- `startup_timeout`: time one startup probe may run before it fails. Defaults to
+  30 seconds.
+- `startup_retries`: failed startup probes of a run that restart the command,
+  whatever its restart policy. The default 0 never restarts it.
+- `startup_success`: passed startup probes of a run that end the startup. The
+  default 0 ends it at the first one.
+- `max_log_count`: number of probes the health log keeps. Defaults to 5. 0 keeps
+  every probe of the run.
+- `max_log_size`: bytes of output the health log keeps of each probe. Defaults
+  to 4096. 0 keeps the whole output.
 - `disable`: `true` gives the command no healthcheck. It cannot be combined
   with a `test` other than `["NONE"]`.
 
@@ -362,7 +380,7 @@ under `healthcheck` are ignored with a warning.
 
 The probe runs in the command's `dir`. It gets the environment that the `stop`
 command gets, and `PMAN_MAIN_PID` holds the pid of the command's process. pman
-interpolates `test` when it loads the compose file, so write `$$` for a variable
+interpolates `test` and `startup_test` when it loads the compose file, so write `$$` for a variable
 that the probe's shell reads when it runs:
 
 ```yaml
@@ -623,8 +641,8 @@ includes `PMAN_COMPOSE_WORK_DIR`, `PMAN_COMPOSE_WORK_DIR_HASH`,
 - `PMAN_COMPOSE_RESOURCE_VALUE` and `PMAN_RESOURCE_VALUE`: the stored value
   of the resource, empty when no value is stored. pman sets them for a
   resource item only.
-- `PMAN_DATA_DIR` and `PMAN_RUNTIME_DIR`: the directories of the pman
-  that runs the hook. A `pman` started by the hook reaches the same store.
+- `PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`, and `PMAN_TRANSIENT_STORE`: the
+  directories and the store selection of the pman that runs the hook. A `pman` started by the hook reaches the same store.
 - `PMAN_CONF`: the absolute path of the configuration file. pman sets it
   when it runs with `--config`.
 - `PMAN_CMD_ID`, `PMAN_CMD_NAME`, and `PMAN_CMD_DATA_DIR`: the ID, name,

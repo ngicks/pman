@@ -115,8 +115,9 @@ type RawCommand struct {
 	// explicit false.
 	ImportHostEnv *bool `yaml:"import_host_env" json:"import_host_env"` //nolint:lll // pointer detects absence; defaults to true
 	// InjectEnv controls whether the command's environment gets PMAN_DATA_DIR,
-	// PMAN_RUNTIME_DIR, PMAN_CMD_DATA_DIR, PMAN_CMD_ID and PMAN_CMD_NAME
-	// pointing at this command. A pointer so absence (nil → default true) is distinguishable from
+	// PMAN_RUNTIME_DIR, PMAN_TRANSIENT_STORE, PMAN_CMD_DATA_DIR, PMAN_CMD_ID and
+	// PMAN_CMD_NAME pointing at this command. A pointer so absence (nil → default true) is
+	// distinguishable from
 	// an explicit false.
 	InjectEnv       *bool                `yaml:"inject_env" json:"inject_env"`
 	Labels          map[string]string    `yaml:"labels" json:"labels"`
@@ -182,10 +183,24 @@ type RawHealthcheck struct {
 	Interval    string `yaml:"interval" json:"interval"`
 	Timeout     string `yaml:"timeout" json:"timeout"`
 	StartPeriod string `yaml:"start_period" json:"start_period"`
+	// StartInterval replaces Interval while the command is starting within its
+	// start period.
+	StartInterval string `yaml:"start_interval" json:"start_interval"`
 	// Retries is a pointer so an explicit 0 is told apart from absence and
 	// rejected instead of taking the default.
 	Retries   *int   `yaml:"retries" json:"retries"`
 	OnFailure string `yaml:"on_failure" json:"on_failure"`
+	// StartupTest is the startup probe, in the forms of Test. The other startup
+	// fields need it.
+	StartupTest     RawHealthcheckTest `yaml:"startup_test" json:"startup_test"`
+	StartupInterval string             `yaml:"startup_interval" json:"startup_interval"`
+	StartupTimeout  string             `yaml:"startup_timeout" json:"startup_timeout"`
+	StartupRetries  *int               `yaml:"startup_retries" json:"startup_retries"`
+	StartupSuccess  *int               `yaml:"startup_success" json:"startup_success"`
+	// MaxLogCount and MaxLogSize are pointers because 0 means no limit and
+	// absence the default.
+	MaxLogCount *int `yaml:"max_log_count" json:"max_log_count"`
+	MaxLogSize  *int `yaml:"max_log_size" json:"max_log_size"`
 	// Disable turns the healthcheck off, as test: ["NONE"] does.
 	Disable bool `yaml:"disable" json:"disable"`
 	// Unknown captures unrecognized keys so Normalize can warn about them.
@@ -281,8 +296,9 @@ type Command struct {
 	// RawCommand.ImportHostEnv during normalization; defaults to true.
 	ImportHostEnv bool
 	// InjectEnv controls whether the command's environment gets PMAN_DATA_DIR,
-	// PMAN_RUNTIME_DIR, PMAN_CMD_DATA_DIR, PMAN_CMD_ID and PMAN_CMD_NAME
-	// pointing at this command. Resolved from RawCommand.InjectEnv during normalization; defaults
+	// PMAN_RUNTIME_DIR, PMAN_TRANSIENT_STORE, PMAN_CMD_DATA_DIR, PMAN_CMD_ID and
+	// PMAN_CMD_NAME pointing at this command. Resolved from RawCommand.InjectEnv during
+	// normalization; defaults
 	// to true.
 	InjectEnv bool
 	// Labels are user-supplied labels. Reserved pman.compose.* labels are absent here;
