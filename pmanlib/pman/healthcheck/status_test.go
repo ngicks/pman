@@ -141,11 +141,128 @@ func TestNext(t *testing.T) {
 
 func TestNextKeepsTheLastProbes(t *testing.T) {
 	hc := testHealthcheck()
-	h := *healthcheck.Current(&hc, model.EventTypeRunning, run, nil)
-	for i := range model.HealthLogLimit + 2 {
-		h = healthcheck.Next(hc, h, runStart, probeAt(time.Duration(i)*time.Second, i))
+	for _, tc := range []struct {
+		name     string
+		maxCount *int
+		want     int
+	}{
+		{name: "default", want: 5},
+		{name: "limit", maxCount: new(2), want: 2},
+		{name: "unlimited", maxCount: new(0), want: 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hc.MaxLogCount = tc.maxCount
+			h := *healthcheck.Current(&hc, model.EventTypeRunning, run, nil)
+			for i := range 7 {
+				h = healthcheck.Next(hc, h, runStart, probeAt(time.Duration(i)*time.Second, i))
+			}
+			assert.Equal(t, len(h.Log), tc.want)
+			assert.Equal(t, h.Log[0].ExitCode, 7-tc.want)
+			assert.Equal(t, h.Log[tc.want-1].ExitCode, 6)
+		})
 	}
-	assert.Equal(t, len(h.Log), model.HealthLogLimit)
-	assert.Equal(t, h.Log[0].ExitCode, 2)
-	assert.Equal(t, h.Log[model.HealthLogLimit-1].ExitCode, model.HealthLogLimit+1)
+}
+
+// A clock that steps back dates a probe before the run it probed.
+func TestNextWithoutStartPeriodCountsAnEarlyProbe(t *testing.T) {
+	hc := testHealthcheck()
+	hc.StartPeriod = 0
+	h := *healthcheck.Current(&hc, model.EventTypeRunning, run, nil)
+
+	h = healthcheck.Next(hc, h, runStart, probeAt(-8*time.Second, 1))
+
+	assert.Equal(t, h.FailingStreak, 1)
+}
+
+func TestNextStartup(t *testing.T) {
+	hc := testHealthcheck()
+	hc.Startup = &model.StartupHealthcheck{Test: []string{"true"}}
+	start := func() model.HealthState {
+		return *healthcheck.Current(&hc, model.EventTypeRunning, run, nil)
+	}
+
+	t.Run("the first pass ends the startup by default", func(t *testing.T) {
+		h := healthcheck.NextStartup(hc, start(), probeAt(time.Hour, 1))
+		assert.DeepEqual(t, h.Startup, model.StartupHealthState{Failures: 1})
+		// A failed startup probe never counts toward the retries of the
+		// regular one, even past the start period.
+		assert.Equal(t, h.FailingStreak, 0)
+		h = healthcheck.NextStartup(hc, h, probeAt(time.Hour, 0))
+		assert.DeepEqual(t, h.Startup,
+			model.StartupHealthState{Passed: true, Successes: 1, Failures: 1})
+		assert.Equal(t, h.Status, model.HealthStatusStarting)
+		assert.Equal(t, len(h.Log), 2)
+	})
+
+	t.Run("passes add up over failures", func(t *testing.T) {
+		hc := hc
+		hc.Startup = &model.StartupHealthcheck{Test: []string{"true"}, Success: 2}
+		h := healthcheck.NextStartup(hc, start(), probeAt(0, 0))
+		h = healthcheck.NextStartup(hc, h, probeAt(0, 1))
+		assert.Assert(t, !h.Startup.Passed)
+		h = healthcheck.NextStartup(hc, h, probeAt(0, 0))
+		assert.Assert(t, h.Startup.Passed)
+	})
+
+	t.Run("a late result is only logged", func(t *testing.T) {
+		h := healthcheck.NextStartup(hc, start(), probeAt(0, 0))
+		late := healthcheck.NextStartup(hc, h, probeAt(0, 1))
+		assert.DeepEqual(t, late.Startup, h.Startup)
+		assert.Equal(t, len(late.Log), 2)
+	})
+}
+
+func TestStartupFailed(t *testing.T) {
+	hc := testHealthcheck()
+	failures := func(n int, passed bool) model.HealthState {
+		return model.HealthState{Startup: model.StartupHealthState{Failures: n, Passed: passed}}
+	}
+	assert.Assert(t, !healthcheck.StartupFailed(hc, failures(9, false)))
+	hc.Startup = &model.StartupHealthcheck{}
+	assert.Assert(t, !healthcheck.StartupFailed(hc, failures(9, false)))
+	hc.Startup.Retries = 2
+	assert.Assert(t, !healthcheck.StartupFailed(hc, failures(1, false)))
+	assert.Assert(t, healthcheck.StartupFailed(hc, failures(2, false)))
+	assert.Assert(t, !healthcheck.StartupFailed(hc, failures(2, true)))
+}
+
+func TestPhase(t *testing.T) {
+	plain := testHealthcheck()
+	plain.Interval = model.Duration(time.Minute)
+	withStart := plain
+	withStart.StartInterval = model.Duration(time.Second)
+	sameInterval := plain
+	sameInterval.StartInterval = plain.Interval
+	withStartup := withStart
+	withStartup.Startup = &model.StartupHealthcheck{Interval: model.Duration(2 * time.Second)}
+
+	starting := model.HealthState{Status: model.HealthStatusStarting}
+	healthy := model.HealthState{Status: model.HealthStatusHealthy}
+	passed := starting
+	passed.Startup.Passed = true
+	within, after := runStart.Add(9*time.Second), runStart.Add(10*time.Second)
+
+	for _, tc := range []struct {
+		name     string
+		hc       model.Healthcheck
+		health   model.HealthState
+		now      time.Time
+		want     model.HealthPhase
+		interval time.Duration
+	}{
+		{"no start interval", plain, starting, within, model.HealthPhaseRegular, time.Minute},
+		{"start period", withStart, starting, within, model.HealthPhaseStart, time.Second},
+		{"start period over", withStart, starting, after, model.HealthPhaseRegular, time.Minute},
+		{"healthy early", withStart, healthy, within, model.HealthPhaseRegular, time.Minute},
+		{"same interval", sameInterval, starting, within, model.HealthPhaseRegular, time.Minute},
+		{"startup", withStartup, starting, after, model.HealthPhaseStartup, 2 * time.Second},
+		{"startup passed", withStartup, passed, within, model.HealthPhaseStart, time.Second},
+		{"startup passed late", withStartup, passed, after, model.HealthPhaseRegular, time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := healthcheck.Phase(tc.hc, tc.health, runStart, tc.now)
+			assert.Equal(t, got, tc.want)
+			assert.Equal(t, healthcheck.PhaseInterval(tc.hc, got), tc.interval)
+		})
+	}
 }

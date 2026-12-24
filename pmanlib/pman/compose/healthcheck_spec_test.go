@@ -83,6 +83,39 @@ func TestHealthcheckNormalize(t *testing.T) {
 			},
 		},
 		{
+			name: "start interval, startup and log limits",
+			fields: `    healthcheck:
+      test: [CMD, "true"]
+      start_interval: 2s
+      startup_test: curl "localhost:${PORT}"
+      startup_interval: 1
+      startup_timeout: 4s
+      startup_retries: 10
+      startup_success: 2
+      max_log_count: 0
+      max_log_size: 100
+`,
+			want: &model.Healthcheck{
+				Test:          []string{"true"},
+				StartInterval: model.Duration(2 * time.Second),
+				Startup: &model.StartupHealthcheck{
+					Test:     []string{"sh", "-c", `curl "localhost:8080"`},
+					Interval: model.Duration(time.Second),
+					Timeout:  model.Duration(4 * time.Second),
+					Retries:  10,
+					Success:  2,
+				},
+				MaxLogCount: new(0),
+				MaxLogSize:  new(100),
+			},
+		},
+		{
+			name: "startup test NONE",
+			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n" +
+				"      startup_test: [NONE]\n      startup_retries: 3\n",
+			want: &model.Healthcheck{Test: []string{"true"}},
+		},
+		{
 			name:   "zero start period",
 			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n      start_period: 0s\n",
 			want:   &model.Healthcheck{Test: []string{"true"}},
@@ -175,6 +208,37 @@ func TestHealthcheckNormalizeInvalid(t *testing.T) {
 			want:   `invalid on_failure "explode"`,
 		},
 		{
+			name:   "zero start interval",
+			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n      start_interval: 0\n",
+			want:   `invalid start_interval "0"`,
+		},
+		{
+			name:   "startup option without startup test",
+			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n      startup_retries: 0\n",
+			want:   "startup_retries needs startup_test",
+		},
+		{
+			name:   "startup test unknown leading word",
+			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n      startup_test: [curl]\n",
+			want:   `startup_test must start with CMD, CMD-SHELL or NONE, got "curl"`,
+		},
+		{
+			name: "negative startup success",
+			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n" +
+				"      startup_test: [CMD, \"true\"]\n      startup_success: -1\n",
+			want: "startup_success must be non-negative: -1",
+		},
+		{
+			name:   "negative log count",
+			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n      max_log_count: -1\n",
+			want:   "max_log_count must be non-negative: -1",
+		},
+		{
+			name:   "negative log size",
+			fields: "    healthcheck:\n      test: [CMD, \"true\"]\n      max_log_size: -2\n",
+			want:   "max_log_size must be non-negative: -2",
+		},
+		{
 			name:   "test interpolation",
 			fields: "    healthcheck:\n      test: \"${PMAN_TEST_HC_UNSET_VAR:?must be set}\"\n",
 			want:   "healthcheck: test interpolation",
@@ -201,14 +265,14 @@ func TestHealthcheckUnknownFieldWarnings(t *testing.T) {
 	)
 	_, err := normalizeYAML(t, ctx, healthcheckYAML(`    healthcheck:
       test: [CMD, "true"]
-      start_interval: 1s
+      kind: 1s
       command: x
 `))
 	assert.NilError(t, err)
 
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 	assert.Equal(t, len(lines), 2, "one warning per unknown key:\n%s", buf.String())
-	for i, field := range []string{"field=command", "field=start_interval"} {
+	for i, field := range []string{"field=command", "field=kind"} {
 		assert.Assert(t, cmp.Contains(lines[i], "ignoring unrecognized healthcheck field"))
 		assert.Assert(t, cmp.Contains(lines[i], field))
 		assert.Assert(t, cmp.Contains(lines[i], "command=foo"))
@@ -293,6 +357,18 @@ func TestHashHealthcheck(t *testing.T) {
 			change: func(h *model.Healthcheck) { h.OnFailure = model.HealthOnFailureKill },
 		},
 		{name: "no_timer", change: func(h *model.Healthcheck) { h.NoTimer = true }},
+		{
+			name:   "start_interval",
+			change: func(h *model.Healthcheck) { h.StartInterval = model.Duration(time.Second) },
+		},
+		{
+			name: "startup",
+			change: func(h *model.Healthcheck) {
+				h.Startup = &model.StartupHealthcheck{Test: []string{"true"}}
+			},
+		},
+		{name: "max_log_count", change: func(h *model.Healthcheck) { h.MaxLogCount = new(0) }},
+		{name: "max_log_size", change: func(h *model.Healthcheck) { h.MaxLogSize = new(0) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hc := full
@@ -303,6 +379,40 @@ func TestHashHealthcheck(t *testing.T) {
 			assert.Assert(t, h != fullHash, "changing %s must change the hash", tc.name)
 		})
 	}
+}
+
+func TestHashStartupHealthcheck(t *testing.T) {
+	hash := func(s model.StartupHealthcheck) string {
+		c := healthcheckCommand()
+		c.Healthcheck = &model.Healthcheck{Test: []string{"true"}, Startup: &s}
+		h, err := compose.Hash(c)
+		assert.NilError(t, err)
+		return h
+	}
+	seen := map[string]string{hash(model.StartupHealthcheck{Test: []string{"a"}}): "base"}
+	for name, s := range map[string]model.StartupHealthcheck{
+		"test":     {Test: []string{"b"}},
+		"interval": {Test: []string{"a"}, Interval: 1},
+		"timeout":  {Test: []string{"a"}, Timeout: 1},
+		"retries":  {Test: []string{"a"}, Retries: 1},
+		"success":  {Test: []string{"a"}, Success: 1},
+	} {
+		h := hash(s)
+		assert.Equal(t, seen[h], "", "%s hashes as another startup probe", name)
+		seen[h] = name
+	}
+}
+
+// The hash is what decides a recreate on up, so a healthcheck that uses none of
+// the later fields must keep the hash it had without them.
+func TestHashHealthcheckStable(t *testing.T) {
+	c := healthcheckCommand()
+	c.Healthcheck = &model.Healthcheck{
+		Test: []string{"true"}, Interval: model.Duration(time.Second), Retries: 2,
+	}
+	h, err := compose.Hash(c)
+	assert.NilError(t, err)
+	assert.Equal(t, h, "sha256:b8bad03c27eea4cb8815cad431b5b7cb37c83fb2d14106f48954a099f2c1ca20")
 }
 
 func TestCanonicalizeHealthcheck(t *testing.T) {
@@ -317,6 +427,14 @@ commands:
       start_period: 30
       retries: 2
       on_failure: kill
+      start_interval: 1s
+      startup_test: [CMD, pg_up]
+      startup_interval: 2s
+      startup_timeout: 3s
+      startup_retries: 4
+      startup_success: 5
+      max_log_count: 0
+      max_log_size: 0
   api:
     args: ["./api"]
     healthcheck:
@@ -337,6 +455,15 @@ commands:
 		StartPeriod: "30s",
 		Retries:     2,
 		OnFailure:   "kill",
+
+		StartInterval:   "1s",
+		StartupTest:     []string{"CMD", "pg_up"},
+		StartupInterval: "2s",
+		StartupTimeout:  "3s",
+		StartupRetries:  4,
+		StartupSuccess:  5,
+		MaxLogCount:     new(0),
+		MaxLogSize:      new(0),
 	})
 	assert.DeepEqual(t, got.Commands["api"].Healthcheck, &compose.CanonicalHealthcheck{
 		Test: []string{"CMD", "curl", "-f", "localhost"},

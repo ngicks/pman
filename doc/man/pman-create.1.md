@@ -64,13 +64,13 @@ command. The removal is not undone when the new command fails to be created.
   environment plus the `--env` entries, so include `PATH`, `HOME`, and similar
   variables when the command needs them.
 - `--inject-env`: put `PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`,
-  `PMAN_CMD_DATA_DIR`, `PMAN_CMD_ID`, and `PMAN_CMD_NAME` into the
+  `PMAN_TRANSIENT_STORE`, `PMAN_CMD_DATA_DIR`, `PMAN_CMD_ID`, and `PMAN_CMD_NAME` into the
   command's environment; default true. pman replaces inherited entries of
   those names with this command's own values. `PMAN_CMD_NAME` is empty when
   the command has no `--name`. `--inject-env=false` leaves the inherited
-  entries untouched and adds none of the five. Use it when the command runs its
+  entries untouched and adds none of the six. Use it when the command runs its
   own pman that must keep addressing an outer pman's command. The command's
-  hooks always receive the five variables of the command they belong to.
+  hooks always receive the six variables of the command they belong to.
 - `-l, --label KEY=VALUE`: metadata used by `ls --label` and `rm --label`.
 - `--restart no|on-failure[:N]|always`: monitor restart policy.
 - `--stop-signal SIGNAL`: default signal used by `stop`.
@@ -86,7 +86,8 @@ command. The removal is not undone when the new command fails to be created.
   probe argv, for example `["curl", "-fsS", "http://localhost:8080/health"]`.
   Any other value runs as `sh -c CMD`. The shell test `[ -f FILE ]` is no JSON
   array, so it runs in the shell. The probe passes when it exits 0 within the
-  timeout.
+  timeout. `none` in any letter case creates the command without a healthcheck,
+  as `--no-healthcheck` does, and conflicts with the other `--health-*` flags.
 - `--health-interval DURATION|disable`: time between two probes; default 30
   seconds. Each `--health-*` duration is integer seconds or a Go duration such
   as `1m30s`. Only the start period may be zero. `disable` schedules no timer.
@@ -98,10 +99,30 @@ command. The removal is not undone when the new command fails to be created.
   `unhealthy`; default 3. The value must be at least 1.
 - `--health-start-period DURATION`: time after the start of a run during which
   a failed probe of a `starting` command does not count; default 0.
+- `--health-start-interval DURATION`: time between two probes while the command
+  is `starting` within the start period. The default is the value of
+  `--health-interval`. The flag has no effect without a start period.
+- `--health-startup-cmd CMD`: the startup probe, in the forms of
+  `--health-cmd`. It runs in place of the `--health-cmd` probe until it has
+  passed, and the command stays `starting` meanwhile.
+  [pman-healthcheck-run(1)](./pman-healthcheck-run.1.md) describes the startup.
+  The other `--health-startup-*` flags require it.
+- `--health-startup-interval DURATION`: time between two startup probes; default
+  30 seconds.
+- `--health-startup-timeout DURATION`: time one startup probe may run before it
+  fails; default 30 seconds.
+- `--health-startup-retries N`: failed startup probes of a run that restart the
+  command, whatever its restart policy. The default 0 never restarts it.
+- `--health-startup-success N`: passed startup probes of a run that end the
+  startup. The default 0 ends it at the first one.
 - `--health-on-failure none|kill|stop|restart`: action on a command that turns
   `unhealthy`; default `none`. `kill` and `stop` keep the restart policy from
   starting the command again. `restart` restarts it whatever its restart
   policy.
+- `--health-max-log-count N`: number of probes the health log keeps; default 5.
+  0 keeps every probe of the run.
+- `--health-max-log-size BYTES`: bytes of output the health log keeps of each
+  probe; default 4096. 0 keeps the whole output.
 - `--no-healthcheck`: create the command without a healthcheck. It conflicts
   with the other `--health-*` flags.
 - `-t, --tty`: allocate a PTY; required for `attach` and `send-keys`.

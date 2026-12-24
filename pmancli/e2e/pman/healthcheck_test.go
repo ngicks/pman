@@ -179,6 +179,181 @@ func TestHealthcheck_StartPeriodKeepsStarting(t *testing.T) {
 	env.assertHealth(ctx, "hc", "starting", 0)
 }
 
+func TestHealthcheck_StartInterval(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newHealthEnv(t)
+
+	env.runHealthy(ctx, "hc",
+		"--health-cmd", "false",
+		"--health-retries", "1",
+		"--health-start-period", "1h",
+		"--health-start-interval", "2",
+		"--", "sleep", "300")
+
+	cfg, _ := env.inspectJSON(ctx, "hc")["Config"].(map[string]any)
+	hc, _ := cfg["healthcheck"].(map[string]any)
+	if hc["start_interval"] != "2s" || hc["interval"] != "30s" {
+		t.Fatalf("healthcheck = %v, want start_interval 2s and interval 30s", hc)
+	}
+	// The command line a timer of the start phase runs.
+	res := env.Cmd("healthcheck", "run", "--phase", "start", "hc").Exec(ctx)
+	if res.Err == nil || res.Stdout != "starting" {
+		t.Fatalf("probe in the start phase: %+v", res)
+	}
+	env.assertHealth(ctx, "hc", "starting", 0)
+
+	env.Cmd("create", "--health-cmd", "true", "--health-start-interval", "0", "--", "true").
+		ExpectFail(ctx, t, "--health-start-interval")
+	env.Cmd("healthcheck", "run", "--phase", "later", "hc").
+		ExpectFail(ctx, t, `unknown healthcheck phase "later"`)
+}
+
+func TestHealthcheck_StartupGatesTheRegularProbe(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newHealthEnv(t)
+	flag, pass := healthFlag(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+
+	env.runHealthy(ctx, "hc",
+		"--health-cmd", "touch "+ran,
+		"--health-startup-cmd", "test -f "+flag,
+		"--health-startup-success", "2",
+		"--", "sleep", "300")
+
+	if out, code := env.healthcheckRun(ctx, "hc"); code != 1 || out != "starting" {
+		t.Fatalf("failed startup probe: stdout %q, exit %d; want starting, 1", out, code)
+	}
+	env.assertHealth(ctx, "hc", "starting", 0)
+
+	pass()
+	for range 2 {
+		if out, code := env.healthcheckRun(ctx, "hc"); code != 0 || out != "" {
+			t.Fatalf("passed startup probe: stdout %q, exit %d; want empty, 0", out, code)
+		}
+	}
+	env.assertHealth(ctx, "hc", "starting", 0)
+	startup, _ := env.inspectHealth(ctx, "hc")["startup"].(map[string]any)
+	if startup["passed"] != true {
+		t.Fatalf("startup = %v, want passed", startup)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("the regular probe ran before the startup probe had passed")
+	}
+
+	if _, code := env.healthcheckRun(ctx, "hc"); code != 0 {
+		t.Fatalf("regular probe exit %d, want 0", code)
+	}
+	env.assertHealth(ctx, "hc", "healthy", 0)
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatalf("the regular probe did not run: %v", err)
+	}
+}
+
+func TestHealthcheck_StartupRetriesRestart(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newHealthEnv(t)
+	monitorPid := func() any {
+		st, _ := env.inspectJSON(ctx, "hc")["StateJSON"].(map[string]any)
+		return st["monitor_pid"]
+	}
+
+	env.runHealthy(ctx, "hc",
+		"--health-cmd", "true",
+		"--health-startup-cmd", "false",
+		"--health-startup-retries", "2",
+		"--", "sleep", "300")
+	before := monitorPid()
+
+	env.healthcheckRun(ctx, "hc")
+	if after := monitorPid(); after != before {
+		t.Fatalf(
+			"the first failed startup probe restarted the command: pid %v -> %v",
+			before,
+			after,
+		)
+	}
+	if out, code := env.healthcheckRun(ctx, "hc"); code != 1 || out != "starting" {
+		t.Fatalf("last startup probe: stdout %q, exit %d; want starting, 1", out, code)
+	}
+	if after := monitorPid(); after == before {
+		t.Fatalf("exhausted startup retries kept monitor pid %v", after)
+	}
+	if state := env.inspectJSON(ctx, "hc")["State"]; state != "running" {
+		t.Fatalf("state after the restart = %v, want running", state)
+	}
+	// The new run counts from zero.
+	if h := env.inspectHealth(ctx, "hc"); h["startup"] != nil || h["log"] != nil {
+		t.Fatalf("health after the restart = %v, want no startup progress and no log", h)
+	}
+}
+
+func TestHealthcheck_LogLimits(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newHealthEnv(t)
+	probe := "head -c 6000 /dev/zero | tr '\\0' a"
+	probes := func(name string) []any {
+		for range 6 {
+			if _, code := env.healthcheckRun(ctx, name); code != 0 {
+				t.Fatalf("probe of %s exit %d, want 0", name, code)
+			}
+		}
+		log, _ := env.inspectHealth(ctx, name)["log"].([]any)
+		return log
+	}
+
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		wantCount int
+		wantSize  int
+	}{
+		{name: "default", wantCount: 5, wantSize: 4096},
+		{
+			name:      "limited",
+			args:      []string{"--health-max-log-count", "2", "--health-max-log-size", "10"},
+			wantCount: 2,
+			wantSize:  10,
+		},
+		{
+			name:      "unlimited",
+			args:      []string{"--health-max-log-count", "0", "--health-max-log-size", "0"},
+			wantCount: 6,
+			wantSize:  6000,
+		},
+	} {
+		args := slices.Concat(
+			[]string{"--health-cmd", probe},
+			tc.args,
+			[]string{"--", "sleep", "300"},
+		)
+		env.runHealthy(ctx, tc.name, args...)
+
+		log := probes(tc.name)
+		if len(log) != tc.wantCount {
+			t.Fatalf("%s: health log holds %d probes, want %d", tc.name, len(log), tc.wantCount)
+		}
+		entry, _ := log[0].(map[string]any)
+		if out, _ := entry["output"].(string); len(out) != tc.wantSize {
+			t.Fatalf("%s: probe output holds %d bytes, want %d", tc.name, len(out), tc.wantSize)
+		}
+	}
+}
+
+func TestHealthcheck_CmdNone(t *testing.T) {
+	t.Parallel()
+	ctx := testContext(t)
+	env := newHealthEnv(t)
+
+	env.runHealthy(ctx, "hc", "--health-cmd", "none", "--", "sleep", "300")
+	env.Cmd("healthcheck", "run", "hc").ExpectFail(ctx, t, "command has no healthcheck")
+	env.Cmd("create", "--health-cmd", "none", "--health-retries", "2", "--", "true").
+		ExpectFail(ctx, t, "--health-cmd none conflicts")
+}
+
 func TestHealthcheck_OnFailure(t *testing.T) {
 	t.Parallel()
 

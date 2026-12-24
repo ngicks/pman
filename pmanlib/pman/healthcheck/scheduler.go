@@ -13,11 +13,16 @@ import (
 	"time"
 
 	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
 )
 
 // Scheduler keeps a timer per command that runs an argv every interval.
-// Both methods are idempotent: scheduling a command that has a timer keeps
-// that timer, and unscheduling a command that has none succeeds.
+//
+// Schedule makes the timer of timer.Phase the one timer of the command: it
+// creates that timer unless the command has it, and removes the timers of the
+// other phases. It removes them last, because the caller may be a run of one of
+// them, and the removal then ends the caller. Unschedule removes the timers of
+// every phase. Both are idempotent.
 type Scheduler interface {
 	Schedule(ctx context.Context, timer Timer) error
 	Unschedule(ctx context.Context, commandId string) error
@@ -26,6 +31,8 @@ type Scheduler interface {
 // Timer is a timer a [Scheduler] keeps.
 type Timer struct {
 	CommandId string
+	// Phase tells the timers of one command apart.
+	Phase model.HealthPhase
 	// Interval is the time between two runs of Argv. The first run comes one
 	// interval after the timer is scheduled.
 	Interval time.Duration

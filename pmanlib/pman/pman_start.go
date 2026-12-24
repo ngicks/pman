@@ -15,6 +15,8 @@ type StartRequest struct {
 	IDOrName string
 	// Lifecycle configures the start hooks this start runs.
 	Lifecycle LifecycleOption
+	// keepTimer leaves the healthcheck timer of the command as it is.
+	keepTimer bool
 }
 
 // Start starts a command that is created, exited or failed. Its start_pre
@@ -27,7 +29,7 @@ type StartRequest struct {
 // command's state as it was. Once the command runs, Start asks the monitor for
 // its versions and hands a [VersionSkew] to the handler of
 // [WithVersionSkewHandler]; a skew never fails the start. A running command
-// with a healthcheck gets its healthcheck timer, unless the healthcheck
+// with a healthcheck gets the timer of its first healthcheck phase, unless the healthcheck
 // disables it; a timer that cannot be scheduled never fails the start either
 // (see [WithHealthcheckTimerFailureHandler]).
 func (s *Service) Start(ctx context.Context, req StartRequest) error {
@@ -48,7 +50,9 @@ func (s *Service) Start(ctx context.Context, req StartRequest) error {
 			return err
 		}
 		s.checkMonitorVersion(ctx, st, id)
-		s.scheduleHealthcheck(ctx, st, id, cfg)
+		if !req.keepTimer {
+			s.scheduleHealthcheck(ctx, st, id, cfg)
+		}
 		return nil
 	}
 	if len(cfg.LifecycleHooks) == 0 {

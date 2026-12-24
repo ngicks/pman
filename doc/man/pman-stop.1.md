@@ -27,7 +27,7 @@ A command with a stop command stops in three steps. The `stop` key of
 
 1. The stop command runs first, for at most the timeout. It runs in the
    command's working directory and gets the command's environment with
-   `PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`, `PMAN_CMD_DATA_DIR`,
+   `PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`, `PMAN_TRANSIENT_STORE`, `PMAN_CMD_DATA_DIR`,
    `PMAN_CMD_ID`, and `PMAN_CMD_NAME` set for the command. `PMAN_MAIN_PID` holds the pid of the
    command's own process. It is empty when that process has already exited.
    pman discards the output of the stop command.

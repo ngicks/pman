@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 
 	"github.com/ngicks/pman/common/logdriver"
 	"github.com/ngicks/pman/common/model"
@@ -58,6 +59,7 @@ func (s *Service) lifecycleRunner() *lifecycle.Runner {
 	env := []string{
 		ENV_PMAN_DATA_DIR + "=" + s.cfg.DataDir,
 		ENV_PMAN_RUNTIME_DIR + "=" + s.cfg.RuntimeDir,
+		ENV_PMAN_TRANSIENT_STORE + "=" + strconv.FormatBool(s.cfg.TransientStore),
 	}
 	if s.cfg.ConfigPath != "" {
 		// A hook runs in its owner's directory, where a relative --config value

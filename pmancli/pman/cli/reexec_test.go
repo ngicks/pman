@@ -2,13 +2,16 @@ package cli_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/pman/common/config"
+	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/pmancli/pman/cli"
 	"github.com/ngicks/pman/pmanlib/pkg/muxctl"
 	"github.com/ngicks/pman/pmanlib/pman/frame"
@@ -28,19 +31,44 @@ func TestReexecArgvPanes(t *testing.T) {
 
 	argv, err := cfg.AttachArgv("abc")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, argv,
-		[]string{exe, "--data-dir", "/data", "--runtime-dir", "/run", "attach", "abc"})
+	assert.DeepEqual(
+		t,
+		argv,
+		[]string{
+			exe,
+			"--data-dir",
+			"/data",
+			"--runtime-dir",
+			"/run",
+			"--transient-store=false",
+			"attach",
+			"abc",
+		},
+	)
 
 	// Sticky logs mirror sticky attach: the pane outlives each run.
 	argv, err = cfg.LogsArgv("abc")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, argv,
-		[]string{exe, "--data-dir", "/data", "--runtime-dir", "/run", "logs", "--sticky", "abc"})
+	assert.DeepEqual(
+		t,
+		argv,
+		[]string{
+			exe,
+			"--data-dir",
+			"/data",
+			"--runtime-dir",
+			"/run",
+			"--transient-store=false",
+			"logs",
+			"--sticky",
+			"abc",
+		},
+	)
 
 	// Empty dirs are left off rather than passed as empty flag values.
 	argv, err = config.Config{Reexec: cli.ReexecArgv()}.AttachArgv("abc")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, argv, []string{exe, "attach", "abc"})
+	assert.DeepEqual(t, argv, []string{exe, "--transient-store=false", "attach", "abc"})
 }
 
 func TestReexecArgvCleanup(t *testing.T) {
@@ -60,6 +88,7 @@ func TestReexecArgvCleanup(t *testing.T) {
 		"--config", "/etc/pman.json",
 		"--data-dir", "/data",
 		"--runtime-dir", "/run",
+		"--transient-store=false",
 		"__cleanup", "--id", "abc",
 	})
 
@@ -67,8 +96,21 @@ func TestReexecArgvCleanup(t *testing.T) {
 	cfg.ConfigPath = ""
 	argv, err = cfg.CleanupArgv("abc")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, argv,
-		[]string{exe, "--data-dir", "/data", "--runtime-dir", "/run", "__cleanup", "--id", "abc"})
+	assert.DeepEqual(
+		t,
+		argv,
+		[]string{
+			exe,
+			"--data-dir",
+			"/data",
+			"--runtime-dir",
+			"/run",
+			"--transient-store=false",
+			"__cleanup",
+			"--id",
+			"abc",
+		},
+	)
 }
 
 func TestReexecArgvHealthcheck(t *testing.T) {
@@ -81,21 +123,37 @@ func TestReexecArgvHealthcheck(t *testing.T) {
 		Reexec:     cli.ReexecArgv(),
 	}
 
-	argv, err := cfg.HealthcheckArgv("abc")
+	argv, err := cfg.HealthcheckArgv("abc", model.HealthPhaseStart)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, argv, []string{
 		exe,
 		"--config", "/etc/pman.json",
 		"--data-dir", "/data",
 		"--runtime-dir", "/run",
-		"healthcheck", "run", "abc",
+		"--transient-store=false",
+		"healthcheck", "run", "--phase", "start", "abc",
 	})
 
 	cfg.ConfigPath = ""
-	argv, err = cfg.HealthcheckArgv("abc")
+	argv, err = cfg.HealthcheckArgv("abc", model.HealthPhaseStart)
 	assert.NilError(t, err)
-	assert.DeepEqual(t, argv,
-		[]string{exe, "--data-dir", "/data", "--runtime-dir", "/run", "healthcheck", "run", "abc"})
+	assert.DeepEqual(
+		t,
+		argv,
+		[]string{
+			exe,
+			"--data-dir",
+			"/data",
+			"--runtime-dir",
+			"/run",
+			"--transient-store=false",
+			"healthcheck",
+			"run",
+			"--phase",
+			"start",
+			"abc",
+		},
+	)
 }
 
 // A timer runs in a working directory of its own, so a relative config path,
@@ -106,22 +164,29 @@ func TestReexecArgvHealthcheckAbsoluteConfig(t *testing.T) {
 	assert.NilError(t, err)
 	want := []string{
 		exe, "--config", filepath.Join(wd, "conf", "pman.json"),
-		"healthcheck", "run", "abc",
+		"--transient-store=false",
+		"healthcheck", "run", "--phase", "start", "abc",
 	}
 
 	t.Setenv(config.ENV_PMAN_CONF, "")
 	argv, err := config.Config{ConfigPath: "conf/pman.json", Reexec: cli.ReexecArgv()}.
-		HealthcheckArgv("abc")
+		HealthcheckArgv("abc", model.HealthPhaseStart)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, argv, want)
 
 	t.Setenv(config.ENV_PMAN_CONF, "conf/pman.json")
-	argv, err = config.Config{Reexec: cli.ReexecArgv()}.HealthcheckArgv("abc")
+	argv, err = config.Config{
+		Reexec: cli.ReexecArgv(),
+	}.HealthcheckArgv(
+		"abc",
+		model.HealthPhaseStart,
+	)
 	assert.NilError(t, err)
 	assert.DeepEqual(t, argv, want)
 }
 
 func TestReexecArgvWidget(t *testing.T) {
+	t.Setenv(config.ENV_PMAN_CONF, "")
 	exe := testExecutable(t)
 	cfg := config.Config{Reexec: cli.ReexecArgv()}
 
@@ -129,13 +194,74 @@ func TestReexecArgvWidget(t *testing.T) {
 	// that quits leaves the frame holding an empty pane.
 	argv, err := cfg.WidgetArgv(frame.ComponentSwitcher, "@42")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, argv,
-		[]string{exe, "tui", "widget", "switcher", "--no-quit", "--mux-token", "@42"})
+	assert.DeepEqual(
+		t,
+		argv,
+		[]string{
+			exe,
+			"--transient-store=false",
+			"tui",
+			"widget",
+			"switcher",
+			"--no-quit",
+			"--mux-token",
+			"@42",
+		},
+	)
 
 	// With no window resolved the flag is left off entirely.
 	argv, err = cfg.WidgetArgv(frame.ComponentSwitcher, "")
 	assert.NilError(t, err)
-	assert.DeepEqual(t, argv, []string{exe, "tui", "widget", "switcher", "--no-quit"})
+	assert.DeepEqual(
+		t,
+		argv,
+		[]string{exe, "--transient-store=false", "tui", "widget", "switcher", "--no-quit"},
+	)
+
+	// The multiplexer server starts the pane, so its environment names neither
+	// the store nor the config file.
+	cfg.DataDir, cfg.RuntimeDir, cfg.ConfigPath = "/data", "/run", "/etc/pman.json"
+	cfg.TransientStore = true
+	argv, err = cfg.WidgetArgv(frame.ComponentSwitcher, "")
+	assert.NilError(t, err)
+	assert.DeepEqual(t, argv, []string{
+		exe,
+		"--config", "/etc/pman.json",
+		"--data-dir", "/data",
+		"--runtime-dir", "/run",
+		"--transient-store=true",
+		"tui", "widget", "switcher", "--no-quit",
+	})
+}
+
+// Every builder names the store selection, so the process it starts cannot
+// resolve another one from its own config file or environment.
+func TestReexecArgvForwardsTransientStore(t *testing.T) {
+	builders := map[string]func(config.Config) ([]string, error){
+		"cleanup": func(c config.Config) ([]string, error) { return c.CleanupArgv("abc") },
+		"healthcheck": func(c config.Config) ([]string, error) {
+			return c.HealthcheckArgv("abc", model.HealthPhaseRegular)
+		},
+		"attach": func(c config.Config) ([]string, error) { return c.AttachArgv("abc") },
+		"logs":   func(c config.Config) ([]string, error) { return c.LogsArgv("abc") },
+		"widget": func(c config.Config) ([]string, error) {
+			return c.WidgetArgv(frame.ComponentSwitcher, "")
+		},
+	}
+	for name, build := range builders {
+		for _, transient := range []bool{true, false} {
+			argv, err := build(config.Config{
+				DataDir:        "/data",
+				RuntimeDir:     "/run",
+				TransientStore: transient,
+				Reexec:         cli.ReexecArgv(),
+			})
+			assert.NilError(t, err)
+			want := fmt.Sprintf("--transient-store=%t", transient)
+			assert.Assert(t, slices.Contains(argv, want), "%s argv %q lacks %s", name, argv, want)
+			assert.Assert(t, slices.Contains(argv, "/run"), "%s argv %q: runtime dir", name, argv)
+		}
+	}
 }
 
 // TestReexecArgvBuildsDashboardPanes checks the builders through the seam they
@@ -162,6 +288,10 @@ func TestReexecArgvBuildsDashboardPanes(t *testing.T) {
 	})
 	assert.NilError(t, err)
 	panes := built.Layouts[0].Root.Panes
-	assert.DeepEqual(t, panes[0].Cmd, []string{exe, "attach", "api-id"})
-	assert.DeepEqual(t, panes[1].Cmd, []string{exe, "logs", "--sticky", "web-id"})
+	assert.DeepEqual(t, panes[0].Cmd, []string{exe, "--transient-store=false", "attach", "api-id"})
+	assert.DeepEqual(
+		t,
+		panes[1].Cmd,
+		[]string{exe, "--transient-store=false", "logs", "--sticky", "web-id"},
+	)
 }

@@ -18,6 +18,14 @@ func validHealthcheck() *Healthcheck {
 	}
 }
 
+func validStartup() *StartupHealthcheck {
+	return &StartupHealthcheck{
+		Test:     []string{"true"},
+		Interval: Duration(DefaultHealthcheckInterval),
+		Timeout:  Duration(DefaultHealthcheckTimeout),
+	}
+}
+
 func TestCommandConfigValidateHealthcheck(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -69,6 +77,70 @@ func TestCommandConfigValidateHealthcheck(t *testing.T) {
 			mutate:  func(h *Healthcheck) { h.OnFailure = "" },
 			wantErr: `healthcheck: invalid on_failure ""`,
 		},
+		{
+			name: "start interval, startup and unlimited log",
+			mutate: func(h *Healthcheck) {
+				h.StartInterval = Duration(time.Second)
+				h.Startup = validStartup()
+				h.MaxLogCount = new(0)
+				h.MaxLogSize = new(0)
+			},
+		},
+		{
+			name:    "negative start interval",
+			mutate:  func(h *Healthcheck) { h.StartInterval = Duration(-time.Second) },
+			wantErr: "healthcheck: start_interval must be non-negative: -1s",
+		},
+		{
+			name:    "negative log count",
+			mutate:  func(h *Healthcheck) { h.MaxLogCount = new(-1) },
+			wantErr: "healthcheck: max_log_count must be non-negative: -1",
+		},
+		{
+			name:    "negative log size",
+			mutate:  func(h *Healthcheck) { h.MaxLogSize = new(-1) },
+			wantErr: "healthcheck: max_log_size must be non-negative: -1",
+		},
+		{
+			name: "startup without test",
+			mutate: func(h *Healthcheck) {
+				h.Startup = validStartup()
+				h.Startup.Test = nil
+			},
+			wantErr: "healthcheck: startup test needs a program name",
+		},
+		{
+			name: "startup zero interval",
+			mutate: func(h *Healthcheck) {
+				h.Startup = validStartup()
+				h.Startup.Interval = 0
+			},
+			wantErr: "healthcheck: startup interval must be positive: 0s",
+		},
+		{
+			name: "startup zero timeout",
+			mutate: func(h *Healthcheck) {
+				h.Startup = validStartup()
+				h.Startup.Timeout = 0
+			},
+			wantErr: "healthcheck: startup timeout must be positive: 0s",
+		},
+		{
+			name: "startup negative retries",
+			mutate: func(h *Healthcheck) {
+				h.Startup = validStartup()
+				h.Startup.Retries = -1
+			},
+			wantErr: "healthcheck: startup retries must be non-negative: -1",
+		},
+		{
+			name: "startup negative success",
+			mutate: func(h *Healthcheck) {
+				h.Startup = validStartup()
+				h.Startup.Success = -1
+			},
+			wantErr: "healthcheck: startup success must be non-negative: -1",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := validCommandConfig()
@@ -109,10 +181,46 @@ func TestCommandConfigHealthcheckRoundTrip(t *testing.T) {
 	assert.NilError(t, json.Unmarshal(data, &back))
 	assert.DeepEqual(t, back.Healthcheck, cfg.Healthcheck)
 
+	cfg.Healthcheck.StartInterval = Duration(2 * time.Second)
+	cfg.Healthcheck.Startup = validStartup()
+	cfg.Healthcheck.Startup.Retries = 4
+	cfg.Healthcheck.Startup.Success = 2
+	// An explicit zero, no limit, is told apart from an unset limit.
+	cfg.Healthcheck.MaxLogCount = new(0)
+	cfg.Healthcheck.MaxLogSize = new(0)
+	data, err = json.Marshal(cfg)
+	assert.NilError(t, err)
+	assert.NilError(t, json.Unmarshal(data, &m))
+	assert.Equal(t, string(m["healthcheck"]),
+		`{"test":["true"],"interval":"30s","timeout":"30s","start_interval":"2s","retries":3,`+
+			`"on_failure":"none","no_timer":true,`+
+			`"startup":{"test":["true"],"interval":"30s","timeout":"30s","retries":4,"success":2},`+
+			`"max_log_count":0,"max_log_size":0}`)
+	back = CommandConfig{}
+	assert.NilError(t, json.Unmarshal(data, &back))
+	assert.DeepEqual(t, back.Healthcheck, cfg.Healthcheck)
+
 	cfg.Healthcheck = nil
 	data, err = json.Marshal(cfg)
 	assert.NilError(t, err)
 	assert.Assert(t, !jsonHasKey(t, data, "healthcheck"))
+}
+
+func TestHealthcheckLogLimits(t *testing.T) {
+	h := validHealthcheck()
+	assert.Equal(t, h.LogCount(), 5)
+	assert.Equal(t, h.LogSize(), 4096)
+	h.MaxLogCount, h.MaxLogSize = new(0), new(7)
+	assert.Equal(t, h.LogCount(), 0)
+	assert.Equal(t, h.LogSize(), 7)
+}
+
+func TestIsHealthPhase(t *testing.T) {
+	for _, s := range []string{"startup", "start", "regular"} {
+		assert.Assert(t, IsHealthPhase(s), s)
+	}
+	assert.Assert(t, !IsHealthPhase(""))
+	assert.Assert(t, !IsHealthPhase("later"))
 }
 
 func TestIsEventTypeHealthStatus(t *testing.T) {

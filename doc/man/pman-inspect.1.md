@@ -44,8 +44,10 @@ event attributes that record the same anomalies.
 
 `Health` holds the health of the current run of a command that has a
 healthcheck and is running. It carries `status` (`starting`, `healthy`, or
-`unhealthy`), `failing_streak`, and `log`, the last 5 probes with their start
-and end times, exit code, and output. `Health` is absent for a command without a
+`unhealthy`), `failing_streak`, and `log`, the last probes (5 unless
+`--health-max-log-count` says otherwise) with their start and end times, exit
+code, and output. `startup` holds the progress of a startup probe: `passed`,
+`successes`, and `failures`. `Health` is absent for a command without a
 healthcheck and for a command that is not running. The template function
 `health` renders the status of `.Health`, or `-` when it is absent:
 `{{health .Health}}`. The definition carries the healthcheck itself under

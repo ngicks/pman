@@ -207,8 +207,8 @@ variables:
   only.
 - `PMAN_RESOURCE_VALUE`: the stored value of the resource, empty when no
   value is stored. pman sets it for a resource item only.
-- `PMAN_DATA_DIR` and `PMAN_RUNTIME_DIR`: the directories of the pman
-  that runs the hook. A `pman` started by the hook reaches the same store.
+- `PMAN_DATA_DIR`, `PMAN_RUNTIME_DIR`, and `PMAN_TRANSIENT_STORE`: the
+  directories and the store selection of the pman that runs the hook. A `pman` started by the hook reaches the same store.
 - `PMAN_CONF`: the absolute path of the configuration file. pman sets it
   when it runs with `--config`.
 - `PMAN_CMD_ID`, `PMAN_CMD_NAME`, and `PMAN_CMD_DATA_DIR`: the ID, name,

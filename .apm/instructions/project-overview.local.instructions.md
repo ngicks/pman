@@ -75,12 +75,12 @@ Two process roles per command:
   for the previous monitor to release the PID lock (`pmonctl.AwaitMonitorExit`), before any
   lifecycle hook runs. A lock still held after that fails the start with
   `pmonctl.ErrMonitorShuttingDown`, unless the command is running by then.
-- `SpawnMonitor` runs `pmonctl.PmonArgv`: `<pmon> --data-dir D --runtime-dir R [--config C]
-  --id ID --name NAME [--exit-command PATH [--exit-command-arg=ARG]...]`, so the child
+- `SpawnMonitor` runs `pmonctl.PmonArgv`: `<pmon> --data-dir D --runtime-dir R
+  --transient-store=BOOL [--config C] --id ID --name NAME [--exit-command PATH [--exit-command-arg=ARG]...]`, so the child
   resolves the same store and the same file-only settings. `common/pmoncmd` owns the flag
   names and `pmoncmd.Argv`; pman builds the argv with it, `pmon/cmd/pmon` parses it, and the
   daemon stage rebuilds it. The exit command is the argv of the `config.ReexecArgv.Cleanup`
-  builder (`pman __cleanup --id ID` with the dirs and `--config`); without the builder the
+  builder (`pman __cleanup --id ID` with the store flags and `--config`); without the builder the
   monitor gets none. `SpawnMonitor` then **waits** for that process.
 - That first process is only the intermediate of a **double-fork**: `monitor.DaemonizeMonitor`
   (`monitor/daemonize_posix.go`) does `setsid`, re-execs its own `os.Executable()` (never a
@@ -213,32 +213,52 @@ monitor runs no probe and the wire schema knows nothing of health. A timer drive
 probe, records the result and carries out the on-failure action.
 
 - Definition: `model.Healthcheck` on `CommandConfig.Healthcheck` (`Test` argv, `Interval`,
-  `Timeout`, `StartPeriod`, `Retries`, `OnFailure`, `NoTimer`). `Create` fills the defaults
-  (30 s / 30 s / 3 / 0 / `none`). Sources: `create` / `run` `--health-cmd` (a JSON array is the
-  argv, any other string `sh -c`), `--health-interval` (`disable` = `NoTimer`),
-  `--health-timeout`, `--health-retries`, `--health-start-period`, `--health-on-failure`,
-  `--no-healthcheck` (`cmd/pman/commands/zz_health_flags.go`); compose `healthcheck:`.
-- Timers: `healthcheck.Scheduler` (`Schedule(ctx, Timer{CommandId, Interval, Argv, Env})`,
+  `Timeout`, `StartPeriod`, `StartInterval`, `Retries`, `OnFailure`, `NoTimer`, `Startup`,
+  `MaxLogCount`, `MaxLogSize`). `Startup` is a `model.StartupHealthcheck` (`Test`, `Interval`,
+  `Timeout`, `Retries`, `Success`; 0 retries never restarts, 0 success means the first pass).
+  `Create` fills the defaults: interval and timeout 30 s, also for `Startup`; retries 3;
+  on-failure `none`; log count 5; log size 4096. The log limits are pointers because 0 means no
+  limit. A zero `StartInterval` uses `Interval`. Sources:
+  `create` / `run` `--health-cmd` (a JSON array is the argv, any other string `sh -c`),
+  `--health-interval` (`disable` = `NoTimer`), `--health-timeout`, `--health-retries`,
+  `--health-start-period`, `--health-on-failure`,
+  `--health-start-interval`, `--health-startup-cmd` / `-interval` / `-timeout` / `-retries` /
+  `-success`, `--health-max-log-count`, `--health-max-log-size`,
+  `--no-healthcheck` or `--health-cmd none`
+  (`cmd/pman/commands/zz_health_flags.go`); compose `healthcheck:`.
+- Phases (`model.HealthPhase`, chosen by `healthcheck.Phase`): `startup` (startup probe not
+  passed), `start` (`starting` within the start period, with a `StartInterval` other than
+  `Interval`), `regular`. Each phase has its own timer unit and a command has one active timer.
+  `Schedule` creates the timer of the wanted phase first and then stops the units of the others,
+  the services last, because the caller may run inside one of them. A run that a timer fires gets
+  the phase through the hidden `healthcheck run --phase P`, and switches the timer as its last
+  step when the phase has changed. The recorded state chooses the probe, never the flag. After a
+  restart under the restart policy the old timer stays until its next tick switches it.
+- Timers: `healthcheck.Scheduler` (`Schedule(ctx, Timer{CommandId, Phase, Interval, Argv, Env})`,
   `Unschedule(ctx, id)`, both idempotent). Drivers: `systemd` (transient
-  `pman-healthcheck-<id>` timer units via `systemd-run`, `--user` unless uid 0, one
-  `--setenv` per `Env` entry; `Unschedule` stops the timer with a blocking `systemctl stop`, so
+  `pman-healthcheck-<id>[-startup|-start]` timer units via `systemd-run`, `--user` unless
+  uid 0, one `--setenv` per `Env` entry; `Unschedule` stops the timer with a
+  blocking `systemctl stop`, so
   a `Schedule` right after it does not see the old timer active, and the service with
   `--no-block`, because a run unschedules its own unit from inside that service) and `None`.
-  `Env` is `PATH`, `HOME`, `XDG_*` and `PMAN_*` of `Config.DefaultEnvironment`.
+  `Env` is `PATH`, `HOME`, `XDG_*` and `PMAN_*` of `Config.DefaultEnvironment`, with
+  `PMAN_TRANSIENT_STORE` set to the store the config selects.
   `healthcheck.NewScheduler(cfg.HealthcheckScheduler)` picks one; `pmanService` in `./cmd`
   installs it on every Service with `pman.WithHealthcheckScheduler`. Without the option, or with
   `None`, a start does no timer work at all. The argv is `config.ReexecArgv.Healthcheck`
-  (`cli.healthcheckArgv`: `pman [--config C] --data-dir D --runtime-dir R healthcheck run ID`;
-  `C` is the absolute path of `--config`, else of `$PMAN_CONF`).
+  (`cli.healthcheckArgv`: `pman [--config C] --data-dir D --runtime-dir R
+  --transient-store=BOOL healthcheck run --phase P ID`; `C` is the absolute path of `--config`, else of `$PMAN_CONF`).
 - `Start` (and the start inside `Restart`) schedules once the command runs, unless `NoTimer`. A
   failed schedule never fails the start: it is logged and handed to
   `pman.WithHealthcheckTimerFailureHandler`. `Stop` and `Remove` unschedule before the stop, so
   a run fired during the stop grace cannot restart the command, and schedule again when the
   stop fails; the `__cleanup` of a removed command unschedules; a restart under the restart
   policy keeps the timer. A `healthcheck run`
-  that finds its command not running (and not `starting`) or gone unschedules itself.
+  that finds its command not running (and not `starting`) or gone unschedules itself. One that
+  finds no database does the same without creating a store.
 - State: `model.HealthState` (`Status` `starting`/`healthy`/`unhealthy`, `FailingStreak`, the
-  last 5 probes in `Log`, output capped at 4096 bytes) lives in the `CommandHealth` table, not in
+  `Startup` progress, the last `MaxLogCount` probes in `Log`, output capped at `MaxLogSize`
+  bytes) lives in the `CommandHealth` table, not in
   `CommandState`, because the fold overwrites `CommandState` from `state.json`.
   `Store.UpdateCommandHealth` is a read-modify-write in one `BEGIN IMMEDIATE` transaction, so
   concurrent probe runs serialize.
@@ -248,14 +268,18 @@ probe, records the result and carries out the on-failure action.
 - Transitions (`healthcheck.Next`): a pass makes `healthy` and resets the streak; a fail adds to
   the streak and a streak of `Retries` makes `unhealthy`; a fail of a `starting` command within
   `StartPeriod` of the run's start is logged and counts for nothing. A status change appends a
-  `health_status` event (attrs `health_status`, `failing_streak`).
+  `health_status` event (attrs `health_status`, `failing_streak`). `healthcheck.NextStartup`
+  handles a startup probe: it only counts and logs, and the status stays `starting`. Startup
+  passes and failures add up over the run. `Startup.Retries` failures restart the command through
+  `healthcheckAction`.
 - On-failure: every probe that records `unhealthy` acts again, as podman does. Just before it
   acts, `healthcheckAction` folds the state again and acts only while the recorded health still
   `BelongsTo` the current run, so a run replaced by a stop or a restart since the probe started
   gets no action. A stop in progress is still the current run, so the guard does not cover the
   stop grace; unscheduling before the stop does. `kill` = SIGKILL through the monitor's stop,
   `stop` = the hooked stop, both suppress the restart policy and then unschedule; `restart` =
-  `Service.Restart`, whatever the policy, keeping the timer.
+  `Service.Restart`, whatever the policy. That restart leaves the timer to `healthcheckAction`,
+  which schedules it after the start hooks: a phase switch ends the process that asks for it.
 - Readers: `InspectOutput.Health`, `store.CommandEntry.Health` (filled by `Service.List`; `ls`
   HEALTH column, template func `health`), `compose.CommandStatus.Health` (`compose ps` HEALTH,
   template func `healthStatus`), the TUI row mark `unhealthy`. `wait --condition healthy`
@@ -346,6 +370,15 @@ IPC socket. Cancellable stdio for `attach` / `logs` / `events` comes from the ex
 
 ## Persistence — SQLite
 
+- Two separate stores exist: the persistent one, and the transient one that `Config.TransientStore`
+  selects (`--transient-store`, `PMAN_TRANSIENT_STORE`, `transient_store`). Every path inside a
+  store derives from `Config.DataRoot()` and `Config.RuntimeRoot()`: `DataDir` and `RuntimeDir`,
+  or `<RuntimeDir>/transient/data` and `<RuntimeDir>/transient`. `<data-dir>` and `<runtime-dir>`
+  in this file mean these roots. Never join a store path to `DataDir` or `RuntimeDir` directly.
+- `config.Load` leaves `DataDir` and `RuntimeDir` as configured. Every re-exec forwards the
+  configured dirs plus an explicit `--transient-store=true|false`; the environment of commands,
+  hooks and probes carries the same three values. Forwarding a root instead would nest the
+  transient dir twice. `Service.openStore` creates the transient root with mode 0700.
 - SQLite (`<data-dir>/commands.db`) holds the command configs and, for state, a copy of the
   monitor's state files (see the fold above). The monitor reads each command's config from
   `<data-dir>/commands/<id>/config.json`. The schema has no column for the files.
@@ -467,9 +500,9 @@ rm run send-keys signal start status stop tui version wait compose` (+ hidden `_
 `tui __child`). `healthcheck` has the `run` subcommand.
 `__cleanup --id ID` is pmon's exit command: it folds the command's state files and performs
 auto-remove. The monitor is no subcommand: it is the `pmon` binary (flags `--data-dir`,
-`--runtime-dir`, `--config`, `--id`, `--name`, `--exit-command`, `--exit-command-arg`
+`--runtime-dir`, `--transient-store`, `--config`, `--id`, `--name`, `--exit-command`, `--exit-command-arg`
 (repeatable), `--log`, `--log-level`, `--version`).
-Root carries the persistent flags `--config`, `--data-dir`, `--runtime-dir`.
+Root carries the persistent flags `--config`, `--data-dir`, `--runtime-dir`, `--transient-store`.
 `config` prints the resolved configuration (indented JSON, or `--format` template).
 `status` has `get` / `set` / `delete` subcommands.
 `compose` subcommands mirror the verbs plus `up down config ps scale mux resource`; `resource`
@@ -512,20 +545,20 @@ commands support `--format` Go templates: the generic helpers live in `internal/
   Every layer is a `ConfigPartial` and `ConfigPartial.Merge` is the one merge primitive.
   `config.Load(config.LoadOption{Path, Flags})` merges
   **defaults < config file < environment < flags** and validates once. The `./cmd` wiring
-  defines `--data-dir` / `--runtime-dir` with the generated `RegisterFlags` and passes
+  defines `--data-dir` / `--runtime-dir` / `--transient-store` with the generated `RegisterFlags` and passes
   `FromFlagSet(cmd.Flags())`, which takes only the flags the user set, so an unset flag never
   clobbers a lower layer. `default_hooks` merges key by key (`//kama:partial:merge append`).
   The generator has no field-level exclude, so `DefaultEnvironment`, `ConfigPath` and `Reexec`
   ride in `ConfigPartial` as `json:"-"` fields that no layer defines.
-  - Config file: JSON with **snake_case** keys — `data_dir`, `runtime_dir`, `default_working_dir`,
+  - Config file: JSON with **snake_case** keys — `data_dir`, `runtime_dir`, `transient_store`, `default_working_dir`,
     `default_scrollback_bytes`, `default_log_driver`, `event_watcher_kind`, `default_hooks`,
     `default_frame`, `pmon_path`, `healthcheck_scheduler` (`systemd` default, `none`).
     Resolution: `--config` → `$PMAN_CONF` →
     `<user config dir>/pman/config.json`. Decoded with `encoding/json` (v1); a top-level
     `null` counts as absent.
   - Env layer (caarlos0/env, `PMAN_` prefix, env tags on `Config` copied onto the partial, a
-    `FuncMap` entry for `und.Und[string]`): only `PMAN_DATA_DIR` / `PMAN_RUNTIME_DIR` /
-    `PMAN_PMON_PATH`; an empty variable is absent; every other field is file-only.
+    `FuncMap` entry each for `und.Und[string]` and `und.Und[bool]`): only `PMAN_DATA_DIR` /
+    `PMAN_RUNTIME_DIR` / `PMAN_TRANSIENT_STORE` / `PMAN_PMON_PATH`; an empty variable is absent; every other field is file-only.
     `pmon_path` has no flag; `Validate` does not stat it, because every verb loads the config
     and only a start needs the binary.
   - `PMAN_COMPOSE_PARALLEL_LIMIT` is no config field. The compose CLI wiring

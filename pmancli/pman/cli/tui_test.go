@@ -57,10 +57,11 @@ func TestResolvePopupDriverInfersZellijReportsNotImplemented(t *testing.T) {
 
 func TestChildCommandForwardsDirs(t *testing.T) {
 	cfg := PopupConfig{
-		Child:      tuiChildArgs("", ""),
-		Executable: "/usr/bin/pman",
-		DataDir:    "/data",
-		RuntimeDir: "/run",
+		Child:          tuiChildArgs("", ""),
+		Executable:     "/usr/bin/pman",
+		DataDir:        "/data",
+		RuntimeDir:     "/run",
+		TransientStore: true,
 	}
 	args := cfg.childCommand("/tmp/ipc.sock")
 	joined := strings.Join(args, " ")
@@ -69,6 +70,7 @@ func TestChildCommandForwardsDirs(t *testing.T) {
 		"--ipc /tmp/ipc.sock",
 		"--data-dir /data",
 		"--runtime-dir /run",
+		"--transient-store=true",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("child command %q should contain %q", joined, want)

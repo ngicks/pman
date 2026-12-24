@@ -81,12 +81,13 @@ func WithStopCommandEnv(env []string, mainPID int) []string {
 
 // WithCommandContextEnv strips any caller-supplied ENV_PMAN_* variables from
 // env and appends the ones describing the command's own context (data/runtime
-// dirs, per-command dir, id, and name). An empty name is still exported, so an
+// dirs, store selection, per-command dir, id, and name). An empty name is still exported, so an
 // unnamed command does not inherit the name of an outer pman's command.
 func WithCommandContextEnv(env []string, cfg Config, id, name, commandDir string) []string {
 	prefixes := []string{
 		ENV_PMAN_DATA_DIR + "=",
 		ENV_PMAN_RUNTIME_DIR + "=",
+		ENV_PMAN_TRANSIENT_STORE + "=",
 		ENV_PMAN_CMD_DATA_DIR + "=",
 		ENV_PMAN_CMD_ID + "=",
 		ENV_PMAN_CMD_NAME + "=",
@@ -103,6 +104,7 @@ func WithCommandContextEnv(env []string, cfg Config, id, name, commandDir string
 		out,
 		ENV_PMAN_DATA_DIR+"="+cfg.DataDir,
 		ENV_PMAN_RUNTIME_DIR+"="+cfg.RuntimeDir,
+		ENV_PMAN_TRANSIENT_STORE+"="+strconv.FormatBool(cfg.TransientStore),
 		ENV_PMAN_CMD_DATA_DIR+"="+commandDir,
 		ENV_PMAN_CMD_ID+"="+id,
 		ENV_PMAN_CMD_NAME+"="+name,

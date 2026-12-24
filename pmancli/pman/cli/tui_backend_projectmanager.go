@@ -187,12 +187,13 @@ func (b *serviceBackend) SummonProjectManager(
 	}
 	cfg := b.svc.Config()
 	return RunTUIPopup(ctx, PopupConfig{
-		Child:      projectManagerChildArgs(workDir, projectName, composeFile),
-		Cwd:        b.cwd,
-		Executable: exe,
-		DataDir:    cfg.DataDir,
-		RuntimeDir: cfg.RuntimeDir,
-		ConfPath:   cfg.ConfigPath,
+		Child:          projectManagerChildArgs(workDir, projectName, composeFile),
+		Cwd:            b.cwd,
+		Executable:     exe,
+		DataDir:        cfg.DataDir,
+		RuntimeDir:     cfg.RuntimeDir,
+		TransientStore: cfg.TransientStore,
+		ConfPath:       cfg.ConfigPath,
 		// The TUI that summoned this owns the terminal underneath the popup.
 		Silent: true,
 	})

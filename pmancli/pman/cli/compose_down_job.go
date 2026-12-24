@@ -490,10 +490,11 @@ func tryLockComposeJob(
 // openComposeJobLock opens the lock file of the compose job named name,
 // creating it when there is none.
 func openComposeJobLock(cfg pman.PmanConfig, name string) (*os.File, error) {
-	if cfg.RuntimeDir == "" {
-		return nil, errors.New("compose job: runtime dir is empty")
+	root, err := cfg.RuntimeRoot()
+	if err != nil {
+		return nil, fmt.Errorf("compose job: %w", err)
 	}
-	dir := filepath.Join(cfg.RuntimeDir, "compose-jobs")
+	dir := filepath.Join(root, "compose-jobs")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("compose job: create lock dir: %w", err)
 	}

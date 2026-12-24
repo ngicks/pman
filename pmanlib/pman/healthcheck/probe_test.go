@@ -12,7 +12,6 @@ import (
 
 	"gotest.tools/v3/assert"
 
-	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/pmanlib/pman/healthcheck"
 )
 
@@ -150,11 +149,17 @@ func TestRunProbeLeftoverHoldingOutput(t *testing.T) {
 func TestRunProbeCapsOutput(t *testing.T) {
 	script := `head -c 1000000 /dev/zero | tr '\0' a`
 
-	res, err := healthcheck.RunProbe(t.Context(), shProbe(script, 10*time.Second))
+	for limit, want := range map[int]int{100: 100, 0: 1000000} {
+		p := shProbe(script, 10*time.Second)
+		p.OutputLimit = limit
 
-	assert.NilError(t, err)
-	assert.Assert(t, res.Passed(), "%+v", res.ExitCode)
-	assert.Equal(t, res.Output, strings.Repeat("a", model.HealthOutputLimit))
+		res, err := healthcheck.RunProbe(t.Context(), p)
+
+		assert.NilError(t, err)
+		assert.Assert(t, res.Passed(), "%+v", res.ExitCode)
+		assert.Assert(t, res.Output == strings.Repeat("a", want),
+			"limit %d kept %d bytes", limit, len(res.Output))
+	}
 }
 
 func TestRunProbeCancelledContext(t *testing.T) {

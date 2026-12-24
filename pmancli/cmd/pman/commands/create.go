@@ -44,6 +44,15 @@ type healthFlags struct {
 	StartPeriod string
 	OnFailure   string
 	None        bool
+
+	StartInterval   string
+	StartupCmd      string
+	StartupInterval string
+	StartupTimeout  string
+	StartupRetries  int
+	StartupSuccess  int
+	MaxLogCount     int
+	MaxLogSize      int
 }
 
 func bindCreateFlags(cmd *cobra.Command, f *createFlags) {
@@ -62,7 +71,7 @@ func bindCreateFlags(cmd *cobra.Command, f *createFlags) {
 		&f.InjectEnv,
 		"inject-env",
 		true,
-		"Set PMAN_DATA_DIR, PMAN_RUNTIME_DIR, PMAN_CMD_DATA_DIR, "+
+		"Set PMAN_DATA_DIR, PMAN_RUNTIME_DIR, PMAN_TRANSIENT_STORE, PMAN_CMD_DATA_DIR, "+
 			"PMAN_CMD_ID and PMAN_CMD_NAME for this command. Set to false to keep the values "+
 			"inherited from an outer pman",
 	)
@@ -120,7 +129,8 @@ func bindCreateFlags(cmd *cobra.Command, f *createFlags) {
 		&f.Health.Cmd,
 		"health-cmd",
 		"",
-		"Healthcheck probe: a JSON array is the argv; any other string runs as sh -c STRING",
+		"Healthcheck probe: a JSON array is the argv; any other string runs as sh -c STRING; "+
+			"none creates the command without a healthcheck",
 	)
 	flags.StringVar(
 		&f.Health.Interval,
@@ -153,6 +163,55 @@ func bindCreateFlags(cmd *cobra.Command, f *createFlags) {
 		"health-on-failure",
 		"",
 		"Action on a command that turns unhealthy: none, kill, stop, restart (default none)",
+	)
+	flags.StringVar(
+		&f.Health.StartInterval,
+		"health-start-interval",
+		"",
+		"Time between two probes while the command is starting within the start period "+
+			"(default: the --health-interval value)",
+	)
+	flags.StringVar(
+		&f.Health.StartupCmd,
+		"health-startup-cmd",
+		"",
+		"Startup probe, in the forms of --health-cmd: --health-cmd first runs once it has passed",
+	)
+	flags.StringVar(
+		&f.Health.StartupInterval,
+		"health-startup-interval",
+		"",
+		"Time between two startup probes (default 30s)",
+	)
+	flags.StringVar(
+		&f.Health.StartupTimeout,
+		"health-startup-timeout",
+		"",
+		"Time a startup probe may run before it counts as failed (default 30s)",
+	)
+	flags.IntVar(
+		&f.Health.StartupRetries,
+		"health-startup-retries",
+		0,
+		"Failed startup probes that restart the command; 0 never restarts it (default 0)",
+	)
+	flags.IntVar(
+		&f.Health.StartupSuccess,
+		"health-startup-success",
+		0,
+		"Passed startup probes that end the startup; 0 ends it at the first (default 0)",
+	)
+	flags.IntVar(
+		&f.Health.MaxLogCount,
+		"health-max-log-count",
+		model.DefaultHealthMaxLogCount,
+		"Probes the health log keeps; 0 keeps all of them",
+	)
+	flags.IntVar(
+		&f.Health.MaxLogSize,
+		"health-max-log-size",
+		model.DefaultHealthMaxLogSize,
+		"Bytes of output the health log keeps of each probe; 0 keeps all of it",
 	)
 	flags.BoolVar(
 		&f.Health.None,

@@ -178,6 +178,7 @@ func TestComposeDownJobRequest(t *testing.T) {
 		exe,
 		"--data-dir", cfg.DataDir,
 		"--runtime-dir", cfg.RuntimeDir,
+		"--transient-store=false",
 		"--config", cfg.ConfigPath,
 		"compose",
 		"--workdir", workDir,
@@ -210,6 +211,7 @@ func TestComposeDownJobRequest(t *testing.T) {
 			exe,
 			"--data-dir", cfg.DataDir,
 			"--runtime-dir", cfg.RuntimeDir,
+			"--transient-store=false",
 			"compose",
 			"--workdir", workDir,
 			"down", "--progress", "json", "--close-windows",
@@ -224,6 +226,20 @@ func TestComposeDownJobRequest(t *testing.T) {
 		assert.Equal(t, req.Dir, want)
 		assert.Equal(t, req.Labels[compose.LabelJobWorkdir], want)
 	})
+}
+
+// Jobs of the same name in the two stores must not wait for each other.
+func TestComposeJobLockPerStore(t *testing.T) {
+	cfg := frameSvcConfig(t)
+	for _, transient := range []bool{false, true} {
+		cfg.TransientStore = transient
+		root, err := cfg.RuntimeRoot()
+		assert.NilError(t, err)
+		f, err := openComposeJobLock(cfg, "job")
+		assert.NilError(t, err)
+		assert.NilError(t, f.Close())
+		assert.Equal(t, f.Name(), filepath.Join(root, "compose-jobs", "job.lock"))
+	}
 }
 
 // What a launch does with the record it finds under the job's name.

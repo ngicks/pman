@@ -295,6 +295,9 @@ func TestMux_BuildsPanesBoundToCommands(t *testing.T) {
 		if !strings.Contains(s, "--data-dir "+env.dataHome) {
 			t.Errorf("pane start command does not thread --data-dir %q: %q", env.dataHome, s)
 		}
+		if !strings.Contains(s, "--transient-store=false") {
+			t.Errorf("pane start command does not thread --transient-store: %q", s)
+		}
 	}
 	joined := strings.Join(starts, "\n")
 	for name, id := range ids {

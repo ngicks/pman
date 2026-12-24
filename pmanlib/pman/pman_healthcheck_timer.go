@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,8 +60,10 @@ func (s *Service) keepsTimers() bool {
 	return true
 }
 
-// scheduleHealthcheck schedules the healthcheck timer of id once a start has
-// made the command run. A command without a healthcheck, with its timer
+// scheduleHealthcheck makes the timer of the phase the healthcheck of id is in
+// now the one timer of id. It may end this process when a timer of another
+// phase runs it (see [healthcheck.Scheduler]), so nothing that matters can come
+// after it. A command without a healthcheck, with its timer
 // disabled, or that is no longer running gets none. A timer that cannot be
 // scheduled never fails the start: it is logged and handed to the handler of
 // [WithHealthcheckTimerFailureHandler].
@@ -74,17 +77,18 @@ func (s *Service) scheduleHealthcheck(
 	if hc == nil || hc.NoTimer || !s.keepsTimers() {
 		return
 	}
-	if state, _, _, err := s.commandState(ctx, st, id); err != nil ||
-		state != model.EventTypeRunning {
+	phase, running, err := s.healthcheckPhase(ctx, st, id, cfg)
+	if err != nil || !running {
 		return
 	}
-	argv, err := s.cfg.HealthcheckArgv(id)
+	argv, err := s.cfg.HealthcheckArgv(id, phase)
 	if err == nil {
 		err = s.scheduler().Schedule(ctx, healthcheck.Timer{
 			CommandId: id,
-			Interval:  time.Duration(hc.Interval),
+			Phase:     phase,
+			Interval:  healthcheck.PhaseInterval(*hc, phase),
 			Argv:      argv,
-			Env:       timerEnv(s.cfg.DefaultEnvironment),
+			Env:       timerEnv(s.cfg),
 		})
 	}
 	if err == nil {
@@ -98,21 +102,67 @@ func (s *Service) scheduleHealthcheck(
 	}
 }
 
-// timerEnv returns the entries of env a healthcheck run needs to act as this
+// healthcheckPhase returns the phase the healthcheck cfg holds is in for the
+// current run of id. running is false for a command that is not running.
+func (s *Service) healthcheckPhase(
+	ctx context.Context,
+	st *store.Store,
+	id string,
+	cfg *model.CommandConfig,
+) (phase model.HealthPhase, running bool, err error) {
+	state, _, run, err := s.commandState(ctx, st, id)
+	if err != nil {
+		return "", false, err
+	}
+	health, err := commandHealth(ctx, st, id, cfg, state, run)
+	if err != nil || health == nil {
+		return "", false, err
+	}
+	return healthcheck.Phase(*cfg.Healthcheck, *health, runStartedAt(run), time.Now()), true, nil
+}
+
+// switchHealthcheckTimer replaces the timer of phase from, which runs this
+// process, when the healthcheck of id has moved on to another phase. An empty
+// from means no timer runs this process: the next run of the timer switches it
+// then.
+func (s *Service) switchHealthcheckTimer(
+	ctx context.Context,
+	st *store.Store,
+	id string,
+	cfg *model.CommandConfig,
+	from model.HealthPhase,
+) {
+	if from == "" {
+		return
+	}
+	phase, running, err := s.healthcheckPhase(ctx, st, id, cfg)
+	if err != nil || !running || phase == from {
+		return
+	}
+	s.scheduleHealthcheck(ctx, st, id, cfg)
+}
+
+// timerEnv returns the entries of cfg's environment a healthcheck run needs to act as this
 // process would: PATH to find the pmon binary, HOME and XDG_* for the default
 // config, data and runtime locations and the service manager's bus, and
 // PMAN_* for the settings the environment layer of the config holds,
 // $PMAN_CONF included. A timer's run does not inherit the rest.
-func timerEnv(env []string) []string {
+//
+// PMAN_TRANSIENT_STORE holds the store cfg selects rather than the inherited
+// value, which a flag may have overridden.
+func timerEnv(cfg PmanConfig) []string {
 	var out []string
-	for _, kv := range env {
+	for _, kv := range cfg.DefaultEnvironment {
 		key, _, _ := strings.Cut(kv, "=")
+		if key == ENV_PMAN_TRANSIENT_STORE {
+			continue
+		}
 		if key == "PATH" || key == "HOME" ||
 			strings.HasPrefix(key, "XDG_") || strings.HasPrefix(key, "PMAN_") {
 			out = append(out, kv)
 		}
 	}
-	return out
+	return append(out, ENV_PMAN_TRANSIENT_STORE+"="+strconv.FormatBool(cfg.TransientStore))
 }
 
 // unscheduleHealthcheck removes the healthcheck timer of id. A failure is only

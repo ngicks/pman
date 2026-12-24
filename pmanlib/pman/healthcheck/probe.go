@@ -23,6 +23,9 @@ type Probe struct {
 	// Timeout bounds the probe. A probe still running at its end is killed,
 	// along with its process group, and fails.
 	Timeout time.Duration
+	// OutputLimit is the number of bytes of output the result keeps. Zero
+	// keeps all of it.
+	OutputLimit int
 }
 
 // ProbeResult is the outcome of [RunProbe].
@@ -33,7 +36,7 @@ type ProbeResult struct {
 	// its own: it timed out, was killed by a signal or did not start.
 	ExitCode int
 	// Output is the combined stdout and stderr of the probe, cut at
-	// [model.HealthOutputLimit] bytes. A probe that did not start or timed
+	// [Probe.OutputLimit] bytes. A probe that did not start or timed
 	// out gets the reason appended.
 	Output string
 	// TimedOut reports that the probe ran out of its timeout.
@@ -75,7 +78,7 @@ func RunProbe(ctx context.Context, p Probe) (ProbeResult, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 
-	out := &cappedBuffer{limit: model.HealthOutputLimit}
+	out := &cappedBuffer{limit: p.OutputLimit}
 	cmd := exec.CommandContext(probeCtx, p.Argv[0], p.Argv[1:]...)
 	if path, ok := envPath(p.Env); ok && !strings.Contains(p.Argv[0], "/") {
 		cmd.Path, cmd.Err = lookPath(p.Argv[0], path, p.Dir)
@@ -153,7 +156,8 @@ func isExecutable(path string) bool {
 	return err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0
 }
 
-// cappedBuffer keeps the first limit bytes written to it. It accepts every
+// cappedBuffer keeps the first limit bytes written to it, or every byte when
+// limit is zero. It accepts every
 // write in full: an error would stop the copy from the probe's pipe, and a
 // probe that writes more would then block on the full pipe until its timeout.
 type cappedBuffer struct {
@@ -165,7 +169,9 @@ type cappedBuffer struct {
 func (b *cappedBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if room := b.limit - len(b.buf); room > 0 {
+	if b.limit == 0 {
+		b.buf = append(b.buf, p...)
+	} else if room := b.limit - len(b.buf); room > 0 {
 		b.buf = append(b.buf, p[:min(room, len(p))]...)
 	}
 	return len(p), nil

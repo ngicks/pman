@@ -181,6 +181,7 @@ func TestMuxOpCreateRequest(t *testing.T) {
 		exe,
 		"--data-dir", cfg.DataDir,
 		"--runtime-dir", cfg.RuntimeDir,
+		"--transient-store=false",
 		"mux", "up", "dashboard.yaml",
 	})
 
@@ -198,4 +199,25 @@ func TestMuxOpCreateRequest(t *testing.T) {
 
 	_, err = os.Stat(cfg.RuntimeDir + "/mux")
 	assert.NilError(t, err, "the log directory is not created on demand")
+}
+
+// The worker of an operation in the transient store lands in that store, and
+// the flag the user typed after the forwarded one agrees with it.
+func TestMuxOpCreateRequestTransientStore(t *testing.T) {
+	cfg := frameSvcConfig(t)
+	cfg.TransientStore = true
+	svc := pman.NewService(cfg)
+	defer svc.Close()
+
+	opts := muxOpTestOptions(t, svc)
+	opts.Argv = append([]string{"--transient-store"}, opts.Argv...)
+	req, err := muxOpCreateRequest(opts)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, req.Argv[1:], append([]string{
+		"--data-dir", cfg.DataDir,
+		"--runtime-dir", cfg.RuntimeDir,
+		"--transient-store=true",
+	}, opts.Argv...))
+	assert.Equal(t, req.LogOpts["path"],
+		cfg.RuntimeDir+"/transient/mux/"+opts.LogName+".log")
 }

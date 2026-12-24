@@ -32,6 +32,8 @@ type fakeScheduler struct {
 	err    error
 	// onUnschedule, when set, runs on every Unschedule before it returns.
 	onUnschedule func(commandId string)
+	// onSchedule, when set, runs on every Schedule.
+	onSchedule func()
 }
 
 func (f *fakeScheduler) Schedule(_ context.Context, timer healthcheck.Timer) error {
@@ -40,6 +42,9 @@ func (f *fakeScheduler) Schedule(_ context.Context, timer healthcheck.Timer) err
 	f.calls = append(f.calls, fmt.Sprintf("schedule %s %s %s",
 		timer.CommandId, timer.Interval, strings.Join(timer.Argv, " ")))
 	f.timers = append(f.timers, timer)
+	if f.onSchedule != nil {
+		f.onSchedule()
+	}
 	return f.err
 }
 
@@ -62,8 +67,12 @@ func (f *fakeScheduler) take() []string {
 	return calls
 }
 
-func healthcheckArgv(_ config.Config, id string) ([]string, error) {
-	return []string{"pman", "healthcheck", "run", id}, nil
+func healthcheckArgv(_ config.Config, id string, phase model.HealthPhase) ([]string, error) {
+	argv := []string{"pman", "healthcheck", "run", id}
+	if phase != model.HealthPhaseRegular {
+		argv = append(argv, string(phase))
+	}
+	return argv, nil
 }
 
 // healthcheckTestConfig is a config whose starts spawn a pmon built from
@@ -187,7 +196,7 @@ func TestHealthcheckRun(t *testing.T) {
 	assert.DeepEqual(t, out.Health, model.NewHealthState(out.StateJSON))
 	assert.Assert(t, out.Health.RunMonitorPid != 0)
 
-	res, err := svc.HealthcheckRun(ctx, "hc")
+	res, err := svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: "hc"})
 	assert.NilError(t, err)
 	assert.Equal(t, res.Id, id)
 	assert.Assert(t, !res.Passed)
@@ -197,20 +206,20 @@ func TestHealthcheckRun(t *testing.T) {
 	assert.Assert(t, res.Recorded)
 	assert.Equal(t, res.Action, model.HealthOnFailure(""))
 
-	res, err = svc.HealthcheckRun(ctx, id)
+	res, err = svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id})
 	assert.NilError(t, err)
 	assert.Equal(t, res.Status, model.HealthStatusUnhealthy)
 	assert.Equal(t, res.FailingStreak, 2)
 	assert.Equal(t, res.Action, model.HealthOnFailure(""))
 
 	flag.set(t, true)
-	res, err = svc.HealthcheckRun(ctx, id)
+	res, err = svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id})
 	assert.NilError(t, err)
 	assert.Assert(t, res.Passed, "output: %s", res.Output)
 	assert.Equal(t, res.Status, model.HealthStatusHealthy)
 	assert.Equal(t, res.FailingStreak, 0)
 
-	res, err = svc.HealthcheckRun(ctx, id)
+	res, err = svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id})
 	assert.NilError(t, err)
 	assert.Equal(t, res.Status, model.HealthStatusHealthy)
 
@@ -239,7 +248,7 @@ func TestHealthcheckRun(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, out.Health == nil)
 
-	_, err = svc.HealthcheckRun(ctx, id)
+	_, err = svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id})
 	assert.Assert(t, errors.Is(err, ErrNotRunning), "err = %v", err)
 	assert.DeepEqual(t, sch.take(), []string{"unschedule " + id})
 }
@@ -264,7 +273,7 @@ func TestHealthcheckRunOnFailure(t *testing.T) {
 			_, before := commandRun(t, svc, id)
 			sch.take()
 
-			res, err := svc.HealthcheckRun(ctx, id)
+			res, err := svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id})
 
 			assert.NilError(t, err)
 			assert.Equal(t, res.Status, model.HealthStatusUnhealthy)
@@ -291,6 +300,152 @@ func TestHealthcheckRunOnFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A run on behalf of a timer moves the command to the timer of the phase it is
+// in once the probe is recorded; any other run leaves the timers alone.
+func TestHealthcheckRunSwitchesPhase(t *testing.T) {
+	cfg := healthcheckTestConfig(t)
+	sch := &fakeScheduler{}
+	svc := NewService(cfg, WithHealthcheckScheduler(sch))
+	defer svc.Close()
+	ctx := t.Context()
+	up := probeFlag(filepath.Join(t.TempDir(), "up"))
+	id, flag := createHealthcheckCommand(t, svc, "hc", model.Healthcheck{
+		StartPeriod:   model.Duration(time.Hour),
+		StartInterval: model.Duration(2 * time.Second),
+		Startup: &model.StartupHealthcheck{
+			Test:     []string{"test", "-e", string(up)},
+			Interval: model.Duration(time.Second),
+			Success:  2,
+		},
+	})
+	run := func(phase model.HealthPhase) HealthcheckRunResult {
+		t.Helper()
+		res, err := svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id, Phase: phase})
+		assert.NilError(t, err)
+		return res
+	}
+	const (
+		startup = model.HealthPhaseStartup
+		start   = model.HealthPhaseStart
+		regular = model.HealthPhaseRegular
+	)
+	assert.NilError(t, svc.Start(ctx, StartRequest{IDOrName: id}))
+	startupTimer := "schedule " + id + " 1s pman healthcheck run " + id + " startup"
+	startTimer := "schedule " + id + " 2s pman healthcheck run " + id + " start"
+	regularTimer := "schedule " + id + " 30s pman healthcheck run " + id
+	assert.DeepEqual(t, sch.take(), []string{startupTimer})
+
+	// The regular probe would pass, but does not run before the startup ends.
+	flag.set(t, true)
+	assert.Assert(t, !run(startup).Passed)
+	assert.Equal(t, len(sch.take()), 0)
+	// A regular timer left from an earlier run probes for the startup too.
+	assert.Assert(t, !run(regular).Passed)
+	assert.DeepEqual(t, sch.take(), []string{startupTimer})
+
+	up.set(t, true)
+	assert.Equal(t, run(startup).Status, model.HealthStatusStarting)
+	assert.Equal(t, len(sch.take()), 0)
+	assert.Equal(t, run("").Status, model.HealthStatusStarting)
+	assert.Equal(t, len(sch.take()), 0)
+
+	// The startup is over: a late startup timer runs the regular probe.
+	flag.set(t, false)
+	assert.Assert(t, !run(startup).Passed)
+	assert.DeepEqual(t, sch.take(), []string{startTimer})
+	assert.Equal(t, run(start).Status, model.HealthStatusStarting)
+	assert.Equal(t, len(sch.take()), 0)
+
+	flag.set(t, true)
+	assert.Equal(t, run(start).Status, model.HealthStatusHealthy)
+	assert.DeepEqual(t, sch.take(), []string{regularTimer})
+	run(regular)
+	assert.Equal(t, len(sch.take()), 0)
+
+	_, err := svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id, Phase: "late"})
+	assert.ErrorContains(t, err, `unknown healthcheck phase "late"`)
+}
+
+func TestHealthcheckRunStartupRetriesRestart(t *testing.T) {
+	cfg := healthcheckTestConfig(t)
+	sch := &fakeScheduler{}
+	svc := NewService(cfg, WithHealthcheckScheduler(sch))
+	defer svc.Close()
+	ctx := t.Context()
+	id, _ := createHealthcheckCommand(t, svc, "hc", model.Healthcheck{
+		Retries:   1,
+		OnFailure: model.HealthOnFailureKill,
+		Startup:   &model.StartupHealthcheck{Test: []string{"false"}, Retries: 2},
+	})
+	assert.NilError(t, svc.Start(ctx, StartRequest{IDOrName: id}))
+	_, before := commandRun(t, svc, id)
+	sch.take()
+	req := HealthcheckRunRequest{IdOrName: id, Phase: model.HealthPhaseStartup}
+
+	res, err := svc.HealthcheckRun(ctx, req)
+	assert.NilError(t, err)
+	assert.Equal(t, res.Action, model.HealthOnFailure(""))
+
+	res, err = svc.HealthcheckRun(ctx, req)
+	assert.NilError(t, err)
+	assert.Equal(t, res.Action, model.HealthOnFailureRestart)
+	assert.Equal(t, res.Status, model.HealthStatusStarting)
+
+	state, after := commandRun(t, svc, id)
+	assert.Equal(t, state, model.EventTypeRunning)
+	assert.Assert(t, after.MonitorPID != before.MonitorPID)
+	out, err := svc.Inspect(ctx, id)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, out.Health, model.NewHealthState(after))
+	assert.DeepEqual(t, sch.take(), []string{
+		"schedule " + id + " 30s pman healthcheck run " + id + " startup",
+	})
+}
+
+// Scheduling the new run's timer can end the process, so a restart by a
+// healthcheck run leaves it until the start hooks have run.
+func TestHealthcheckRestartSchedulesAfterStartHooks(t *testing.T) {
+	cfg := healthcheckTestConfig(t)
+	sch := &fakeScheduler{}
+	svc := NewService(cfg, WithHealthcheckScheduler(sch))
+	defer svc.Close()
+	ctx := t.Context()
+	hooked := filepath.Join(t.TempDir(), "hooked")
+	res, err := svc.Create(ctx, CreateRequest{
+		Name: "hc",
+		Argv: []string{"sleep", "300"},
+		Env:  testEnv(),
+		Healthcheck: &model.Healthcheck{
+			Test: []string{"false"}, Retries: 1, OnFailure: model.HealthOnFailureRestart,
+		},
+		LifecycleHooks: []model.LifecycleHook{{
+			Name: "h",
+			Events: map[model.LifecycleEvent]model.LifecycleExec{
+				model.LifecycleStartPost: {Args: []string{"touch", hooked}},
+			},
+		}},
+	})
+	assert.NilError(t, err)
+	id := res.ID
+	t.Cleanup(func() {
+		_, _ = svc.Remove(context.Background(), RemoveRequest{Targets: []string{id}, Force: true})
+	})
+	assert.NilError(t, svc.Start(ctx, StartRequest{IDOrName: id}))
+	assert.NilError(t, os.Remove(hooked))
+	hookedAtSchedule := false
+	sch.onSchedule = func() {
+		_, err := os.Stat(hooked)
+		hookedAtSchedule = err == nil
+	}
+
+	_, err = svc.HealthcheckRun(ctx, HealthcheckRunRequest{
+		IdOrName: id, Phase: model.HealthPhaseRegular,
+	})
+
+	assert.NilError(t, err)
+	assert.Assert(t, hookedAtSchedule)
 }
 
 // A probe that outlives the run it probed records nothing and acts on
@@ -330,7 +485,7 @@ func TestHealthcheckRunAcrossRestart(t *testing.T) {
 	}
 	done := make(chan runResult, 1)
 	go func() {
-		res, err := svc.HealthcheckRun(ctx, id)
+		res, err := svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id})
 		done <- runResult{res, err}
 	}()
 	for {
@@ -421,19 +576,39 @@ func TestHealthcheckRunErrors(t *testing.T) {
 	defer svc.Close()
 	ctx := t.Context()
 
-	_, err := svc.HealthcheckRun(ctx, "missing")
+	_, err := svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: "missing"})
 	assert.Assert(t, errors.Is(err, store.ErrCommandNotFound), "err = %v", err)
 	assert.DeepEqual(t, sch.take(), []string{"unschedule missing"})
 
 	res, err := svc.Create(ctx, CreateRequest{Name: "plain", Argv: []string{"true"}})
 	assert.NilError(t, err)
-	_, err = svc.HealthcheckRun(ctx, res.ID)
+	_, err = svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: res.ID})
 	assert.Assert(t, errors.Is(err, ErrNoHealthcheck), "err = %v", err)
 
 	id, _ := createHealthcheckCommand(t, svc, "hc", model.Healthcheck{})
-	_, err = svc.HealthcheckRun(ctx, id)
+	_, err = svc.HealthcheckRun(ctx, HealthcheckRunRequest{IdOrName: id})
 	assert.Assert(t, errors.Is(err, ErrNotRunning), "err = %v", err)
 	assert.DeepEqual(t, sch.take(), []string{"unschedule " + id})
+}
+
+// A timer can outlive a transient store whose runtime dir was cleared. Its next
+// run removes it and creates no empty store in place of the old one.
+func TestHealthcheckRunWithoutStoreCreatesNone(t *testing.T) {
+	cfg := testConfig(t, t.TempDir())
+	cfg.TransientStore = true
+	sch := &fakeScheduler{}
+	svc := NewService(cfg, WithHealthcheckScheduler(sch))
+	defer svc.Close()
+
+	_, err := svc.HealthcheckRun(t.Context(), HealthcheckRunRequest{
+		IdOrName: "gone",
+		Phase:    model.HealthPhaseRegular,
+	})
+	assert.Assert(t, errors.Is(err, store.ErrCommandNotFound), "err = %v", err)
+	assert.DeepEqual(t, sch.take(), []string{"unschedule gone"})
+	entries, err := os.ReadDir(cfg.RuntimeDir)
+	assert.NilError(t, err)
+	assert.Equal(t, len(entries), 0)
 }
 
 func TestHealthcheckTimerScheduling(t *testing.T) {
@@ -550,9 +725,12 @@ func TestHealthcheckTimerScheduling(t *testing.T) {
 			"XDG_RUNTIME_DIR=/run/user/1000",
 			"PMAN_CONF=/etc/pman/config.json",
 			"PMAN_DATA_DIR=/data",
+			"PMAN_TRANSIENT_STORE=false",
 			"SECRET_TOKEN=x",
 			"PATHX=no",
 		)
+		// A flag selected the store against the variable.
+		cfg.TransientStore = true
 		sch := &fakeScheduler{}
 		svc := NewService(cfg, WithHealthcheckScheduler(sch))
 		defer svc.Close()
@@ -569,12 +747,13 @@ func TestHealthcheckTimerScheduling(t *testing.T) {
 				"unexpected entry %q", kv)
 		}
 		// The last entries win, as they would in the environment of a process.
-		assert.DeepEqual(t, env[len(env)-5:], []string{
+		assert.DeepEqual(t, env[len(env)-6:], []string{
 			"PATH=/opt/bin:/usr/bin",
 			"HOME=/home/u",
 			"XDG_RUNTIME_DIR=/run/user/1000",
 			"PMAN_CONF=/etc/pman/config.json",
 			"PMAN_DATA_DIR=/data",
+			"PMAN_TRANSIENT_STORE=true",
 		})
 	})
 
@@ -721,7 +900,31 @@ func TestCreateFillsHealthcheckDefaults(t *testing.T) {
 		Timeout:   model.Duration(30 * time.Second),
 		Retries:   5,
 		OnFailure: model.HealthOnFailureNone,
+
+		MaxLogCount: new(5),
+		MaxLogSize:  new(4096),
 	})
+
+	res, err = svc.Create(ctx, CreateRequest{
+		Argv: []string{"true"},
+		Healthcheck: &model.Healthcheck{
+			Test:        []string{"true"},
+			Startup:     &model.StartupHealthcheck{Test: []string{"up"}, Retries: 3},
+			MaxLogCount: new(0),
+			MaxLogSize:  new(0),
+		},
+	})
+	assert.NilError(t, err)
+	out, err = svc.Inspect(ctx, res.ID)
+	assert.NilError(t, err)
+	assert.DeepEqual(t, out.Config.Healthcheck.Startup, &model.StartupHealthcheck{
+		Test:     []string{"up"},
+		Interval: model.Duration(30 * time.Second),
+		Timeout:  model.Duration(30 * time.Second),
+		Retries:  3,
+	})
+	assert.Equal(t, *out.Config.Healthcheck.MaxLogCount, 0)
+	assert.Equal(t, *out.Config.Healthcheck.MaxLogSize, 0)
 
 	_, err = svc.Create(ctx, CreateRequest{
 		Argv:        []string{"true"},

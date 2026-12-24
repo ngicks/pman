@@ -192,10 +192,11 @@ func muxOpCreateRequest(opts MuxOpOptions) (pman.CreateRequest, error) {
 // muxOpLogPath returns where a mux operation's output is kept, creating the
 // directory the first time one runs.
 func muxOpLogPath(cfg pman.PmanConfig, logName string) (string, error) {
-	if cfg.RuntimeDir == "" {
-		return "", errors.New("mux op: runtime dir is empty")
+	root, err := cfg.RuntimeRoot()
+	if err != nil {
+		return "", fmt.Errorf("mux op: %w", err)
 	}
-	dir := filepath.Join(cfg.RuntimeDir, "mux")
+	dir := filepath.Join(root, "mux")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("mux op: create log dir: %w", err)
 	}
@@ -214,8 +215,8 @@ func muxOpArgv(cfg pman.PmanConfig, verbArgv []string) ([]string, error) {
 
 // selfArgv builds a command line that re-runs this binary with verbArgv.
 //
-// The resolved data and runtime dirs — and the config file, when one was named
-// — are passed ahead of verbArgv the same way the monitor passes them to its
+// The resolved store flags — and the config file, when one was named — are
+// passed ahead of verbArgv the same way the monitor passes them to its
 // own re-exec: a child inherits the environment but not the flags, so without
 // them the child would resolve its own store and its own file-only settings.
 // Copies of those flags in verbArgv come after and win, which resolves to the
@@ -225,11 +226,7 @@ func selfArgv(cfg pman.PmanConfig, verbArgv []string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("locate pman binary: %w", err)
 	}
-	argv := []string{
-		exe,
-		"--data-dir", cfg.DataDir,
-		"--runtime-dir", cfg.RuntimeDir,
-	}
+	argv := append([]string{exe}, storeFlags(cfg)...)
 	if cfg.ConfigPath != "" {
 		argv = append(argv, "--config", cfg.ConfigPath)
 	}

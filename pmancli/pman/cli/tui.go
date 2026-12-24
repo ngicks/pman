@@ -119,8 +119,8 @@ func RunTUIChild(
 
 // PopupChild is what a popup runs: a pman invocation of this same binary.
 // Args is the subcommand and the flags that belong to it — the root flags every
-// child needs (--data-dir/--runtime-dir/--config) are forwarded by the launcher
-// rather than named here.
+// child needs (--data-dir/--runtime-dir/--transient-store/--config) are
+// forwarded by the launcher rather than named here.
 type PopupChild struct {
 	// Args is the child argv after the executable, e.g. {"tui", "__child"} or
 	// {"tui", "widget", "project-manager", "--file", "..."}.
@@ -147,10 +147,12 @@ type PopupConfig struct {
 	Cwd string
 	// Executable is the path to the pman binary launched inside the popup.
 	Executable string
-	// DataDir and RuntimeDir are forwarded so the popup uses the same store and
-	// runtime targets as the launcher. Empty values are not forwarded.
-	DataDir    string
-	RuntimeDir string
+	// DataDir, RuntimeDir and TransientStore are forwarded so the popup uses the
+	// same store and runtime targets as the launcher. Empty dirs are not
+	// forwarded.
+	DataDir        string
+	RuntimeDir     string
+	TransientStore bool
 	// ConfPath is the config file path forwarded to the popup: as --config on
 	// the child argv, and as $PMAN_CONF for the config-directory lookups that
 	// only consult the environment (config.ComposeConfigDir, FrameConfigDir).
@@ -206,12 +208,13 @@ func (g PopupGeometry) Validate() error {
 // LaunchTUIPopup gathers the launcher's process context (executable path,
 // working directory) and starts the popup running the full TUI. It is the entry
 // point the cobra command calls; gathering process/env state here keeps ./cmd
-// thin. The dirs and confPath come from the caller's already-resolved
-// configuration instead, so the popup child is handed what this process runs
-// with rather than re-resolving it.
+// thin. The store and the config file come from the caller's already-resolved
+// pmanCfg instead, so the popup child is handed what this process runs with
+// rather than re-resolving it.
 func LaunchTUIPopup(
 	ctx context.Context,
-	driverValue, dataDir, runtimeDir, confPath string,
+	driverValue string,
+	pmanCfg pman.PmanConfig,
 	initialTab tui.Tab,
 	workDir string,
 	geom PopupGeometry,
@@ -225,17 +228,18 @@ func LaunchTUIPopup(
 	}
 	cwd, _ := os.Getwd()
 	return RunTUIPopup(ctx, PopupConfig{
-		Child:      tuiChildArgs(tabToken(initialTab), workDir),
-		Driver:     driverValue,
-		Cwd:        cwd,
-		Executable: exe,
-		DataDir:    dataDir,
-		RuntimeDir: runtimeDir,
-		ConfPath:   confPath,
-		Width:      geom.Width,
-		Height:     geom.Height,
-		X:          geom.X,
-		Y:          geom.Y,
+		Child:          tuiChildArgs(tabToken(initialTab), workDir),
+		Driver:         driverValue,
+		Cwd:            cwd,
+		Executable:     exe,
+		DataDir:        pmanCfg.DataDir,
+		RuntimeDir:     pmanCfg.RuntimeDir,
+		TransientStore: pmanCfg.TransientStore,
+		ConfPath:       pmanCfg.ConfigPath,
+		Width:          geom.Width,
+		Height:         geom.Height,
+		X:              geom.X,
+		Y:              geom.Y,
 	})
 }
 
@@ -347,6 +351,7 @@ func (cfg PopupConfig) childCommand(ipcPath string) []string {
 	if cfg.RuntimeDir != "" {
 		args = append(args, "--runtime-dir", cfg.RuntimeDir)
 	}
+	args = append(args, transientStoreFlag(cfg.TransientStore))
 	if cfg.ConfPath != "" {
 		args = append(args, "--config", cfg.ConfPath)
 	}
