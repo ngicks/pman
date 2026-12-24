@@ -3,7 +3,7 @@
 modules := "common pmanlib pmancli pmon"
 # The one pin of kama in the repository. kama generates the partial variant
 # of config.Config and lists and bumps the versions of the modules.
-kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.1"
+kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.2"
 
 default:
     @just --list
