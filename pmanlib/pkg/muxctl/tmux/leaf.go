@@ -28,8 +28,7 @@ func (s *Session) quiesceSinglePane(ctx context.Context, paneID string) func() {
 	); err != nil {
 		return noop
 	}
-	args := append([]string{"send-keys", "-t", paneID}, s.cfg.ViewerDetachKeys...)
-	_, _ = s.exec.run(ctx, args...)
+	s.sendViewerDetachKeys(ctx, paneID)
 	s.waitPanesDead(ctx, []string{paneID})
 	return func() {
 		_, _ = s.exec.run(

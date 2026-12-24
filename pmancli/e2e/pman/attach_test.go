@@ -33,6 +33,58 @@ func TestAttach_DetachKeysExitWithoutStoppingCommand(t *testing.T) {
 	env.waitForState(ctx, id, "running", defaultTimeout)
 }
 
+// TestAttach_DetachKeysInExtendedEncoding covers a terminal that reports the
+// detach keys as escape sequences because the attached program asked for them,
+// both while the command runs and at the prompt shown after it exits.
+func TestAttach_DetachKeysInExtendedEncoding(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, keys string }{
+		{"modifyOtherKeys", "\x1b[27;5;112~\x1b[27;5;113~"},
+		{"csi-u", "\x1b[112;5u\x1b[113;5u"},
+	} {
+		t.Run(tc.name+" running", func(t *testing.T) {
+			t.Parallel()
+			ctx := testContext(t)
+			env := newTestEnv(t)
+
+			id := env.Cmd("run", "-t", "-n", "attach-ext", "--", "/bin/sh", "-c",
+				"printf '\\033[>4;2mREADY'; sleep 300").Run(ctx, t)
+			t.Cleanup(func() { env.cleanupCommand(ctx, id) })
+			env.waitForState(ctx, id, "running", defaultTimeout)
+
+			sess := env.Cmd("attach", id).StartPTY(ctx, t)
+			sess.Expect(t, "READY", 5*time.Second)
+			time.Sleep(300 * time.Millisecond)
+			sess.Send(tc.keys)
+
+			if res := sess.Wait(t); res.Err != nil {
+				t.Fatalf("attach exited with error: %v", res.Err)
+			}
+			// The mode must not outlive the attach.
+			sess.Expect(t, `\x1b\[>4m`, time.Second)
+			env.waitForState(ctx, id, "running", defaultTimeout)
+		})
+		t.Run(tc.name+" prompt", func(t *testing.T) {
+			t.Parallel()
+			ctx := testContext(t)
+			env := newTestEnv(t)
+
+			id := env.Cmd("run", "-t", "-n", "attach-ext", "--", "/bin/sh", "-c", "exit 0").
+				Run(ctx, t)
+			t.Cleanup(func() { env.cleanupCommand(ctx, id) })
+			env.waitForState(ctx, id, "exited", defaultTimeout)
+
+			sess := env.Cmd("attach", id).StartPTY(ctx, t)
+			sess.Expect(t, "press 'r' to restart", 5*time.Second)
+			sess.Send(tc.keys)
+
+			if res := sess.Wait(t); res.Err != nil {
+				t.Fatalf("attach exited with error: %v", res.Err)
+			}
+		})
+	}
+}
+
 func TestAttach_ExitsWhenCommandStopsFromCtrlC(t *testing.T) {
 	t.Parallel()
 	ctx := testContext(t)

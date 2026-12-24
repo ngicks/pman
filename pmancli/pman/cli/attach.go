@@ -371,6 +371,9 @@ func pumpStdinToStream(
 	if len(detachKeys) > 0 {
 		r = newDetachKeyReader(stdin, detachKeys)
 	}
+	if d, ok := r.(*detachKeyReader); ok {
+		defer d.wait()
+	}
 	buf := make([]byte, 32*1024)
 	for {
 		n, err := r.Read(buf)
@@ -418,6 +421,9 @@ func restoreDisplayModes(w io.Writer) {
 }
 
 const displayModeResetSeq = "" +
+	// Ahead of the SGR reset, because a terminal that ignores the '>' reads this
+	// as "underline on".
+	"\033[>4m" + // Reset modifyOtherKeys.
 	"\033[0m" + // Reset SGR (colors/bold).
 	"\033[?25h" + // Show cursor.
 	"\033[?1l" + // Leave application cursor-key mode.

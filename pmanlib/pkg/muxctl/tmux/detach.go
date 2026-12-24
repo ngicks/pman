@@ -191,8 +191,7 @@ func (s *Session) quiesceViewers(ctx context.Context) func() {
 		return noop
 	}
 	for _, id := range panes {
-		args := append([]string{"send-keys", "-t", id}, s.cfg.ViewerDetachKeys...)
-		_, _ = s.exec.run(ctx, args...)
+		s.sendViewerDetachKeys(ctx, id)
 	}
 	s.waitPanesDead(ctx, panes)
 	return func() {
@@ -200,6 +199,43 @@ func (s *Session) quiesceViewers(ctx context.Context) func() {
 			ctx, "set-option", "-w", "-t", s.windowID, "remain-on-exit", "off",
 		)
 	}
+}
+
+// sendViewerDetachKeys types cfg.ViewerDetachKeys into paneID, best-effort.
+//
+// Keys sent by name are encoded for the key mode the program in the pane asked
+// for, so the bytes a viewer receives would depend on what it is showing.
+// send-keys -H bypasses that encoding. A key without a single-byte form leaves
+// the whole sequence to be sent by name.
+func (s *Session) sendViewerDetachKeys(ctx context.Context, paneID string) {
+	args := []string{"send-keys", "-t", paneID}
+	if hexKeys, ok := rawKeyHex(s.cfg.ViewerDetachKeys); ok {
+		args = append(append(args, "-H"), hexKeys...)
+	} else {
+		args = append(args, s.cfg.ViewerDetachKeys...)
+	}
+	_, _ = s.exec.run(ctx, args...)
+}
+
+// rawKeyHex converts tmux key names to the hexadecimal bytes send-keys -H
+// takes. It knows "C-<key>" for the control range and single ASCII characters;
+// ok is false when keys holds anything else.
+func rawKeyHex(keys []string) (hexKeys []string, ok bool) {
+	for _, key := range keys {
+		var b byte
+		ctrl, isCtrl := strings.CutPrefix(key, "C-")
+		switch {
+		case isCtrl && len(ctrl) == 1 &&
+			(ctrl[0] >= '@' && ctrl[0] <= '_' || ctrl[0] >= 'a' && ctrl[0] <= 'z'):
+			b = ctrl[0] & 0x1f
+		case len(key) == 1 && key[0] < 0x80:
+			b = key[0]
+		default:
+			return nil, false
+		}
+		hexKeys = append(hexKeys, fmt.Sprintf("%02x", b))
+	}
+	return hexKeys, true
 }
 
 // listViewerPanes returns the ids of the live panes in this window that carry

@@ -1,25 +1,37 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 )
 
+// detachEscTimeout bounds how long an incomplete escape sequence is held back.
+// A lone ESC may be the Escape key or the first byte of an encoded key whose
+// rest is still in flight, and only the passage of time tells them apart. The
+// value is the delay a press of Escape suffers on its way to the command.
+const detachEscTimeout = 50 * time.Millisecond
+
 // detachKeyReader wraps stdin and scans for the detach-key sequence, returning
-// [errDetach] once the full sequence is seen. Bytes that partially matched
-// the sequence but then diverged are forwarded verbatim, in order. Literal
-// (non-matching) bytes are copied straight into the caller's buffer; pending is
-// only ever the bounded overflow from flushing a matched prefix that did not
-// fit, so it never grows past len(detachKey).
+// [errDetach] once the full sequence is seen. Everything else is forwarded
+// verbatim, in order; see [detachKeyMatcher].
 type detachKeyReader struct {
-	r         *bufio.Reader
-	detachKey []byte
-	match     int
-	pending   []byte
-	detached  bool
+	src        io.Reader
+	matcher    detachKeyMatcher
+	escTimeout time.Duration
+	err        error
+
+	buf []byte
+	// reading is true while a goroutine owns buf and is blocked in src.Read.
+	reading bool
+	results chan detachReadResult
+}
+
+type detachReadResult struct {
+	n   int
+	err error
 }
 
 func newDetachKeyReader(r io.Reader, detachKeys []byte) io.Reader {
@@ -27,8 +39,12 @@ func newDetachKeyReader(r io.Reader, detachKeys []byte) io.Reader {
 		return r
 	}
 	return &detachKeyReader{
-		r:         bufio.NewReaderSize(r, 32*1024),
-		detachKey: append([]byte(nil), detachKeys...),
+		src:        r,
+		matcher:    detachKeyMatcher{keys: bytes.Clone(detachKeys)},
+		escTimeout: detachEscTimeout,
+		buf:        make([]byte, 32*1024),
+		// Buffered so that an abandoned read ends as soon as src returns.
+		results: make(chan detachReadResult, 1),
 	}
 }
 
@@ -36,101 +52,69 @@ func (r *detachKeyReader) Read(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-
-	n := 0
-	if len(r.pending) > 0 {
-		copied := copy(p, r.pending)
-		n += copied
-		if copied < len(r.pending) {
-			r.pending = r.pending[copied:]
-			return n, nil
+	for {
+		if r.matcher.out.Len() > 0 {
+			return r.matcher.out.Read(p)
 		}
-		r.pending = r.pending[:0]
+		if r.matcher.detached {
+			return 0, errDetach
+		}
+		if r.err != nil {
+			return 0, r.err
+		}
+		r.fill()
 	}
-	if r.detached {
-		return n, errDetach
-	}
-
-	for n < len(p) {
-		// Respect io.Reader semantics: once we have bytes for the caller and
-		// nothing more is immediately buffered, return instead of blocking on
-		// another ReadByte to fill p. Any partial match is carried in r.match
-		// across calls, so this never drops or reorders input. Without this a
-		// single keystroke would stall until the buffer filled or detach hit.
-		if n > 0 && r.r.Buffered() == 0 {
-			return n, nil
-		}
-
-		// Fast path: with no partial match in progress, bulk-copy the run of
-		// already-buffered bytes up to the next possible detach-key start.
-		if r.match == 0 && r.r.Buffered() > 0 {
-			chunk, _ := r.r.Peek(r.r.Buffered())
-			run := chunk
-			if i := bytes.IndexByte(chunk, r.detachKey[0]); i >= 0 {
-				run = chunk[:i]
-			}
-			if len(run) > 0 {
-				copied := copy(p[n:], run)
-				_, _ = r.r.Discard(copied)
-				n += copied
-				continue
-			}
-		}
-
-		b, err := r.r.ReadByte()
-		if err != nil {
-			if r.match > 0 {
-				n = r.emit(p, n, r.detachKey[:r.match])
-				r.match = 0
-			}
-			if n > 0 {
-				return n, nil
-			}
-			return 0, err
-		}
-
-		if b == r.detachKey[r.match] {
-			r.match++
-			if r.match == len(r.detachKey) {
-				r.match = 0
-				r.detached = true
-				return n, errDetach
-			}
-			continue
-		}
-
-		// b diverges from detachKey[r.match]: flush the matched prefix, then
-		// reconsider b as either the start of a fresh match or a literal byte.
-		if r.match > 0 {
-			matched := r.match
-			r.match = 0
-			n = r.emit(p, n, r.detachKey[:matched])
-			if b == r.detachKey[0] {
-				r.match = 1
-				if len(r.pending) > 0 || n == len(p) {
-					return n, nil
-				}
-				continue
-			}
-		}
-		if len(r.pending) > 0 || n == len(p) {
-			r.pending = append(r.pending, b)
-			return n, nil
-		}
-		p[n] = b
-		n++
-	}
-	return n, nil
 }
 
-// emit copies src into p starting at offset n, spilling any remainder that does
-// not fit into r.pending, and returns the new offset.
-func (r *detachKeyReader) emit(p []byte, n int, src []byte) int {
-	copied := copy(p[n:], src)
-	if copied < len(src) {
-		r.pending = append(r.pending, src[copied:]...)
+// fill feeds the matcher with one read of src, or gives up on an incomplete
+// escape sequence when src stays silent for escTimeout.
+func (r *detachKeyReader) fill() {
+	holding := r.matcher.holdsIncompleteEscape()
+	if !holding && !r.reading {
+		n, err := r.src.Read(r.buf)
+		r.accept(detachReadResult{n, err})
+		return
 	}
-	return n + copied
+
+	if !r.reading {
+		// src offers no read deadline, so the read that may outlive the timeout
+		// needs its own goroutine. The next fill picks up its result.
+		r.reading = true
+		go func() {
+			n, err := r.src.Read(r.buf)
+			r.results <- detachReadResult{n, err}
+		}()
+	}
+	var timeout <-chan time.Time
+	if holding {
+		timeout = time.After(r.escTimeout)
+	}
+	select {
+	case res := <-r.results:
+		r.reading = false
+		r.accept(res)
+	case <-timeout:
+		r.matcher.flushEscape()
+	}
+}
+
+func (r *detachKeyReader) accept(res detachReadResult) {
+	for _, b := range r.buf[:res.n] {
+		r.matcher.feed(b)
+	}
+	if res.err != nil {
+		r.err = res.err
+		r.matcher.finish()
+	}
+}
+
+// wait joins the read a timeout left behind. It blocks until src returns, so
+// the owner of src must close it.
+func (r *detachKeyReader) wait() {
+	if r.reading {
+		<-r.results
+		r.reading = false
+	}
 }
 
 // ctrlKeyBytes maps the key part of a control-key token (the character after a
