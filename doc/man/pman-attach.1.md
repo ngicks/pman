@@ -31,7 +31,9 @@ attach even when scrollback has long rotated the original report away, and
 follows a `cd` made inside a supervised shell.
 
 The default detach sequence is `Ctrl-P`, then `Ctrl-Q`. Detaching closes only
-the client connection; it does not stop the command.
+the client connection; it does not stop the command. Attach also recognizes
+the detach keys in the xterm modifyOtherKeys, CSI u, and kitty keyboard protocol
+encodings.
 
 ## Options
 

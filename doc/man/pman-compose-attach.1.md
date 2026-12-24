@@ -35,6 +35,8 @@ Uses the compose selection flags documented in
 - `--no-stdin`: receive output only; do not forward local stdin to the PTY.
 - `--sig-proxy`: forward local signals to the remote command. Defaults to true.
 - `--detach-keys KEYS`: detach key sequence, default `ctrl-p,ctrl-q`.
+  Extended key encodings of these keys are recognized. See
+  [pman-attach(1)](./pman-attach.1.md).
 - `--auto-exit`: exit when the command exits or is not running instead of using
   sticky attach behavior.
 

@@ -2,6 +2,7 @@ package tmux_test
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -329,6 +330,62 @@ func TestDetach_SiblingWindowUntouched(t *testing.T) {
 	}
 	if !slices.Contains(names, "user-window") {
 		t.Errorf("sibling window vanished after detach: %v", names)
+	}
+}
+
+// TestQuiesce_SendsRawDetachKeysInExtendedKeyMode pins the bytes a viewer
+// receives when the program it shows has turned on modifyOtherKeys: tmux
+// encodes keys sent by name in that mode, and the quiesce must not depend on it.
+func TestQuiesce_SendsRawDetachKeysInExtendedKeyMode(t *testing.T) {
+	requireTmux(t)
+	for _, tc := range []struct {
+		name    string
+		quiesce func(ctx context.Context, sess muxctl.Session, paneID string) error
+	}{
+		{"detach", func(ctx context.Context, sess muxctl.Session, _ string) error {
+			return sess.Detach(ctx)
+		}},
+		{"respawn leaf", func(ctx context.Context, sess muxctl.Session, paneID string) error {
+			return sess.RespawnLeaf(ctx, paneID, muxctl.Leaf{Cmd: sleepArgv})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sess, socket := newSession(t, "pman")
+			run(t, socket, "set-option", "-s", "extended-keys", "on")
+
+			ready, got := tempPath(t, "ready"), tempPath(t, "got")
+			viewer := muxctl.PaneSpec{Name: "viewer", Cmd: []string{
+				"/bin/sh", "-c",
+				`stty raw -echo; printf '\033[>4;2m'; : >"$1"; head -c 2 >"$2"`,
+				"sh", ready, got,
+			}}
+			ctx := context.Background()
+			if _, err := sess.ApplyLayout(ctx, viewer, 0); err != nil {
+				t.Fatalf("ApplyLayout: %v", err)
+			}
+			if !waitForFile(ready, 3*time.Second) {
+				t.Fatal("viewer never started")
+			}
+			paneID := listPaneIDs(t, socket, sess.WindowID())[0]
+			deadline := time.Now().Add(3 * time.Second)
+			for paneFormat(t, socket, paneID, "#{pane_key_mode}") != "Ext 2" {
+				if time.Now().After(deadline) {
+					t.Fatal("pane never entered the extended key mode")
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+
+			if err := tc.quiesce(ctx, sess, paneID); err != nil {
+				t.Fatalf("quiesce: %v", err)
+			}
+			b, err := os.ReadFile(got)
+			if err != nil {
+				t.Fatalf("read viewer input: %v", err)
+			}
+			if string(b) != "\x10\x11" {
+				t.Errorf("viewer received %q, want the raw detach keys", b)
+			}
+		})
 	}
 }
 
