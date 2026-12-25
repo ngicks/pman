@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/pman/pmanlib/pman/compose"
@@ -100,7 +102,7 @@ func TestResolveMuxSelectionByName(t *testing.T) {
 		_, cwd := muxTestEnv(t)
 		path := filepath.Join(cwd, "custom.yaml")
 		writeFile(t, path, muxComposeYAML("named", ""))
-		elsewhere := t.TempDir()
+		elsewhere := realpath.Resolve(t.TempDir())
 
 		sel, err := compose.ResolveMuxSelectionByName("named", path, elsewhere)
 		assert.NilError(t, err)

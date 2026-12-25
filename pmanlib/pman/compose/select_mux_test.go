@@ -1,10 +1,11 @@
 package compose_test
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 
 	"gotest.tools/v3/assert"
 
@@ -34,18 +35,16 @@ func plainComposeYAML(name, workDir string) string {
 }
 
 // muxTestEnv points PMAN_CONF at a fresh config dir, chdirs into a fresh
-// project dir, and returns the compose dir and the (cleaned) cwd.
+// project dir, and returns the compose dir and the real path of the cwd.
 func muxTestEnv(t *testing.T) (composeDir, cwd string) {
 	t.Helper()
 	conf := t.TempDir()
 	t.Setenv("PMAN_CONF", filepath.Join(conf, "config.json"))
 	composeDir = filepath.Join(conf, "compose")
 
-	proj := t.TempDir()
+	proj := realpath.Resolve(t.TempDir())
 	t.Chdir(proj)
-	got, err := os.Getwd()
-	assert.NilError(t, err)
-	return composeDir, filepath.Clean(got)
+	return composeDir, proj
 }
 
 // The cwd compose file is selected when it is the only associated mux compose.
@@ -64,7 +63,7 @@ func TestSelectMuxProject_CwdFile(t *testing.T) {
 // not associated with the cwd, so the selection is unambiguous (no -f needed).
 func TestSelectMuxProject_NamedScopedToCwd(t *testing.T) {
 	composeDir, cwd := muxTestEnv(t)
-	other := t.TempDir()
+	other := realpath.Resolve(t.TempDir())
 	// "here" omits work_dir, so it defaults to the cwd at load time.
 	writeFile(t, filepath.Join(composeDir, "here.yaml"), muxComposeYAML("here", ""))
 	// "there" targets a different directory and must be ignored.

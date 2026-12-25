@@ -55,6 +55,7 @@ The `justfile` at the root runs tasks over every module; `just work` creates the
 │   │   └── libver        release-controlled version constant of the library
 │   └── pkg
 │       ├── muxctl        terminal multiplexer driver
+│       ├── realpath      symlink-free form of a directory path
 │       └── stdcopy       copy pman logs to io.Writer
 ├── pmancli               module github.com/ngicks/pman/pmancli
 │   ├── cmd               Entry point. cobra subcommand structure.

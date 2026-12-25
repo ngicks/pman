@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"github.com/ngicks/pman/pmancli/pman/tui"
 	"github.com/ngicks/pman/pmanlib/pman"
 	"github.com/ngicks/pman/pmanlib/pman/compose"
@@ -191,16 +193,16 @@ func TestLaunchRunningIdentityUsesComposeWorkdir(t *testing.T) {
 func TestListLaunchTargetsFlagsConfigProjects(t *testing.T) {
 	// The compose config dir is derived from $PMAN_CONF; without the override
 	// the listing would discover the projects the developer keeps in their own.
-	conf := t.TempDir()
+	conf := realpath.Resolve(t.TempDir())
 	t.Setenv("PMAN_CONF", filepath.Join(conf, "config.json"))
 	// work_dir: is declared so the row lands in a directory of the test's own
 	// rather than wherever the process happens to stand.
-	workDir := t.TempDir()
+	workDir := realpath.Resolve(t.TempDir())
 	writeComposeFile(t, filepath.Join(conf, "compose", "named.yaml"),
 		"name: named\nwork_dir: "+workDir+"\ncommands:\n  a:\n    args: [echo, a]\n")
 	// An empty directory to stand in, so the cwd-project arm of the merge adds
 	// nothing and the named project is the only thing there is to find.
-	t.Chdir(t.TempDir())
+	t.Chdir(realpath.Resolve(t.TempDir()))
 
 	svc := pman.NewService(frameSvcConfig(t))
 	defer svc.Close()
@@ -233,22 +235,22 @@ func TestListLaunchTargetsFlagsConfigProjects(t *testing.T) {
 // "devenv" project the user keeps around is the whole point, since the directory
 // it should come up in is the one they are about to select.
 func TestListLaunchTargetsOffersWorkDirLessConfigProjects(t *testing.T) {
-	conf := t.TempDir()
+	conf := realpath.Resolve(t.TempDir())
 	t.Setenv("PMAN_CONF", filepath.Join(conf, "config.json"))
-	pinnedDir := t.TempDir()
+	pinnedDir := realpath.Resolve(t.TempDir())
 	writeComposeFile(t, filepath.Join(conf, "compose", "pinned.yaml"),
 		"name: pinned\nwork_dir: "+pinnedDir+"\ncommands:\n  a:\n    args: [echo, a]\n")
 	devenvFile := filepath.Join(conf, "compose", "devenv.yaml")
 	writeComposeFile(t, devenvFile, "name: devenv\ncommands:\n  a:\n    args: [echo, a]\n")
 	// An empty directory to stand in: the cwd is exactly where the work_dir-less
 	// project must not land.
-	t.Chdir(t.TempDir())
+	t.Chdir(realpath.Resolve(t.TempDir()))
 
 	svc := pman.NewService(frameSvcConfig(t))
 	defer svc.Close()
 	// Two history locations: one that has never seen devenv, and one the user has
 	// already brought it up in.
-	apiDir, usedDir := t.TempDir(), t.TempDir()
+	apiDir, usedDir := realpath.Resolve(t.TempDir()), realpath.Resolve(t.TempDir())
 	for _, h := range []pman.ComposeHistoryRequest{
 		{WorkDir: apiDir, Project: "api", File: filepath.Join(apiDir, "cmd-compose.yaml")},
 		{WorkDir: usedDir, Project: "devenv", File: devenvFile},
@@ -316,13 +318,13 @@ func TestListLaunchTargetsOffersWorkDirLessConfigProjects(t *testing.T) {
 // work_dir-less config projects too, and starting one there really does resolve
 // the project to that directory.
 func TestResolveLaunchDirOffersWorkDirLessConfigProjects(t *testing.T) {
-	conf := t.TempDir()
+	conf := realpath.Resolve(t.TempDir())
 	t.Setenv("PMAN_CONF", filepath.Join(conf, "config.json"))
 	devenvFile := filepath.Join(conf, "compose", "devenv.yaml")
 	writeComposeFile(t, devenvFile, "name: devenv\ncommands:\n  a:\n    args: [echo, a]\n")
 	// The process stands somewhere else entirely, which is the directory the
 	// offered project would have been pinned to.
-	t.Chdir(t.TempDir())
+	t.Chdir(realpath.Resolve(t.TempDir()))
 
 	resolver := &composeResolver{}
 	pinned, floating := namedConfigProjects(resolver)
@@ -334,11 +336,8 @@ func TestResolveLaunchDirOffersWorkDirLessConfigProjects(t *testing.T) {
 	}
 
 	// A directory with no compose file, no history and nothing ever run in it.
-	dir := t.TempDir()
-	loc, err := resolveLaunchDir(t.Context(), dir, nil, floating, resolver, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := realpath.Resolve(t.TempDir())
+	loc := resolveLaunchDir(t.Context(), dir, nil, floating, resolver, nil)
 	if loc.Dir != dir {
 		t.Errorf("Dir = %q, want the typed directory %q", loc.Dir, dir)
 	}
@@ -407,9 +406,9 @@ func TestResolveLaunchDir(t *testing.T) {
 	// The resolution must not depend on where the process stands: a launcher
 	// popup runs in whatever directory it was summoned from, which is the one
 	// place the typed directory is guaranteed not to be.
-	t.Chdir(t.TempDir())
+	t.Chdir(realpath.Resolve(t.TempDir()))
 
-	dir := t.TempDir()
+	dir := realpath.Resolve(t.TempDir())
 	file := filepath.Join(dir, "cmd-compose.yaml")
 	content := "name: api\ncommands:\n  a:\n    args: [echo, a]\n"
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
@@ -421,10 +420,7 @@ func TestResolveLaunchDir(t *testing.T) {
 		{WorkDir: filepath.Join(dir, "elsewhere"), Project: "other", File: "other.yaml"},
 	}
 
-	loc, err := resolveLaunchDir(t.Context(), dir, history, nil, &composeResolver{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	loc := resolveLaunchDir(t.Context(), dir, history, nil, &composeResolver{}, nil)
 	if loc.Dir != dir {
 		t.Errorf("Dir = %q, want %q", loc.Dir, dir)
 	}
@@ -446,10 +442,7 @@ func TestResolveLaunchDir(t *testing.T) {
 
 	// The same directory with nothing recorded: the compose file standing there
 	// is found on its own, which is what the merge above has to have merged.
-	loc, err = resolveLaunchDir(t.Context(), dir, nil, nil, &composeResolver{}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	loc = resolveLaunchDir(t.Context(), dir, nil, nil, &composeResolver{}, nil)
 	if len(loc.Projects) != 1 || loc.Projects[0].Name != "api" {
 		t.Fatalf("projects = %+v, want the compose file discovered at %s", loc.Projects, dir)
 	}
@@ -459,11 +452,8 @@ func TestResolveLaunchDir(t *testing.T) {
 
 	// A directory with no compose file and no history of its own: still a
 	// location, and the projects it has none of are not an error.
-	plain := t.TempDir()
-	loc, err = resolveLaunchDir(t.Context(), plain, history, nil, &composeResolver{}, nil)
-	if err != nil {
-		t.Fatalf("a directory with nothing to run should resolve, got %v", err)
-	}
+	plain := realpath.Resolve(t.TempDir())
+	loc = resolveLaunchDir(t.Context(), plain, history, nil, &composeResolver{}, nil)
 	if loc.Dir != plain || len(loc.Projects) != 0 {
 		t.Errorf("plain directory = %+v, want %s with no projects", loc, plain)
 	}

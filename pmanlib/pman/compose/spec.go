@@ -47,7 +47,7 @@ const (
 const (
 	// LabelJob is the compose verb the job runs, such as [JobDown].
 	LabelJob = "pman.compose.job"
-	// LabelJobWorkdir is the canonical work directory of the project the job
+	// LabelJobWorkdir is the real work directory of the project the job
 	// acts on.
 	LabelJobWorkdir = "pman.compose.job.workdir"
 	// LabelJobProject is the name of that project.
@@ -263,7 +263,8 @@ func (a AfterSpec) Validate() error {
 
 // ComposeSpec is the validated, resolved compose configuration.
 type ComposeSpec struct {
-	// ComposeFile and WorkDir are absolute; WorkDir is canonicalized.
+	// ComposeFile and WorkDir are absolute. WorkDir and the directory of
+	// ComposeFile are real paths (see [realpath.Resolve]).
 	ComposeFile string
 	Project     string
 	WorkDir     string

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"golang.org/x/sync/errgroup"
 	"gotest.tools/v3/assert"
 
@@ -160,11 +162,11 @@ func waitJobState(t *testing.T, svc *pman.Service, id string, state model.EventT
 // and its record must not read as one of that project's commands.
 func TestComposeDownJobRequest(t *testing.T) {
 	cfg := frameSvcConfig(t)
-	cfg.ConfigPath = filepath.Join(t.TempDir(), "config.json")
+	cfg.ConfigPath = filepath.Join(realpath.Resolve(t.TempDir()), "config.json")
 	exe, err := os.Executable()
 	assert.NilError(t, err)
 
-	workDir := t.TempDir()
+	workDir := realpath.Resolve(t.TempDir())
 	env := []string{"PATH=/usr/bin", "TMUX=/tmp/tmux-1000/default,1,0", "TMUX_PANE=%3"}
 	req, err := composeDownJobRequest(cfg, ComposeDownJobOptions{
 		WorkDir: workDir,
@@ -221,8 +223,7 @@ func TestComposeDownJobRequest(t *testing.T) {
 	t.Run("resolves a relative work dir against the current directory", func(t *testing.T) {
 		req, err := composeDownJobRequest(cfg, ComposeDownJobOptions{WorkDir: "project"})
 		assert.NilError(t, err)
-		want, err := filepath.Abs("project")
-		assert.NilError(t, err)
+		want := realpath.Resolve("project")
 		assert.Equal(t, req.Dir, want)
 		assert.Equal(t, req.Labels[compose.LabelJobWorkdir], want)
 	})
@@ -511,7 +512,7 @@ func TestLaunchComposeDownJobPerWorkdir(t *testing.T) {
 	defer svc.Close()
 
 	var starts startRecorder
-	dirs := []string{t.TempDir(), t.TempDir()}
+	dirs := []string{realpath.Resolve(t.TempDir()), realpath.Resolve(t.TempDir())}
 	jobs := make([]ComposeDownJob, len(dirs))
 	for i, dir := range dirs {
 		req := downJobTestRequest(t, svc, dir, "tools")

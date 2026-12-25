@@ -21,6 +21,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/core"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 )
 
 // launcherZone is which of the three zones has the keyboard (D28 as amended).
@@ -461,18 +462,14 @@ func (m Model) onResolved(msg launcherResolvedMsg) Model {
 	return m.clampLeft()
 }
 
-// typedDir is the directory the input names, in the canonical form the listing
-// and the history table share (see core.LaunchTarget). It reports false for a
+// typedDir is the directory the input names, as the real path the listing and
+// the history table share (see core.LaunchTarget). It reports false for a
 // query that is not a path at all.
 func (m Model) typedDir() (string, bool) {
 	if !pathShaped(m.filter) {
 		return "", false
 	}
-	abs, err := filepath.Abs(expandHome(m.filter, m.home))
-	if err != nil {
-		return "", false
-	}
-	return abs, true
+	return realpath.Resolve(expandHome(m.filter, m.home)), true
 }
 
 func (m Model) knownDir(dir string) bool {
@@ -858,7 +855,7 @@ func (m Model) matched() []int {
 }
 
 // pathNeedle is what the path field is matched against. A path being typed is
-// canonicalized by typedDir, the very form the row it resolves to holds its
+// resolved by typedDir, the very form the row it resolves to holds its
 // directory in: left as ./x or with the separator tab completed onto it, the
 // query would miss the row the same keystrokes just produced. A query that is
 // not a path keeps the user's spelling — it is a fuzzy search, not a location.

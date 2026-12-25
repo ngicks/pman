@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 )
 
@@ -129,9 +131,9 @@ func (r *composeMuxDownRecorder) down(_ context.Context, opts compose.MuxDownOpt
 // dashboard was and read as having done nothing.
 func TestMuxDownRemovesTheWindowsPmanOpened(t *testing.T) {
 	outsideMux(t)
-	conf := t.TempDir()
+	conf := realpath.Resolve(t.TempDir())
 	t.Setenv("PMAN_CONF", filepath.Join(conf, "config.json"))
-	dir := t.TempDir()
+	dir := realpath.Resolve(t.TempDir())
 	path := filepath.Join(dir, "cmd-compose.yaml")
 	if err := os.WriteFile(path, []byte(muxComposeYAML), 0o644); err != nil {
 		t.Fatal(err)

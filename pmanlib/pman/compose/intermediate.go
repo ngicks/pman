@@ -22,7 +22,7 @@ import (
 const (
 	// LabelHooksProject is the compose project the owning replica belongs to.
 	LabelHooksProject = "pman.compose.hooks.project"
-	// LabelHooksWorkdir is the canonical work directory of that project.
+	// LabelHooksWorkdir is the real work directory of that project.
 	LabelHooksWorkdir = "pman.compose.hooks.workdir"
 	// LabelResourceCommand is the compose command name of the owning replica.
 	LabelResourceCommand = "pman.compose.resource.command"

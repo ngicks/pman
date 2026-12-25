@@ -16,6 +16,7 @@ import (
 	"github.com/ngicks/pman/pmancli/internal/gitinfo"
 	"github.com/ngicks/pman/pmancli/internal/templateutil"
 	"github.com/ngicks/pman/pmancli/pman/tui"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman"
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 	"github.com/ngicks/pman/pmanlib/pman/mux"
@@ -35,12 +36,10 @@ const launchGitProbes = 8
 // in is the one the user selects rather than the one the launcher was summoned
 // from (see (*launchAccumulator).offer).
 //
-// The grouping key is the canonical work directory compose itself computes
-// (filepath.Clean(filepath.Abs(p)), no symlink resolution) — the same string the
-// history table stores and the same one mux stamps its windows with, so a
-// project's running window is recognized and a symlinked directory is one
-// location rather than two. It is deliberately not tui.ProjectInfo.Workdir,
-// which is symlink-resolved for cwd comparison.
+// The grouping key is the real path of the work directory — the string the
+// history table stores and the one mux hashes into its window stamps, so a
+// project's running window is recognized and a directory reached through a
+// symlink is one location rather than two.
 func (b *serviceBackend) ListLaunchTargets(ctx context.Context) ([]tui.LaunchLocation, error) {
 	acc := &launchAccumulator{}
 
@@ -63,7 +62,7 @@ func (b *serviceBackend) ListLaunchTargets(ctx context.Context) ([]tui.LaunchLoc
 	resolver := &composeResolver{}
 	// Never-run named defs and the project sitting in the working directory: the
 	// same two sources the Compose tab merges in, resolved here so their location
-	// is the canonical work directory rather than an empty one. Only the defs
+	// is the real work directory rather than an empty one. Only the defs
 	// that name a directory have one; the rest are offered at all of them.
 	pinned, floating := namedConfigProjects(resolver)
 	for _, p := range pinned {
@@ -99,7 +98,8 @@ func (b *serviceBackend) ResolveLaunchDir(
 	}
 	resolver := &composeResolver{}
 	_, floating := namedConfigProjects(resolver)
-	return resolveLaunchDir(ctx, dir, history, floating, resolver, b.runningIdentities(ctx))
+	return resolveLaunchDir(
+		ctx, dir, history, floating, resolver, b.runningIdentities(ctx)), nil
 }
 
 // resolveLaunchDir is the listing's per-directory build fed only what belongs to
@@ -114,12 +114,8 @@ func resolveLaunchDir(
 	floating []launchProj,
 	resolver *composeResolver,
 	running map[string]bool,
-) (tui.LaunchLocation, error) {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return tui.LaunchLocation{}, fmt.Errorf("launcher: resolve %s: %w", dir, err)
-	}
-	dir = abs
+) tui.LaunchLocation {
+	dir = realpath.Resolve(dir)
 
 	acc := &launchAccumulator{}
 	// dir is a location before anything is found at it: a directory nothing was
@@ -142,7 +138,7 @@ func resolveLaunchDir(
 
 	locs := acc.locations(resolver, running)
 	fillGitInfo(ctx, locs)
-	return locs[0], nil
+	return locs[0]
 }
 
 // pinnedConfigProject is a named project from the compose config dir whose spec

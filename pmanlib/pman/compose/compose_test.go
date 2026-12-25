@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"gotest.tools/v3/assert"
 	"gotest.tools/v3/assert/cmp"
 
@@ -162,7 +164,7 @@ func TestWorkDirDefaultIsCWD(t *testing.T) {
 
 	spec, err := normalizeFromFile(t, testdataPath("basic.yaml"), compose.NormalizeOpts{})
 	assert.NilError(t, err)
-	assert.Equal(t, spec.WorkDir, filepath.Clean(cwd))
+	assert.Equal(t, spec.WorkDir, realpath.Resolve(cwd))
 	// Falling back to the working directory is not a declaration: a caller has to
 	// be able to tell a project that belongs to a directory from one that merely
 	// loaded in whichever directory the process stood in.
@@ -180,7 +182,7 @@ func TestWorkDirDeclaredJudgedAfterInterpolation(t *testing.T) {
 		WorkDir: "${PMAN_TEST_WORKDIR_THAT_IS_NEVER_SET}",
 	})
 	assert.NilError(t, err)
-	assert.Equal(t, spec.WorkDir, filepath.Clean(cwd))
+	assert.Equal(t, spec.WorkDir, realpath.Resolve(cwd))
 	assert.Equal(t, spec.WorkDirDeclared, false)
 }
 
@@ -939,7 +941,7 @@ commands:
 // ---- orphan detection -------------------------------------------------------
 
 func TestOrphanDetection(t *testing.T) {
-	dir := t.TempDir()
+	dir := realpath.Resolve(t.TempDir())
 	yamlContent := `
 name: myproject
 commands:
@@ -1008,7 +1010,7 @@ commands:
 }
 
 func TestReconciliationPlan_Unchanged(t *testing.T) {
-	dir := t.TempDir()
+	dir := realpath.Resolve(t.TempDir())
 	yamlContent := `
 name: myproject
 commands:
@@ -1050,7 +1052,7 @@ commands:
 }
 
 func TestReconciliationPlan_Recreate(t *testing.T) {
-	dir := t.TempDir()
+	dir := realpath.Resolve(t.TempDir())
 	yamlContent := `
 name: myproject
 commands:
@@ -1120,7 +1122,7 @@ commands:
 }
 
 func TestReconciliationPlan_ScaleDownYieldsExcess(t *testing.T) {
-	dir := t.TempDir()
+	dir := realpath.Resolve(t.TempDir())
 	yamlContent := `
 name: myproject
 commands:
@@ -1255,7 +1257,7 @@ func TestLoadOrProjectExplicitFileErrorDoesNotFallBack(t *testing.T) {
 }
 
 func TestLoadOrProjectByCwdWithoutFileOrProjectName(t *testing.T) {
-	t.Chdir(t.TempDir())
+	t.Chdir(realpath.Resolve(t.TempDir()))
 	cwd, err := os.Getwd()
 	assert.NilError(t, err)
 
@@ -1265,5 +1267,5 @@ func TestLoadOrProjectByCwdWithoutFileOrProjectName(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Assert(t, sel.Spec == nil)
 	assert.Equal(t, sel.Project, "")
-	assert.Equal(t, sel.WorkDir, filepath.Clean(cwd))
+	assert.Equal(t, sel.WorkDir, realpath.Resolve(cwd))
 }

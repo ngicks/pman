@@ -15,6 +15,7 @@ import (
 
 	"github.com/ngicks/pman/pmancli/internal/libver"
 	"github.com/ngicks/pman/pmancli/pman/tui"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman"
 )
 
@@ -228,9 +229,9 @@ func LaunchTUIPopup(
 	}
 	cwd, _ := os.Getwd()
 	return RunTUIPopup(ctx, PopupConfig{
-		Child:          tuiChildArgs(tabToken(initialTab), workDir),
+		Child:          tuiChildArgs(tabToken(initialTab), realpath.Resolve(workDir)),
 		Driver:         driverValue,
-		Cwd:            cwd,
+		Cwd:            realpath.Resolve(cwd),
 		Executable:     exe,
 		DataDir:        pmanCfg.DataDir,
 		RuntimeDir:     pmanCfg.RuntimeDir,

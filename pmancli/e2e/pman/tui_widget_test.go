@@ -79,8 +79,6 @@ func TestTUIWidget_SwitcherSelectionLandsInProjectWindow(t *testing.T) {
 
 	// The window is the project's own: stamped with the identity the listing
 	// carried, which is what makes the next selection a find rather than a build.
-	// Which spelling of the work directory the stamp is hashed from is not what
-	// this pins — TestMergeProjectInfosStampsIdentity does that.
 	want := compose.ProjectSelection{WorkDir: wd, Project: project}.ProjectIdentity()
 	if got := waitForTmuxWindowOption(
 		t, tmuxTmpdir, window, "@pman_window", want, 10*time.Second,
@@ -262,8 +260,7 @@ func TestTUIWidget_LauncherRendersAndQuits(t *testing.T) {
 // TestTUIWidget_LauncherMarksRunningProject is the check a fake cannot make: a
 // project brought up with its mux dashboard must read as running in the
 // launcher, which only happens when the identity derived from its history row
-// is byte-for-byte the one mux stamped on the window. The work directory form
-// (canonical, not symlink-resolved) is the whole point.
+// is byte-for-byte the one mux stamped on the window.
 func TestTUIWidget_LauncherMarksRunningProject(t *testing.T) {
 	requireTmux(t)
 	ctx := testContext(t)

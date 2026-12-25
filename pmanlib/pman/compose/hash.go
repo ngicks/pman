@@ -12,10 +12,11 @@ import (
 	"time"
 )
 
-// workdirHash returns the first 12 hex characters of sha256(canonicalWorkDir).
-// Canonicalization is filepath.Clean(filepath.Abs(p)) — no symlink resolution.
-func workdirHash(canonicalWorkDir string) string {
-	sum := sha256.Sum256([]byte(canonicalWorkDir))
+// workdirHash returns the first 12 hex characters of sha256(realWorkDir).
+// realWorkDir is in the form of [realpath.Resolve], so one directory has one
+// hash whichever symlink it is reached through.
+func workdirHash(realWorkDir string) string {
+	sum := sha256.Sum256([]byte(realWorkDir))
 	return hex.EncodeToString(sum[:])[:12]
 }
 
@@ -48,7 +49,7 @@ func GenerateName(wdHash, project, command string) string {
 // down. Standalone mux uses a different default (the window name); only compose
 // passes this value explicitly.
 //
-// wdHash must be the value returned by workdirHash for the project's canonical
+// wdHash must be the value returned by workdirHash for the project's real
 // working directory; project is the resolved project name. Both match the
 // inputs to [GenerateName], so the identity is always a strict prefix of any
 // generated command name for this project. An empty project name is a name like

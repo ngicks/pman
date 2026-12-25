@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 	"github.com/ngicks/pman/pmanlib/pman/mux"
 )
@@ -70,9 +72,9 @@ func TestServiceScaleInfosProjectsEveryCommand(t *testing.T) {
 // some window whose project would otherwise win.
 func TestResolveManagerSelectionPrefersTheExplicitTarget(t *testing.T) {
 	outsideMux(t)
-	t.Setenv("PMAN_CONF", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("PMAN_CONF", filepath.Join(realpath.Resolve(t.TempDir()), "config.json"))
 
-	here := t.TempDir()
+	here := realpath.Resolve(t.TempDir())
 	if err := os.WriteFile(
 		filepath.Join(here, "cmd-compose.yaml"),
 		[]byte(strings.Replace(muxComposeYAML, "name: tools", "name: here", 1)),
@@ -84,7 +86,7 @@ func TestResolveManagerSelectionPrefersTheExplicitTarget(t *testing.T) {
 	// invocation passes: --project-name is `pman compose -p`, so it overrides
 	// the file's name: rather than merely repeating it, and a resolution that
 	// dropped the flag would answer with "onfile" here.
-	elsewhere := t.TempDir()
+	elsewhere := realpath.Resolve(t.TempDir())
 	target := filepath.Join(elsewhere, "cmd-compose.yaml")
 	if err := os.WriteFile(
 		target,

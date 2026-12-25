@@ -9,6 +9,7 @@ import (
 
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/pmancli/pman/tui"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 )
 
@@ -43,7 +44,6 @@ func appendCwdProject(infos []tui.ProjectInfo, workDir string) []tui.ProjectInfo
 		return infos
 	}
 	path := sel.Spec.ComposeFile
-	workdir := normalizePath(sel.WorkDir)
 	for i := range infos {
 		if infos[i].Name != sel.Project {
 			continue
@@ -52,7 +52,7 @@ func appendCwdProject(infos []tui.ProjectInfo, workDir string) []tui.ProjectInfo
 			infos[i].Path = path
 		}
 		if infos[i].Workdir == "" {
-			infos[i].Workdir = workdir
+			infos[i].Workdir = sel.WorkDir
 		}
 		if infos[i].Identity == "" {
 			infos[i].Identity = projectIdentity(sel.WorkDir, sel.Project)
@@ -62,7 +62,7 @@ func appendCwdProject(infos []tui.ProjectInfo, workDir string) []tui.ProjectInfo
 	return append(infos, tui.ProjectInfo{
 		Name:     sel.Project,
 		Path:     path,
-		Workdir:  workdir,
+		Workdir:  sel.WorkDir,
 		Identity: projectIdentity(sel.WorkDir, sel.Project),
 		Modified: modifiedLabel(path),
 	})
@@ -71,11 +71,9 @@ func appendCwdProject(infos []tui.ProjectInfo, workDir string) []tui.ProjectInfo
 // projectIdentity is the multiplexer ownership stamp of a project's window, the
 // string the switcher hands back in [tui.SwitchTarget] for
 // [serviceBackend.SwitchToProject] to find that window by — or to stamp on the
-// one it creates. workDir is the work directory as compose itself computes it —
-// cleaned and absolute, but NOT symlink-resolved: the hash mux stamped is over
-// that form, while tui.ProjectInfo.Workdir is resolved for cwd comparison and
-// would hash into a window that does not exist. A project with no directory to
-// hash gets no identity rather than one that would match some other project's
+// one it creates. workDir is a real path, as in tui.ProjectInfo.Workdir. A
+// project with no directory to hash gets no identity rather than one that would match some other
+// project's
 // window; an unnamed project still gets one, hashed from the work directory
 // alone, matching what mux stamps on its window.
 func projectIdentity(workDir, project string) string {
@@ -108,11 +106,12 @@ func mergeProjectInfos(summaries []compose.ProjectSummary, named []string) []tui
 	var out []tui.ProjectInfo
 	for _, s := range summaries {
 		seen[s.Project] = true
+		workDir := realpath.Resolve(s.WorkDir)
 		out = append(out, tui.ProjectInfo{
 			Name:     s.Project,
 			Path:     s.ComposeFile,
-			Workdir:  normalizePath(s.WorkDir),
-			Identity: projectIdentity(s.WorkDir, s.Project),
+			Workdir:  workDir,
+			Identity: projectIdentity(workDir, s.Project),
 			Commands: s.Commands,
 			Running:  s.Running,
 			Exited:   s.Exited,

@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/coretest"
 
 	tea "charm.land/bubbletea/v2"
@@ -1173,7 +1175,7 @@ func TestLauncherToggleAndCompletion(t *testing.T) {
 	// separator: only a path being typed is one the filesystem has a say in. The
 	// row's directory is on disk, so the separator is exactly what the completion
 	// would append were the input's shape not what decides it.
-	dir := filepath.Join(t.TempDir(), "webapp")
+	dir := filepath.Join(realpath.Resolve(t.TempDir()), "webapp")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir webapp: %v", err)
 	}
@@ -1193,7 +1195,7 @@ func TestLauncherToggleAndCompletion(t *testing.T) {
 // actually are: a path being typed completes over the directories under it, not
 // only over the locations the listing happens to know.
 func TestLauncherCompletesPathsOnDisk(t *testing.T) {
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	for _, d := range []string{"proj-alpha/inner", "proj-beta", ".hidden"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", d, err)
@@ -1263,7 +1265,7 @@ func TestLauncherCompletionStaysValidUTF8(t *testing.T) {
 		t.Errorf("commonPrefix over multibyte siblings = %q, want %q", got, "/x/日")
 	}
 
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	for _, d := range []string{"日本", "日月"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", d, err)
@@ -1280,7 +1282,7 @@ func TestLauncherCompletionStaysValidUTF8(t *testing.T) {
 // abbreviated, so they get typed that way, and a completion must not expand the
 // query under the cursor.
 func TestLauncherKeepsTheHomeSpelling(t *testing.T) {
-	home := t.TempDir()
+	home := realpath.Resolve(t.TempDir())
 	if err := os.MkdirAll(filepath.Join(home, "sandbox", "deep"), 0o755); err != nil {
 		t.Fatalf("mkdir sandbox/deep: %v", err)
 	}
@@ -1305,7 +1307,7 @@ var kShiftTab = tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 // menuDirs makes a fresh root holding the siblings tab cannot choose between.
 func menuDirs(t *testing.T, names ...string) string {
 	t.Helper()
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	for _, n := range names {
 		if err := os.MkdirAll(filepath.Join(root, n), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", n, err)
@@ -1356,7 +1358,7 @@ func seedLauncherAt(
 // by last component, capped to a few rows with a count of the rest — and the
 // rows come out of the panes' budget rather than off the bottom (D27).
 func TestLauncherCompletionMenuLists(t *testing.T) {
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	for i := range 14 {
 		if err := os.MkdirAll(filepath.Join(root, fmt.Sprintf("proj-%02d", i)), 0o755); err != nil {
 			t.Fatalf("mkdir proj-%02d: %v", i, err)
@@ -1433,7 +1435,7 @@ func TestLauncherCompletionMenuLists(t *testing.T) {
 // back, both wrap — and every insertion keeps the home spelling and the
 // trailing separator the next tab needs (D42's write-back rule).
 func TestLauncherCompletionMenuCycles(t *testing.T) {
-	home := t.TempDir()
+	home := realpath.Resolve(t.TempDir())
 	for _, d := range []string{"alpha", "beta", "gamma"} {
 		if err := os.MkdirAll(filepath.Join(home, "sandbox", d), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", d, err)
@@ -1728,7 +1730,7 @@ func TestLauncherClicksUnderTheCompletionMenu(t *testing.T) {
 // the backend once the typing settles — and a reply the input has moved past is
 // dropped rather than shown against a query that no longer names it.
 func TestLauncherResolvesATypedDirectory(t *testing.T) {
-	dir := t.TempDir()
+	dir := realpath.Resolve(t.TempDir())
 	m, fb := seedLauncher(t, 100, 20)
 	fb.ResolveDirLoc = core.LaunchLocation{
 		Dir: dir, RepoName: "scratch", Branch: "main",
@@ -1788,11 +1790,11 @@ func TestLauncherResolvesATypedDirectory(t *testing.T) {
 
 // TestLauncherResolvesACompletedPath is the trailing-separator regression: tab
 // completing onto a directory leaves the separator in the query, while the row
-// the backend resolves holds its directory canonically (core.LaunchTarget). The
+// the backend resolves holds its directory as a real path (core.LaunchTarget). The
 // two have to meet, or the pane reads "no location matches" for the very path
 // tab just completed.
 func TestLauncherResolvesACompletedPath(t *testing.T) {
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	if err := os.MkdirAll(filepath.Join(root, "scratch"), 0o755); err != nil {
 		t.Fatalf("mkdir scratch: %v", err)
 	}
@@ -1822,20 +1824,15 @@ func TestLauncherResolvesACompletedPath(t *testing.T) {
 // TestLauncherResolvesARelativePath is the same regression a spelling further
 // out: ./x is a path the input keeps relative while the row it resolves to holds
 // its directory absolutely, so the query has to be read the way the resolve
-// canonicalized it or the pane goes empty on the very path tab just completed.
+// resolved it or the pane goes empty on the very path tab just completed.
 func TestLauncherResolvesARelativePath(t *testing.T) {
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	if err := os.MkdirAll(filepath.Join(root, "scratch"), 0o755); err != nil {
 		t.Fatalf("mkdir scratch: %v", err)
 	}
 	t.Chdir(root)
-	// Getwd rather than root: a temp dir can sit behind a symlink, and it is what
-	// filepath.Abs resolves the relative query against.
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("getwd: %v", err)
-	}
-	dir := filepath.Join(cwd, "scratch")
+	// A temp dir can sit behind a symlink, and a listed row never does.
+	dir := filepath.Join(realpath.Resolve(root), "scratch")
 
 	m, fb := seedLauncher(t, 100, 20)
 	fb.ResolveDirLoc = core.LaunchLocation{Dir: dir, RepoName: "scratch", Branch: "main"}
@@ -1859,6 +1856,27 @@ func TestLauncherResolvesARelativePath(t *testing.T) {
 	rows, _ := m.leftPane(50, m.matched())
 	if len(rows) == 0 || !strings.Contains(rows[0], "scratch") {
 		t.Errorf("the resolved row should be on screen, got %q", rows)
+	}
+}
+
+// A path typed through a symlink reaches the row listed at the real path, also
+// while its last element is incomplete.
+func TestLauncherMatchesAPathTypedThroughASymlink(t *testing.T) {
+	root := realpath.Resolve(t.TempDir())
+	dir := filepath.Join(root, "real", "scratch")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir scratch: %v", err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(filepath.Join(root, "real"), link); err != nil {
+		t.Skipf("symlinks unavailable here: %v", err)
+	}
+	m := Model{locs: newLauncherLocations([]core.LaunchLocation{{Dir: dir}})}
+	for _, query := range []string{"/scr", "/scratch", "/scratch/"} {
+		m.filter = link + query
+		if got := m.matched(); !slices.Equal(got, []int{0}) {
+			t.Errorf("query %q matched %v, want the row at %s", m.filter, got, dir)
+		}
 	}
 }
 

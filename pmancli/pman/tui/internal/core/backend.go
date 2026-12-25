@@ -220,7 +220,7 @@ type Backend interface {
 	ListCommands(ctx context.Context) ([]CommandInfo, error)
 	// ListProjects returns compose project summaries for the Compose tab.
 	ListProjects(ctx context.Context) ([]ProjectInfo, error)
-	// Cwd returns the normalized current working directory used for
+	// Cwd returns the current working directory as a real path, used for
 	// active-project detection. It returns "" when the working directory
 	// cannot be determined.
 	Cwd() string

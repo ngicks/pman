@@ -27,6 +27,13 @@ lifecycle operations can reconstruct dependency order without loading the file.
 - `-p, --project-name NAME`: override top-level `name:`.
 - `-w, --workdir DIR`: override the effective work directory.
 
+The effective workdir is a real path: pman resolves every symlink in it. A
+project directory that is reached through a symlink is the same project as the
+directory the symlink points to. pman resolves the directory of the compose file
+the same way. It does not follow a compose file that is itself a symlink. For a
+directory that no longer exists, pman resolves the part of the path that still
+exists.
+
 A different compose file cannot silently take ownership of the same
 `(workdir, project)` pair. Use a different project name to resolve a collision.
 

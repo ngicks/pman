@@ -15,6 +15,7 @@ import (
 
 	"github.com/ngicks/pman/common/logdriver"
 	"github.com/ngicks/pman/pmancli/pman/tui"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman"
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 	"github.com/ngicks/pman/pmanlib/pman/store"
@@ -107,7 +108,7 @@ func commandInfos(entries []store.CommandEntry) []tui.CommandInfo {
 			ID:          e.ID,
 			Name:        name,
 			Project:     project,
-			Workdir:     normalizePath(workdir),
+			Workdir:     realpath.Resolve(workdir),
 			State:       e.State,
 			ExitCode:    e.ExitCode,
 			LogDriver:   driver,
