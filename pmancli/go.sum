@@ -70,10 +70,10 @@ github.com/ngicks/go-iterator-helper v0.0.23 h1:XtiWqVD9grfbs7yCuGEX5f5gC3Oud/0p
 github.com/ngicks/go-iterator-helper v0.0.23/go.mod h1:g++KxWVGEkOnIhXVvpNNOdn7ON57aOpfu80ccBvPVHI=
 github.com/ngicks/option v0.0.5 h1:uOGEJjePFZA6Q3DBdXfjEbI/cPlqkn8/yrXbeudZ+d4=
 github.com/ngicks/option v0.0.5/go.mod h1:lcx5EV1gvJjLPgHdDeY2MKyWOvw8UpwJyaL+dC0kn2Q=
-github.com/ngicks/pman/common v0.2.1 h1:SjKNHY7AvM8swefedN7M1DXZXBqCR7CrqEv/3IsfO7w=
-github.com/ngicks/pman/common v0.2.1/go.mod h1:8VHlaDXTyfnA9pDDYm6/x3ypVBeH8YAuGQcj72uE+mU=
-github.com/ngicks/pman/pmanlib v0.2.1 h1:+n+wVJairzZ4kTXqyXyBbu8BZJ+mVTgAyRYvcOl1uJ8=
-github.com/ngicks/pman/pmanlib v0.2.1/go.mod h1:FUjL5vc13dgLDmFjYhO5HYihKeDe88EJQMiN6T/Zxnc=
+github.com/ngicks/pman/common v0.2.2 h1:MWiqFKZ3aW2CszMUlc3cyUSOQn/eVMqQiNq09EgMIEY=
+github.com/ngicks/pman/common v0.2.2/go.mod h1:8VHlaDXTyfnA9pDDYm6/x3ypVBeH8YAuGQcj72uE+mU=
+github.com/ngicks/pman/pmanlib v0.2.2 h1:Zcl4AXhgIGHFsbDQA+4nnJsw2NUDVYwCFRRg7u4/NrI=
+github.com/ngicks/pman/pmanlib v0.2.2/go.mod h1:2YFaLBewWDuGJ8uballO60W5TjYcHj4OG4npW2Q55a4=
 github.com/philhofer/fwd v1.1.2 h1:bnDivRJ1EWPjUIRXV5KfORO897HTbpFAQddBdE8t7Gw=
 github.com/philhofer/fwd v1.1.2/go.mod h1:qkPdfjR2SIEbspLqpe1tO4n5yICnr2DY7mqEx2tUTP0=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
