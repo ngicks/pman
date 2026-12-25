@@ -10,7 +10,7 @@ require (
 	github.com/creack/pty v1.1.24
 	github.com/ngicks/go-common/contextkey v0.2.0
 	github.com/ngicks/go-iterator-helper v0.0.23
-	github.com/ngicks/pman/common v0.2.1
+	github.com/ngicks/pman/common v0.2.2
 	go.yaml.in/yaml/v4 v4.0.0-rc.4
 	golang.org/x/mod v0.34.0
 	golang.org/x/sync v0.20.0
