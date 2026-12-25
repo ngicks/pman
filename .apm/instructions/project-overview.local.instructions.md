@@ -15,7 +15,7 @@ A **daemonless** shell-command supervisor in Go. Self-description from `root.go`
 _"podman without pods, the tmux without terminals."_ It starts blocking commands in the
 background, persists their config/state, and lets you control them over CLI and a TUI.
 
-- Four Go modules, no root `go.mod`, Go `1.27.0`. Dependencies point one way:
+- Five Go modules, no root `go.mod`, Go `1.27.0`. Dependencies point one way:
   `pmancli` → `pmanlib` → `common`, `pmancli` → `common`, and `pmon` → `common`.
   - `common/` = `github.com/ngicks/pman/common`, what pman and the monitor share: the
     model, the config, the log driver, the event log, the Cap'n Proto wire schema, the attach
@@ -30,13 +30,16 @@ background, persists their config/state, and lets you control them over CLI and 
   - `pmon/` = `github.com/ngicks/pman/pmon`, the `pmon` monitor binary: pflag parsing
     in `cmd/pmon`, the run in package `pmon/pmon`, the monitor in `pmon/monitor`. It imports
     `common` and third-party packages only; the import ban test (see Build) enforces it.
+  - `libghostty-vt-go/` = `github.com/ngicks/pman/libghostty-vt-go`, libghostty-vt translated
+    from WebAssembly to Go behind a small wrapper. It imports no other module, and no other
+    module imports it yet.
   - `pmanlib`, `pmancli` and `pmon` require `common` by pseudo-version. No `go.mod`
     carries a `replace` directive; `TestGoModIsInstallable` in the e2e suite enforces it for
     `pmancli` and `pmanlib`.
   - The uncommitted `go.work` (created by `just work`) joins every module for local work.
 - Two binaries: `pmancli/cmd/pman` → `bin/pman` and `pmon/cmd/pmon` →
   `bin/pmon` (`/bin` is gitignored).
-- Version constants: `<module>/internal/libver/libver.go` in each of the four modules
+- Version constants: `<module>/internal/libver/libver.go` in each of the five modules
   (currently `v0.1.3-devel`). `common.Version()` (`common/version.go`) exposes common's
   version and `pman.Version()` (`pmanlib/pman/version.go`) the library's to other
   modules. `kama ver` of the external kamacli module (pinned in the `justfile`) is
@@ -604,7 +607,7 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
 
 ## Build / test / lint / codegen
 
-- Tasks: the root `justfile` loops over `common pmanlib pmancli pmon`. Run `just work` once per
+- Tasks: the root `justfile` loops over `common pmanlib pmancli pmon libghostty-vt-go`. Run `just work` once per
   checkout; then `just build` (every module + `bin/pman` + `bin/pmon`), `just test`, `just e2e`, `just fmt`,
   `just lint`, `just vet`, `just check`, `just generate`, `just tidy`.
 - `go` commands run inside a module directory, never at the root (there is no root `go.mod`).
@@ -632,6 +635,10 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
   One root `.golangci.yaml` serves every module; run `golangci-lint` inside each module. The hk
   pre-commit hook (`hk.pkl` + `.hk/*.pkl`) formats, lints and vets the modules holding staged
   files; nothing runs the linters after each edit, so run them by hand.
+- libghostty-vt regen: `just generate-libghostty-vt` runs
+  `libghostty-vt-go/internal/cmd/genvtwasm`, a thin main over `internal/genvtwasm`. It builds the
+  pinned release with zig from the pinned nixpkgs and translates it with wasm2go into
+  `libghostty-vt-go/internal/vtwasm`. The build needs about 300 MB in `$TMPDIR` or `-work-dir`. `just generate` does not run it.
 - Wire regen: `go generate ./wire` in `common` runs the capnp schema compiler through
   `nix shell nixpkgs#capnproto` (so it needs `nix`) with `capnpc-go`, the tool pinned in
   `common/go.mod`.
