@@ -75,13 +75,15 @@ type hookDispatcher struct {
 	dropped atomic.Uint64
 }
 
-func newHookDispatcher(logger *slog.Logger) *hookDispatcher {
+func newHookDispatcher(logger *slog.Logger, children *childRegistry) *hookDispatcher {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	return &hookDispatcher{
 		logger: logger,
-		execFn: execHook,
+		execFn: func(ctx context.Context, argv []string, dir string, env []string) error {
+			return execHook(ctx, children, argv, dir, env)
+		},
 		events: make(chan hookInvocation, hookQueueDepth),
 	}
 }
@@ -202,11 +204,20 @@ func (d *hookDispatcher) runHook(ctx context.Context, inv hookInvocation) {
 // process group and the same cancellation contract as a supervised command, so
 // a hook that spawned children takes them down with it on shutdown. It stays
 // in the monitor's session, unlike the supervised command.
-func execHook(ctx context.Context, argv []string, dir string, env []string) error {
+func execHook(
+	ctx context.Context,
+	children *childRegistry,
+	argv []string,
+	dir string,
+	env []string,
+) error {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Env = env
 	prepHookAttrs(cmd)
 	cmd.WaitDelay = hookWaitDelay
-	return cmd.Run()
+	if err := children.start(cmd, cmd.Start); err != nil {
+		return err
+	}
+	return children.wait(cmd)
 }

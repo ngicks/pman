@@ -234,17 +234,17 @@ func TestParseProcIDs(t *testing.T) {
 		{
 			name: "plain comm",
 			stat: "4242 (sleep) S 100 4200 4100 0 -1 4194560 104 0 0 0\n",
-			want: procIDs{ppid: 100, pgrp: 4200, session: 4100},
+			want: procIDs{state: "S", ppid: 100, pgrp: 4200, session: 4100},
 		},
 		{
 			name: "comm with spaces and parentheses",
 			stat: "4242 (a (b) c) d)) S 100 4200 4100 0 -1 4194560 104 0 0 0\n",
-			want: procIDs{ppid: 100, pgrp: 4200, session: 4100},
+			want: procIDs{state: "S", ppid: 100, pgrp: 4200, session: 4100},
 		},
 		{
 			name: "comm that looks like the fields",
 			stat: "4242 (x) S 1 2 3) R 100 4200 4100 0 -1\n",
-			want: procIDs{ppid: 100, pgrp: 4200, session: 4100},
+			want: procIDs{state: "R", ppid: 100, pgrp: 4200, session: 4100},
 		},
 		{
 			name: "no end of comm",

@@ -147,6 +147,14 @@ Two process roles per command:
   `CommandState.ForceKilled` (reset on the next start). `StopResult.ForceKilled` feeds the
   `pman stop` stderr line; compose `stopped` progress records carry `forceKilled` (stop, down,
   recreate; restart and scale-down emit no `stopped` record); the TUI marks the row.
+- Adopted children (`monitor/children.go`, `monitor/adopted_linux.go`): the monitor is a subreaper
+  (Linux), so every descendant whose parent exited becomes its child. A reaper driven by SIGCHLD
+  waits on each adopted zombie, in any session, from before the first run until the streams have
+  finished at shutdown. It signals nothing. `childRegistry` holds the pids the monitor started, because
+  a foreign wait on one makes its `cmd.Wait` fail: start and wait on a process of the monitor through
+  `childRegistry.start` / `childRegistry.wait`, never through `cmd.Start` / `cmd.Run` directly. The
+  exit command is the exception; it starts after the reaper stopped. The run-end sweep claims the
+  command's session from the reaper, because it signals by pid.
 - Run end: the monitor is a subreaper (Linux). When the child exits, it handles what the run left
   in the command's session before the state flips. A process that made a session of its own (a
   detached daemon such as a shared multiplexer server) is always left alone.
@@ -481,6 +489,7 @@ pmon/                        module github.com/ngicks/pman/pmon
                              = attach socket; daemonize_posix.go = double-fork;
                              exit_command_posix.go; broadcaster.go ringbuffer.go hooks.go;
                              stop_command.go = stop sequence; orphans*.go = run-end sweep;
+                             children.go adopted_*.go = reaper of adopted children;
                              drivers.go registers k8sfile
   internal/libver            pmon's version constant, rewritten by the release tool
 doc/man/                     man pages, written as markdown

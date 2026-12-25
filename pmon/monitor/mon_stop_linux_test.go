@@ -343,7 +343,7 @@ func TestMonitorShutdownDuringStopFallsBackToSweep(t *testing.T) {
 	stat, found := procStatOf(t, survivor)
 	assert.Assert(t, found && stat.state != "Z", "the leftover was gone before the run end")
 
-	var m Monitor
+	m := Monitor{children: newChildRegistry()}
 	assert.NilError(t, m.StopProcess(syscall.SIGTERM, 0))
 
 	// What the sweep was handed is read inside it: sweepSurvivors cancels the
@@ -385,7 +385,7 @@ func TestMonitorShutdownDuringStopFallsBackToSweep(t *testing.T) {
 // its own, and a monitor shutting down meanwhile adds no terminating sweep on
 // top. The run reports what the kill phase left alive.
 func TestMonitorShutdownAfterStopKillKeepsAwaitCount(t *testing.T) {
-	var m Monitor
+	m := Monitor{children: newChildRegistry()}
 	assert.NilError(t, m.StopProcess(syscall.SIGKILL, 0))
 
 	swept := 0

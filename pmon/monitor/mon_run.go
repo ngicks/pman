@@ -145,14 +145,16 @@ func RunMonitor(
 	// of to init, which is what lets a run enumerate and terminate what it
 	// spawned. Losing this only costs the sweep its reach, so a monitor that
 	// cannot become a subreaper still supervises its command.
-	if err := becomeSubreaper(); err != nil {
-		logger.WarnContext(ctx, "become subreaper", slog.String("error", err.Error()))
+	subreaperErr := becomeSubreaper()
+	if subreaperErr != nil {
+		logger.WarnContext(ctx, "become subreaper", slog.String("error", subreaperErr.Error()))
 	}
 
 	m, err := newMonitor(ctx, id, cfg, logger)
 	if err != nil {
 		return err
 	}
+	m.subreaper = subreaperErr == nil
 	for _, opt := range opts {
 		opt(m)
 	}
@@ -422,7 +424,7 @@ func (m *Monitor) runOnce(ctx context.Context) (int, error) {
 
 	m.setRunning()
 
-	err = cmd.Wait()
+	err = m.children.wait(cmd)
 
 	m.procMu.Lock()
 	m.ptmx, m.stdin, m.cmd = nil, nil, nil
@@ -481,8 +483,8 @@ const sweepHandedOver = -1
 // holding the port, the file or the terminal they were given instead of
 // stacking up across restarts. A process that made a session of its own is left
 // alone: a deliberately detached daemon (a shared multiplexer server the run
-// must never tear down is the motivating case), or a grandchild that broke away
-// and reverts to the same accepted, unreaped cost as on a non-Linux host.
+// must never tear down is the motivating case), or a grandchild that broke away.
+// The adopted-process reaper waits on either once it exits on its own.
 //
 // How it deals with them depends on why the run ended. A run that ended on its
 // own gets the terminating sweep: SIGTERM, a grace, SIGKILL, reap. A run that
@@ -503,6 +505,8 @@ const sweepHandedOver = -1
 // left to that drain, which detaches the reader after a bounded wait instead of
 // waiting on the handle for good.
 func (m *Monitor) sweepSurvivors(ctx context.Context, pgid int) {
+	defer m.children.claimSession(pgid)()
+
 	sweep := m.sweepFn
 	if sweep == nil {
 		sweep = sweepRunSurvivors
@@ -572,7 +576,11 @@ func (m *Monitor) writeTty(
 	cmd *exec.Cmd,
 	gen uint64,
 ) (*os.File, io.WriteCloser, func(), error) {
-	ptmx, err := startTty(cmd)
+	var ptmx *os.File
+	err := m.children.start(cmd, func() (err error) {
+		ptmx, err = startTty(cmd)
+		return err
+	})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("pty start: %w", err)
 	}
@@ -641,7 +649,7 @@ func (m *Monitor) wirePipe(
 	cmd.Stdout = stdoutW
 	cmd.Stderr = stderrW
 
-	startErr := cmd.Start()
+	startErr := m.children.start(cmd, cmd.Start)
 	// The child has descriptors of its own now and exec leaves these two to
 	// whoever made them, so the monitor's copies of the write ends go here: a
 	// read ends only once nobody holds the write end at all, this process

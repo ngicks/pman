@@ -133,6 +133,7 @@ func (m *Monitor) beginStopSequence(
 func (m *Monitor) runStopSequence(ctx context.Context, seq *stopSequence, b stopBegin) {
 	runStopCommand(
 		ctx,
+		m.children,
 		seq.argv,
 		seq.dir,
 		config.WithStopCommandEnv(seq.env, b.mainPID),
@@ -154,6 +155,7 @@ func (m *Monitor) runStopSequence(ctx context.Context, seq *stopSequence, b stop
 // outlives the stop. How it ended is only logged: the stop goes on regardless.
 func runStopCommand(
 	ctx context.Context,
+	children *childRegistry,
 	argv []string,
 	dir string,
 	env []string,
@@ -172,7 +174,7 @@ func runStopCommand(
 	cmd.Cancel = func() error {
 		return signalProcessGroup(cmd.Process.Pid, syscall.SIGKILL)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := children.start(cmd, cmd.Start); err != nil {
 		if ctx.Err() == nil {
 			logger.WarnContext(ctx, "start stop command",
 				slog.String("program", argv[0]),
@@ -181,7 +183,7 @@ func runStopCommand(
 		}
 		return
 	}
-	err := cmd.Wait()
+	err := children.wait(cmd)
 
 	pgid := cmd.Process.Pid
 	_ = signalProcessGroup(pgid, syscall.SIGKILL)
