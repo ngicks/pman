@@ -1,6 +1,6 @@
 # Tasks spanning the Go modules of this repository.
 
-modules := "common pmanlib pmancli pmon"
+modules := "common pmanlib pmancli pmon libghostty-vt-go"
 # The one pin of kama in the repository. kama generates the partial variant
 # of config.Config and lists and bumps the versions of the modules.
 kama := "github.com/ngicks/kama/kamacli/cmd/kama@v0.0.2"
@@ -38,6 +38,13 @@ generate:
     cd common && go generate ./wire
     cd pmanlib && go generate ./pman/...
 
+# Rebuild libghostty-vt as WebAssembly and translate it to Go. The versions
+# are pinned in libghostty-vt-go/internal/genvtwasm. It needs nix and network
+# access and takes minutes, so `generate` does not run it.
+# Relative paths in args start at libghostty-vt-go.
+generate-libghostty-vt *args:
+    cd libghostty-vt-go && go run ./internal/cmd/genvtwasm {{args}}
+
 # Build every module, then the pman binary into bin/pman and its monitor
 # binary into bin/pmon. pman finds pmon on PATH unless
 # pmon_path or $PMAN_PMON_PATH names it.
@@ -73,7 +80,8 @@ check: fmt lint vet test
 #
 # `ver bump` takes the modules to bump. Without one it bumps every updated
 # module and every module depending on one. It works dependencies first:
-# common, then pmanlib and pmon, then pmancli. For each module it requires
+# common, then pmanlib and pmon, then pmancli. libghostty-vt-go depends on no
+# module of this repository. For each module it requires
 # the in-repo dependencies at their versions (`go get` and `go mod tidy`),
 # commits the release, tags it, starts the next development version, and
 # pushes the branch and the tag to origin. --skip-push keeps the run local,

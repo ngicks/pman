@@ -18,12 +18,13 @@ Choose the startup tab with `--tab=commands|compose` (default `commands`). Run t
 
 ## Build
 
-The repository holds four Go modules and no root `go.mod`:
+The repository holds five Go modules and no root `go.mod`:
 
 - `common` holds what pman and the monitor share: the command model, the configuration, the log driver, the event log, the monitor protocol and its client, and the state file format.
 - `pmanlib` is the library: the supervision service, compose, the multiplexer layer, the store and the client side of the monitor.
 - `pmancli` is the `pman` binary: the cobra commands, the CLI presentation and the TUI.
 - `pmon` is the `pmon` binary: the monitor process that supervises one command. It links `common` only, with no SQLite and no pman library.
+- `libghostty-vt-go` is a terminal emulator: [libghostty-vt](https://github.com/ghostty-org/ghostty) translated to Go. No other module uses it yet.
 
 Run tasks with [just](https://just.systems) from the repository root:
 
@@ -43,9 +44,9 @@ just check  # format, lint, vet and test every module
 
 Between releases, `pmanlib`, `pmancli` and `pmon` require `common` by the pseudo-version of a pushed commit, and `pmancli` requires `pmanlib` the same way. No `go.mod` carries a `replace` directive.
 
-Regenerating the Cap'n Proto code of `common/wire` with `just generate` needs `nix`: it runs the `capnp` schema compiler through `nix shell nixpkgs#capnproto`.
+Regenerating the Cap'n Proto code of `common/wire` with `just generate` needs `nix`: it runs the `capnp` schema compiler through `nix shell nixpkgs#capnproto`. Regenerating `libghostty-vt-go` with `just generate-libghostty-vt` needs `nix` too.
 
-`just ver ls` lists the four modules, their versions and their highest tags. It marks a module `updated` when its files differ from those at its highest tag.
+`just ver ls` lists the five modules, their versions and their highest tags. It marks a module `updated` when its files differ from those at its highest tag.
 
 `just ver bump --release` releases every updated module and every module depending on one. It works in this order: `common`, then `pmanlib` and `pmon`, then `pmancli`. For each module it does these steps:
 
