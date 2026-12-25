@@ -2,9 +2,9 @@ package cli
 
 import (
 	"os"
-	"path/filepath"
 
 	"github.com/ngicks/pman/pmancli/pman/tui"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman"
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 )
@@ -17,7 +17,7 @@ type serviceBackend struct {
 	svc     *pman.Service
 	compose *compose.Service
 	cwd     string
-	// workDir is the raw --workdir override ("" when not given). It overrides the
+	// workDir is the --workdir override as a real path ("" when not given). It overrides the
 	// effective work directory used for cwd-active compose project discovery.
 	workDir string
 	// muxToken is the opaque --mux-token the caller was summoned with ("" when
@@ -50,9 +50,11 @@ type backendTarget struct {
 // newServiceBackend builds a tui.Backend over the given pman service, working
 // on the project the invocation named.
 func newServiceBackend(svc *pman.Service, target backendTarget) tui.Backend {
-	cwd := currentDir()
-	if target.WorkDir != "" {
-		cwd = normalizePath(target.WorkDir)
+	workDir := realpath.Resolve(target.WorkDir)
+	cwd := workDir
+	if cwd == "" {
+		wd, _ := os.Getwd()
+		cwd = realpath.Resolve(wd)
 	}
 	return &serviceBackend{
 		svc: svc,
@@ -61,7 +63,7 @@ func newServiceBackend(svc *pman.Service, target backendTarget) tui.Backend {
 		// managed entry.
 		compose:     compose.NewService(svc, compose.WithFrameSvc(NewFrameSvc(svc))),
 		cwd:         cwd,
-		workDir:     target.WorkDir,
+		workDir:     workDir,
 		muxToken:    target.MuxToken,
 		file:        target.File,
 		projectName: target.ProjectName,
@@ -83,29 +85,4 @@ func (b *serviceBackend) targetWorkDir(workDir string) string {
 		return workDir
 	}
 	return b.workDir
-}
-
-// currentDir returns the normalized working directory, or "" if unavailable.
-func currentDir() string {
-	wd, err := os.Getwd()
-	if err != nil {
-		return ""
-	}
-	return normalizePath(wd)
-}
-
-// normalizePath returns an absolute, symlink-resolved, clean path so that
-// workdir labels and os.Getwd() compare equal even through symlinks.
-func normalizePath(p string) string {
-	if p == "" {
-		return ""
-	}
-	abs, err := filepath.Abs(p)
-	if err != nil {
-		abs = p
-	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = resolved
-	}
-	return filepath.Clean(abs)
 }

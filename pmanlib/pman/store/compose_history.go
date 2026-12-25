@@ -11,8 +11,8 @@ import (
 // brought up at least once, keyed by the (WorkDir, Project) pair that is compose
 // project identity everywhere else.
 type ComposeHistoryEntry struct {
-	// WorkDir is the canonical project directory: filepath.Clean(filepath.Abs(p)),
-	// no symlink resolution (the compose/hash.go form).
+	// WorkDir is the real path of the project directory (realpath.Resolve). The
+	// store compares it as a string and resolves nothing itself.
 	WorkDir string
 	// Project is the compose project name, "" for an unnamed project.
 	Project string

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/ngicks/pman/common/logdriver"
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/common/pkg/flock"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman"
 	"github.com/ngicks/pman/pmanlib/pman/compose"
 	"github.com/ngicks/pman/pmanlib/pman/pmonctl"
@@ -102,10 +104,7 @@ func composeDownJobRequest(
 	cfg pman.PmanConfig,
 	opts ComposeDownJobOptions,
 ) (pman.CreateRequest, error) {
-	selection, err := composeDownJobSelection(opts)
-	if err != nil {
-		return pman.CreateRequest{}, err
-	}
+	selection := composeDownJobSelection(opts)
 	workDir := selection.WorkDir
 
 	verbArgv := []string{"compose", "--workdir", workDir}
@@ -138,15 +137,12 @@ func composeDownJobRequest(
 }
 
 // composeDownJobSelection is the project opts names, with its work directory
-// made absolute.
-func composeDownJobSelection(opts ComposeDownJobOptions) (compose.ProjectSelection, error) {
-	workDir, err := filepath.Abs(opts.WorkDir)
-	if err != nil {
-		return compose.ProjectSelection{}, fmt.Errorf(
-			"compose down job: resolve work dir: %w", err,
-		)
+// made a real path. An empty one is the current directory.
+func composeDownJobSelection(opts ComposeDownJobOptions) compose.ProjectSelection {
+	return compose.ProjectSelection{
+		WorkDir: realpath.Resolve(cmp.Or(opts.WorkDir, ".")),
+		Project: opts.Project,
 	}
-	return compose.ProjectSelection{WorkDir: workDir, Project: opts.Project}, nil
 }
 
 // composeDownJobName names the down job of selection's project. The project
@@ -167,10 +163,7 @@ func findComposeDownJob(
 	svc *pman.Service,
 	opts ComposeDownJobOptions,
 ) (job ComposeDownJob, ok bool, err error) {
-	selection, err := composeDownJobSelection(opts)
-	if err != nil {
-		return ComposeDownJob{}, false, err
-	}
+	selection := composeDownJobSelection(opts)
 	name := composeDownJobName(selection)
 	entry, err := findCommandByName(ctx, svc, name)
 	if err != nil {

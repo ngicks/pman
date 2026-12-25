@@ -21,6 +21,7 @@ import (
 	"github.com/ngicks/pman/common/logdriver"
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/common/pkg/hrstr"
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman/mux"
 )
 
@@ -76,15 +77,26 @@ func warnUnknownFields(ctx context.Context, unknown map[string]any, msg string, 
 // directory and normalizes it using opts. It is the shared entry point for
 // operations that require a compose file (create, up).
 func LoadAndNormalize(opts NormalizeOpts) (ComposeSpec, error) {
-	cwd, err := os.Getwd()
+	cwd, err := workingDir()
 	if err != nil {
-		return ComposeSpec{}, fmt.Errorf("get working directory: %w", err)
+		return ComposeSpec{}, err
 	}
 	filePath, raw, err := DiscoverFile(cwd, opts)
 	if err != nil {
 		return ComposeSpec{}, err
 	}
 	return Normalize(context.Background(), filePath, raw, opts)
+}
+
+// workingDir is the real path of the current directory. [os.Getwd] alone reports
+// $PWD, which names the same directory differently in a shell that entered it
+// through a symlink and in a process a multiplexer started there.
+func workingDir() (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("get working directory: %w", err)
+	}
+	return realpath.Resolve(cwd), nil
 }
 
 // Normalize resolves, validates, and normalizes a RawComposeSpec.
@@ -108,15 +120,19 @@ func Normalize(
 	raw RawComposeSpec,
 	opts NormalizeOpts,
 ) (ComposeSpec, error) {
-	cwd, err := os.Getwd()
+	cwd, err := workingDir()
 	if err != nil {
-		return ComposeSpec{}, fmt.Errorf("get working directory: %w", err)
+		return ComposeSpec{}, err
 	}
 
 	if !filepath.IsAbs(composeFilePath) {
 		composeFilePath = filepath.Join(cwd, composeFilePath)
 	}
-	composeFilePath = filepath.Clean(composeFilePath)
+	// The recorded file path decides who owns a project, so its directory takes
+	// the real form too. The file itself is not followed: a compose file linked
+	// into the config directory keeps the name and the siblings it has there.
+	composeFilePath = filepath.Join(
+		realpath.Resolve(filepath.Dir(composeFilePath)), filepath.Base(composeFilePath))
 
 	// baseEnv is the OS environment plus compose path variables, used as the
 	// base for every interpolation in this spec (work_dir, dirs, env files,
@@ -147,8 +163,7 @@ func Normalize(
 	if !filepath.IsAbs(effectiveWorkDir) {
 		effectiveWorkDir = filepath.Join(cwd, effectiveWorkDir)
 	}
-	// Preserve symlinks because compose identity is based on the cleaned path.
-	effectiveWorkDir = filepath.Clean(effectiveWorkDir)
+	effectiveWorkDir = realpath.Resolve(effectiveWorkDir)
 
 	project := opts.ProjectName
 	if project == "" {

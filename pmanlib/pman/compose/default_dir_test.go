@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"gotest.tools/v3/assert"
 
 	"github.com/ngicks/pman/pmanlib/pman/compose"
@@ -22,7 +24,7 @@ func writeFile(t *testing.T, path, content string) {
 // ---- compose path variable interpolation ------------------------------------
 
 func TestComposePathInterpolation(t *testing.T) {
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	projDir := filepath.Join(root, "proj")
 	writeFile(t, filepath.Join(projDir, "app.env"), "APP_KEY=fromfile\n")
 
@@ -64,7 +66,7 @@ commands:
 }
 
 func TestComposeIdentityInterpolation(t *testing.T) {
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	projDir := filepath.Join(root, "proj")
 	workDir := filepath.Join(root, "work")
 	yamlPath := filepath.Join(projDir, "compose.yaml")
@@ -100,7 +102,7 @@ commands:
 // work_dir may be expressed relative to the compose dir, which makes a named
 // project's identity independent of the invocation CWD.
 func TestComposePathInterpolation_WorkDir(t *testing.T) {
-	root := t.TempDir()
+	root := realpath.Resolve(t.TempDir())
 	projDir := filepath.Join(root, "proj")
 	yamlPath := filepath.Join(projDir, "compose.yaml")
 	writeFile(t, yamlPath, `

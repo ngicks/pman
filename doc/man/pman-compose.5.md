@@ -57,7 +57,8 @@ Unknown YAML fields are ignored with a warning.
 
 - `name`: project name. Required unless `--project-name` is passed.
 - `work_dir`: effective project work directory. Defaults to the current
-  directory. `--workdir` overrides it.
+  directory. `--workdir` overrides it. pman resolves symlinks in it. A relative
+  value starts from the real path of the current directory.
 - `env_file`: ordered list of dotenv files shared by every command. It takes
   the same items as the command field of the same name.
 - `env`: ordered list of `KEY=VALUE` assignments or bare `KEY` entries shared
@@ -125,7 +126,7 @@ defaults, see [pman-create(1)](./pman-create.1.md) and
 Interpolation uses the host environment plus compose path variables:
 
 - `PMAN_COMPOSE_FILE`: absolute path of the compose file.
-- `PMAN_COMPOSE_DIR`: absolute directory containing the compose file.
+- `PMAN_COMPOSE_DIR`: real path of the directory containing the compose file.
 
 These variables are interpolation-only unless explicitly copied into `env`.
 `PMAN_COMPOSE_DIR` is the preferred way to reference files stored beside the
@@ -135,7 +136,7 @@ Compose also exposes the project identity. These variables are available to
 interpolation, except in `work_dir`, and pman injects them into the
 environment of every command it creates:
 
-- `PMAN_COMPOSE_WORK_DIR`: absolute effective `work_dir`.
+- `PMAN_COMPOSE_WORK_DIR`: real path of the effective `work_dir`.
 - `PMAN_COMPOSE_WORK_DIR_HASH`: hash of the effective `work_dir`. Every
   command name generated for the project starts with this hash.
 - `PMAN_COMPOSE_PROJECT`: project name.

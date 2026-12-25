@@ -175,11 +175,9 @@ func (b *serviceBackend) muxDown(
 // switcher still does not do is bring the project up — compose up stays the
 // launcher's `S` (V6).
 //
-// The identity travels with the target rather than being derived here: it is
-// hashed from the work directory as compose spells it, while the target's
-// WorkDir is symlink-resolved for cwd comparison (see projectIdentity) and would
-// address a window that does not exist. That resolved directory is still where a
-// created window's shell opens — same directory, other spelling.
+// The identity travels with the target rather than being derived here, so the
+// window it addresses is the one the listing marked. The target's WorkDir is
+// where a created window's shell opens.
 func (b *serviceBackend) SwitchToProject(ctx context.Context, target tui.SwitchTarget) error {
 	if target.Identity == "" {
 		// mux.Land falls back to the window name when the identity is empty, so an
@@ -304,10 +302,8 @@ func identityOfWindow(windows []mux.OwnedWindow, windowID string) (identity stri
 }
 
 // selectionByIdentity resolves an ownership stamp back to the project that
-// carries it, by matching the project listing's own precomputed Identity. The
-// stamp is a hash and cannot be read backwards, and rebuilding one from a
-// listed workdir would hash the symlink-resolved form into a window that does
-// not exist (see projectIdentity).
+// carries it, by matching the project listing's own precomputed Identity: the
+// stamp is a hash and cannot be read backwards.
 //
 // The matched row's directory travels into the load: the caller that owns this
 // stamp is a popup or a bind-key invocation standing somewhere else entirely, so

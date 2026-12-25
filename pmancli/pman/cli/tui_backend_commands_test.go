@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"github.com/ngicks/pman/pmanlib/pman/lifecycle"
 
 	"github.com/ngicks/pman/common/logdriver"
@@ -69,8 +71,8 @@ func TestCommandInfosIncludesStandalone(t *testing.T) {
 	if tool.Name != "standalone-tool" {
 		t.Fatalf("standalone command name = %q, want standalone-tool", tool.Name)
 	}
-	if tool.Workdir != normalizePath("/work/tool") {
-		t.Fatalf("standalone workdir = %q, want %q", tool.Workdir, normalizePath("/work/tool"))
+	if tool.Workdir != realpath.Resolve("/work/tool") {
+		t.Fatalf("standalone workdir = %q, want %q", tool.Workdir, realpath.Resolve("/work/tool"))
 	}
 }
 
@@ -253,7 +255,7 @@ func TestCommandInfosGroupsIntermediatesUnderTheirProject(t *testing.T) {
 	for _, c := range commandInfos(entries) {
 		got = append(got, row{c.Name, c.Project, c.Workdir, c.ScaleIndex, c.ScaleCount})
 	}
-	workdir := normalizePath("/work/api")
+	workdir := realpath.Resolve("/work/api")
 	want := []row{
 		{"web", "api-stack", workdir, 2, 3},
 		{"web.hook.scratch.create_pre", "api-stack", workdir, 2, 3},

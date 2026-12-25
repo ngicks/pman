@@ -452,6 +452,7 @@ pmanlib/                     module github.com/ngicks/pman/pmanlib
   internal/libver            the library's version constant, rewritten by the release tool
   pkg/muxctl/                driver-agnostic terminal-multiplexer spec + Session/Pane interface
     tmux/                    concrete tmux driver (only driver implemented)
+  pkg/realpath/              Resolve: the symlink-free form of every directory used as identity
   pkg/stdcopy/               demux pman's framed log stream into io.Writer (docker-style)
 pmancli/                     module github.com/ngicks/pman/pmancli
   cmd/pman/                  Entry point. Thin cobra wiring ONLY (see conventions).
@@ -662,5 +663,8 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
 - go-capnp v3 is an alpha release (`v3.1.0-alpha.2`). A `-> stream` method buffers without
   limit unless the sink has a flow limiter, and `flowcontrol.NewFixedLimiter` panics on one
   message larger than its limit.
+- A work directory that is hashed, stored as a label or compared goes through `realpath.Resolve`
+  (`pmanlib/pkg/realpath`) first. `os.Getwd` reports `$PWD`, so a shell that entered a directory
+  through a symlink and a tmux popup opened there see different paths.
 - Config drift in compose is detected via a `LabelConfigHash` label, not by re-reading the file —
   changing a command's config triggers `ActionRecreate`.

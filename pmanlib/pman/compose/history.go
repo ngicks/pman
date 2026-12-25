@@ -9,7 +9,7 @@ import (
 
 // recordProject records a project and the compose file it was brought up from,
 // so the launcher can offer it again after its commands are gone. spec.WorkDir
-// is already the canonical form the history key requires.
+// is already the real path the history key requires.
 func (s *Service) recordProject(ctx context.Context, spec ComposeSpec) {
 	s.recordHistory(ctx, pman.ComposeHistoryRequest{
 		WorkDir: spec.WorkDir,

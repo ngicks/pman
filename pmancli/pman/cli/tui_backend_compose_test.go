@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
+
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/pmancli/pman/tui"
 	"github.com/ngicks/pman/pmanlib/pman"
@@ -40,42 +42,40 @@ func TestMergeProjectInfosAddsZeroCommandNamedProjects(t *testing.T) {
 	}
 }
 
-// TestMergeProjectInfosStampsIdentity pins which spelling of the work directory
-// the switcher's identity is hashed from: the canonical one compose computes and
-// mux stamps its windows with, not ProjectInfo.Workdir, which is symlink-
-// resolved for cwd comparison and would address a window that does not exist.
+// The listed directory and the identity must come from one spelling of the work
+// directory: a project whose stored directory is a symlink is listed at the real
+// path and stamped with the identity compose hashes from it.
 func TestMergeProjectInfosStampsIdentity(t *testing.T) {
-	dir := t.TempDir()
-	real := filepath.Join(dir, "real")
-	if err := os.Mkdir(real, 0o755); err != nil {
+	dir := realpath.Resolve(t.TempDir())
+	physical := filepath.Join(dir, "real")
+	if err := os.Mkdir(physical, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "link")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(physical, link); err != nil {
 		t.Skipf("symlinks unavailable here: %v", err)
 	}
+	want := compose.ProjectSelection{WorkDir: physical, Project: "api-stack"}.ProjectIdentity()
 
-	got := mergeProjectInfos(
-		[]compose.ProjectSummary{{Project: "api-stack", WorkDir: link}},
-		[]string{"tools"},
-	)
-	if len(got) != 2 {
-		t.Fatalf("want the summary and the named project, got %d", len(got))
-	}
-	want := compose.ProjectSelection{WorkDir: link, Project: "api-stack"}.ProjectIdentity()
-	if got[0].Identity != want {
-		t.Errorf("identity = %q, want %q", got[0].Identity, want)
-	}
-	resolved := compose.ProjectSelection{
-		WorkDir: normalizePath(link), Project: "api-stack",
-	}.ProjectIdentity()
-	if got[0].Identity == resolved {
-		t.Errorf("identity must not be hashed from the symlink-resolved work directory")
-	}
-	// A never-run named project has no directory to hash, so it gets no identity
-	// rather than one that would match some other project's window.
-	if got[1].Identity != "" {
-		t.Errorf("named project identity = %q, want none", got[1].Identity)
+	for _, workDir := range []string{physical, link} {
+		got := mergeProjectInfos(
+			[]compose.ProjectSummary{{Project: "api-stack", WorkDir: workDir}},
+			[]string{"tools"},
+		)
+		if len(got) != 2 {
+			t.Fatalf("want the summary and the named project, got %d", len(got))
+		}
+		if got[0].Workdir != physical {
+			t.Errorf("workdir of %s = %q, want %q", workDir, got[0].Workdir, physical)
+		}
+		if got[0].Identity != want {
+			t.Errorf("identity of %s = %q, want %q", workDir, got[0].Identity, want)
+		}
+		// A never-run named project has no directory to hash, so it gets no
+		// identity rather than one that would match some other project's window.
+		if got[1].Identity != "" {
+			t.Errorf("named project identity = %q, want none", got[1].Identity)
+		}
 	}
 }
 
@@ -136,8 +136,8 @@ func TestAppendCwdProjectAddsUnregisteredProject(t *testing.T) {
 	if got[0].Name != "cwdproj" {
 		t.Fatalf("name = %q, want cwdproj", got[0].Name)
 	}
-	if got[0].Workdir != normalizePath(dir) {
-		t.Fatalf("workdir = %q, want %q", got[0].Workdir, normalizePath(dir))
+	if got[0].Workdir != realpath.Resolve(dir) {
+		t.Fatalf("workdir = %q, want %q", got[0].Workdir, realpath.Resolve(dir))
 	}
 	if got[0].Path == "" {
 		t.Fatal("path should be the discovered compose file")
@@ -184,9 +184,9 @@ commands:
 // the projects the developer keeps in their own.
 func downProjectDir(t *testing.T) (dir, path string) {
 	t.Helper()
-	conf := t.TempDir()
+	conf := realpath.Resolve(t.TempDir())
 	t.Setenv("PMAN_CONF", filepath.Join(conf, "config.json"))
-	dir = t.TempDir()
+	dir = realpath.Resolve(t.TempDir())
 	path = filepath.Join(dir, "cmd-compose.yaml")
 	if err := os.WriteFile(path, []byte(downComposeYAML), 0o644); err != nil {
 		t.Fatal(err)
@@ -208,7 +208,7 @@ func TestComposeDownJobOptionsResolveTheProject(t *testing.T) {
 	if err := os.WriteFile(named, []byte(muxComposeYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir())
+	t.Chdir(realpath.Resolve(t.TempDir()))
 	b := &serviceBackend{}
 
 	for _, tc := range []struct {

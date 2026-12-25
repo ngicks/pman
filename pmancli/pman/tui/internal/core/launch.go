@@ -3,8 +3,8 @@ package core
 import "time"
 
 // LaunchTarget identifies one compose project for a launcher action. WorkDir is
-// the canonical project directory (filepath.Clean(filepath.Abs(p)), no symlink
-// resolution — the form compose project identity and the history table share),
+// the real path of the project directory (realpath.Resolve — the form compose
+// project identity and the history table share),
 // Project the compose project name and File the compose file it comes from.
 type LaunchTarget struct {
 	WorkDir string
@@ -44,7 +44,7 @@ type LaunchProject struct {
 // The git fields are D18's display and match keys; they are empty for a
 // directory that is not a git work tree.
 type LaunchLocation struct {
-	// Dir is the canonical project directory (see LaunchTarget.WorkDir).
+	// Dir is the real path of the project directory (see LaunchTarget.WorkDir).
 	Dir string
 	// RepoName is the git repository name, "" outside a work tree.
 	RepoName string

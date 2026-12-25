@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman"
 )
 
@@ -121,7 +122,7 @@ func (o MuxOpOptions) resolve() (MuxOpOptions, error) {
 		if err != nil {
 			return o, fmt.Errorf("mux op: get working directory: %w", err)
 		}
-		o.Dir = wd
+		o.Dir = realpath.Resolve(wd)
 	}
 	if o.Stdout == nil {
 		o.Stdout = os.Stdout

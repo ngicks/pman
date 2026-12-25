@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 )
 
 // ComposeHistoryRequest identifies the compose project whose recency is being
-// recorded. WorkDir and Project are the project identity pair; WorkDir must be
-// canonical (filepath.Clean(filepath.Abs(p)), no symlink resolution), which is
-// the form compose.ComposeSpec.WorkDir already carries.
+// recorded. WorkDir and Project are the project identity pair. WorkDir is
+// recorded in the form of [realpath.Resolve].
 type ComposeHistoryRequest struct {
 	WorkDir string
 	Project string
@@ -60,6 +61,10 @@ func (s *Service) ListComposeHistory(ctx context.Context) ([]ComposeHistoryEntry
 //
 // Forgetting a project that was never recorded is a no-op, not an error — the
 // same offer is made for a discovered-but-unrecorded project whose file is gone.
+//
+// workDir is matched as [Service.ListComposeHistory] returned it. Resolving it
+// here would leave a row undeletable once a directory on its path has been
+// replaced by a symlink.
 func (s *Service) DeleteComposeHistory(
 	ctx context.Context,
 	workDir, project string,
@@ -89,13 +94,14 @@ func (s *Service) RecordComposeHistory(ctx context.Context, req ComposeHistoryRe
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
 	}
+	workDir := realpath.Resolve(req.WorkDir)
 	if req.File == "" {
-		if err := st.TouchComposeHistory(ctx, req.WorkDir, req.Project); err != nil {
+		if err := st.TouchComposeHistory(ctx, workDir, req.Project); err != nil {
 			return fmt.Errorf("touch compose history: %w", err)
 		}
 		return nil
 	}
-	if err := st.RecordComposeHistory(ctx, req.WorkDir, req.Project, req.File); err != nil {
+	if err := st.RecordComposeHistory(ctx, workDir, req.Project, req.File); err != nil {
 		return fmt.Errorf("record compose history: %w", err)
 	}
 	return nil

@@ -81,13 +81,14 @@ func writeComposeFile(t *testing.T, workdir, content string) string {
 	return path
 }
 
-// composeWorkdir returns a fresh temp directory for a compose-test work directory.
+// composeWorkdir returns a fresh temp directory for a compose-test work
+// directory, as the real path that compose labels and identities carry.
 func composeWorkdir(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "pman-e2e-compose-*")
 	must(t, err)
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	return dir
+	return resolvedPath(t, dir)
 }
 
 // composeCommandLabel returns the pman.compose.command label embedded in

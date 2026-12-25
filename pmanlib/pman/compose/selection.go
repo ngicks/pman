@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/ngicks/pman/pmanlib/pkg/realpath"
 	"github.com/ngicks/pman/pmanlib/pman/store"
 )
 
@@ -22,7 +22,8 @@ type ProjectSelection struct {
 	// Spec is non-nil when a compose file was loaded. When absent, operations
 	// reconstruct dependency order from stored compose labels when possible.
 	Spec *ComposeSpec
-	// WorkDir is the effective work directory (resolved: --workdir > YAML work_dir > CWD).
+	// WorkDir is the effective work directory (--workdir > YAML work_dir > CWD) in
+	// the form of [realpath.Resolve].
 	WorkDir string
 	// Project is the effective project name, or "" to match every command in WorkDir.
 	Project string
@@ -155,9 +156,9 @@ func reverseLayers(layers [][]string) {
 //     matches every command in that workdir, so these operations work from the
 //     project directory without -f or --project-name.
 func LoadOrProject(opts NormalizeOpts) (ProjectSelection, error) {
-	cwd, err := os.Getwd()
+	cwd, err := workingDir()
 	if err != nil {
-		return ProjectSelection{}, fmt.Errorf("get working directory: %w", err)
+		return ProjectSelection{}, err
 	}
 
 	filePath, raw, discoverErr := DiscoverFile(cwd, opts)
@@ -196,7 +197,7 @@ func ResolveContextSelection(
 	workDir, _ := lookupEnv(ENV_PMAN_COMPOSE_WORK_DIR)
 	project, _ := lookupEnv(ENV_PMAN_COMPOSE_PROJECT)
 	if workDir != "" && project != "" {
-		return ProjectSelection{WorkDir: filepath.Clean(workDir), Project: project}, nil
+		return ProjectSelection{WorkDir: realpath.Resolve(workDir), Project: project}, nil
 	}
 	return LoadOrProject(opts)
 }
@@ -219,7 +220,7 @@ func ContextScaleIndex(
 	envWorkDir, _ := lookupEnv(ENV_PMAN_COMPOSE_WORK_DIR)
 	if envCommand == "" || envCommand != command ||
 		envProject != selection.Project ||
-		envWorkDir == "" || filepath.Clean(envWorkDir) != filepath.Clean(selection.WorkDir) {
+		envWorkDir == "" || realpath.Resolve(envWorkDir) != realpath.Resolve(selection.WorkDir) {
 		return 0
 	}
 	raw, _ := lookupEnv(ENV_PMAN_COMPOSE_SCALE_INDEX)
@@ -245,9 +246,9 @@ func ContextScaleIndex(
 //     the process CWD). --project-name narrows it; when absent the selection
 //     matches every command in that workdir, listing every co-located project.
 func LoadOrWorkdir(opts NormalizeOpts) (ProjectSelection, error) {
-	cwd, err := os.Getwd()
+	cwd, err := workingDir()
 	if err != nil {
-		return ProjectSelection{}, fmt.Errorf("get working directory: %w", err)
+		return ProjectSelection{}, err
 	}
 
 	if opts.File != "" {
@@ -286,11 +287,10 @@ func workdirSelection(cwd string, opts NormalizeOpts) ProjectSelection {
 	if !filepath.IsAbs(workDir) {
 		workDir = filepath.Join(cwd, workDir)
 	}
-	workDir = filepath.Clean(workDir)
 
 	return ProjectSelection{
 		Spec:    nil,
-		WorkDir: workDir,
+		WorkDir: realpath.Resolve(workDir),
 		Project: opts.ProjectName,
 	}
 }
@@ -308,11 +308,10 @@ func workdirSelection(cwd string, opts NormalizeOpts) ProjectSelection {
 // carries the caller's --workdir / --project-name overrides for the cwd file;
 // opts.File must be empty, since an explicit -f bypasses this auto-selection.
 func SelectMuxProject(opts NormalizeOpts) (ProjectSelection, error) {
-	cwd, err := os.Getwd()
+	cwd, err := workingDir()
 	if err != nil {
-		return ProjectSelection{}, fmt.Errorf("get working directory: %w", err)
+		return ProjectSelection{}, err
 	}
-	cwd = filepath.Clean(cwd)
 
 	type muxCandidate struct {
 		label string
@@ -340,7 +339,7 @@ func SelectMuxProject(opts NormalizeOpts) (ProjectSelection, error) {
 		return ProjectSelection{}, err
 	}
 	for _, p := range projects {
-		if filepath.Clean(p.Spec.WorkDir) != cwd {
+		if p.Spec.WorkDir != cwd {
 			continue
 		}
 		spec := p.Spec
