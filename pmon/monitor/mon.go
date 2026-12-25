@@ -57,6 +57,13 @@ type Monitor struct {
 
 	cleanUp []func() error
 
+	// children knows which child processes the monitor started itself. subreaper
+	// is set when the monitor also adopts the processes its command orphans,
+	// and only then does it run the reaper: without adopted children there is
+	// nothing to reap.
+	children  *childRegistry
+	subreaper bool
+
 	cfg *model.CommandConfig
 	// stateJSON is the detail of state.json. It is only touched on the
 	// goroutine that drives the runs.
@@ -218,7 +225,8 @@ func newMonitor(
 		logger.Warn("eventlog: resolve path", slog.String("error", err.Error()))
 	}
 
-	hooks := newHookDispatcher(logger)
+	children := newChildRegistry()
+	hooks := newHookDispatcher(logger, children)
 	runtimeState := newCommandRuntimeState()
 	runtimeState.setHookSink(hooks.dispatch)
 
@@ -234,6 +242,7 @@ func newMonitor(
 		terminalState:     newTerminalPaneState(),
 		runtimeState:      runtimeState,
 		hooks:             hooks,
+		children:          children,
 		cfg:               commandCfg,
 		evtLog:            evtLog,
 		sweepFn:           sweepRunSurvivors,
@@ -370,6 +379,12 @@ func (m *Monitor) init() (err error) {
 }
 
 func (m *Monitor) start(ctx context.Context) error {
+	// Deferred first so it stops last: hooks and the wait for the streams still
+	// run after the command has ended.
+	if m.subreaper {
+		defer m.children.startReaper(ctx)()
+	}
+
 	m.startServing()
 	// The run loop closes the output and the state broadcasts before it
 	// returns, so the streams are already finishing by the time this runs.

@@ -23,7 +23,7 @@ func hookDispatcherFor(
 	execFn hookExecFunc,
 ) *hookDispatcher {
 	t.Helper()
-	d := newHookDispatcher(nil)
+	d := newHookDispatcher(nil, newChildRegistry())
 	d.execFn = execFn
 	d.configure(model.HookLayers{Command: set}, t.TempDir(), []string{"PATH=/bin"})
 	d.start(t.Context())
@@ -171,7 +171,7 @@ func TestHookDispatcher_QueuedEventKeepsItsOwnRunsConfig(t *testing.T) {
 		started = make(chan struct{}, 1)
 	)
 	firstDir := t.TempDir()
-	d := newHookDispatcher(nil)
+	d := newHookDispatcher(nil, newChildRegistry())
 	d.execFn = func(_ context.Context, argv []string, dir string, env []string) error {
 		runs <- run{argv: argv, dir: dir, env: env}
 		select {
@@ -220,7 +220,7 @@ func TestHookDispatcher_QueuedEventKeepsItsOwnRunsConfig(t *testing.T) {
 func TestHookDispatcher_ExecPassesEventEnvToTheProcess(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "hook.out")
-	d := newHookDispatcher(nil)
+	d := newHookDispatcher(nil, newChildRegistry())
 	d.configure(
 		model.HookLayers{
 			Global: model.HookSet{model.HookEventTitle: {Exec: []string{
@@ -249,7 +249,7 @@ func TestHookDispatcher_ExecPassesEventEnvToTheProcess(t *testing.T) {
 }
 
 func TestHookDispatcher_CloseStopsARunningHook(t *testing.T) {
-	d := newHookDispatcher(nil)
+	d := newHookDispatcher(nil, newChildRegistry())
 	d.configure(
 		model.HookLayers{
 			Global: model.HookSet{model.HookEventBell: {Exec: []string{"sleep", "60"}}},

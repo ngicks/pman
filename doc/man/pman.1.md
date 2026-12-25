@@ -75,6 +75,11 @@ detached to outlive the run, such as a shared terminal-multiplexer server, is
 never swept, and a restart does not tear it down. The sweep does not affect
 hooks the monitor runs.
 
+On Linux the monitor adopts every descendant of the command whose own parent
+exited, including one that made a session of its own. While the monitor runs, it
+reaps each adopted process when that process exits. An exited `conmon` of a
+container therefore does not stay as a zombie.
+
 After a crash or a normal exit, the monitor runs a full sweep. On Linux the
 monitor reaps the leftovers, sends `SIGTERM` to each one by PID, waits
 2 seconds, sends `SIGKILL`, reaps again, and rescans until the session is empty.

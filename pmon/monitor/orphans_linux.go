@@ -262,8 +262,9 @@ func completeStopKill(
 }
 
 // outsideGroup returns the pids whose process group is not pgid. Every pid
-// passed in is an unreaped child of the monitor, so none of them can have been
-// handed out again to another process by the time its stat is read.
+// passed in is an unreaped child of the monitor in the session the run end has
+// claimed from the reaper, so none of them can have been handed out again to
+// another process by the time its stat is read.
 func outsideGroup(pids []int, pgid int) []int {
 	var out []int
 	for _, pid := range pids {
@@ -286,14 +287,19 @@ func outsideGroup(pids []int, pgid int) []int {
 // process can create a session but never join one, so anything that made a
 // session of its own falls outside the match and is left alone: a deliberately
 // detached daemon such as a shared multiplexer server the run must not tear
-// down, or a grandchild that broke away and reverts to the same accepted,
-// unreaped cost as on a non-Linux host. A hook keeps the monitor's session, so
-// it never matches either.
+// down, or a grandchild that broke away. The adopted-process reaper waits on
+// those once they exit (see childRegistry.startReaper). A hook keeps the
+// monitor's session, so it never matches either.
+func runSurvivors(self, pgid int) ([]int, error) {
+	return childrenOf(self, func(ids procIDs) bool { return ids.session == pgid })
+}
+
+// childrenOf lists the direct children of self that match accepts.
 //
 // /proc is scanned rather than read from /proc/<pid>/task/<tid>/children
 // because that file only exists when the kernel was built with
 // CONFIG_PROC_CHILDREN.
-func runSurvivors(self, pgid int) ([]int, error) {
+func childrenOf(self int, match func(procIDs) bool) ([]int, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil, fmt.Errorf("read /proc: %w", err)
@@ -310,7 +316,7 @@ func runSurvivors(self, pgid int) ([]int, error) {
 			// The process ended between the listing and the read.
 			continue
 		}
-		if ids.ppid != self || ids.session != pgid {
+		if ids.ppid != self || !match(ids) {
 			continue
 		}
 		pids = append(pids, pid)
@@ -318,14 +324,20 @@ func runSurvivors(self, pgid int) ([]int, error) {
 	return pids, nil
 }
 
-// procIDs are the identity fields of /proc/<pid>/stat the sweep reads.
+// procIDs are the state and identity fields of /proc/<pid>/stat the sweep and
+// the reaper read.
 type procIDs struct {
+	state   string
 	ppid    int
 	pgrp    int
 	session int
 }
 
-// readProcIDs reads pid's parent, process group and session ids.
+// exited reports that the process is a zombie: it has exited and nobody has
+// waited on it yet.
+func (ids procIDs) exited() bool { return ids.state == "Z" }
+
+// readProcIDs reads pid's state and its parent, process group and session ids.
 func readProcIDs(pid int) (procIDs, error) {
 	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {
@@ -338,9 +350,9 @@ func readProcIDs(pid int) (procIDs, error) {
 	return ids, nil
 }
 
-// parseProcIDs reads the identity fields out of a /proc/<pid>/stat line. The
-// comm field sits in parentheses and may contain spaces and parentheses of its
-// own, so the fixed-position fields that follow it - state, ppid, pgrp,
+// parseProcIDs reads the state and identity fields out of a /proc/<pid>/stat
+// line. The comm field sits in parentheses and may contain spaces and
+// parentheses of its own, so the fixed-position fields that follow it - state, ppid, pgrp,
 // session - are counted from the last ')' rather than from the start of the
 // line.
 func parseProcIDs(stat string) (procIDs, error) {
@@ -364,7 +376,7 @@ func parseProcIDs(stat string) (procIDs, error) {
 	if err != nil {
 		return procIDs{}, fmt.Errorf("parse session: %w", err)
 	}
-	return procIDs{ppid: ppid, pgrp: pgrp, session: session}, nil
+	return procIDs{state: fields[0], ppid: ppid, pgrp: pgrp, session: session}, nil
 }
 
 // reapGone waits on each pid without blocking, so a process that has already
