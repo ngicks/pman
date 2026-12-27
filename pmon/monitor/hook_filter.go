@@ -20,19 +20,18 @@ func (b hookBlocks) any() bool {
 const (
 	hookFilterGround = iota
 	hookFilterEsc
-	hookFilterUtf8
 	hookFilterOscID
 	hookFilterOscPass
 	hookFilterOscDrop
 	hookFilterOscDropEsc
 )
 
-// How a byte inside an OSC string ends it. These mirror the transitions out of
-// the emulator's OSC state (charmbracelet/x/ansi, parser/transition_table.go):
-// BEL and the C1 ST dispatch the sequence, ESC dispatches it and opens the next
-// one, and CAN and SUB abort it. Recognizing fewer terminators than the
-// emulator would leave a blocked sequence dropping the rest of the stream
-// forever, since the filter would never see its string end.
+// How a byte inside an OSC string ends it. These mirror the transitions out
+// of the OSC state of the emulator, libghostty-vt: BEL dispatches the
+// sequence, ESC dispatches it and opens the next one, and CAN and SUB abort
+// it. Recognizing fewer terminators than the emulator would leave a blocked
+// sequence dropping the rest of the stream forever, since the filter would
+// never see its string end.
 const (
 	oscByteData = iota
 	oscByteEnd
@@ -41,12 +40,11 @@ const (
 )
 
 // classifyOscByte reports how b ends - or does not end - an OSC string. The C1
-// ST is matched on the raw byte because the emulator matches it there too: it
-// decodes no UTF-8 inside an OSC string, so the 0x9C of a rune like U+041C ends
-// the sequence for both, and the filter stays in step by ending it as well.
+// ST 0x9C ends none: it is a part of runes like ✳ (U+2733, E2 9C B3), so a title
+// holding one would end there and leave its rest on the viewer's screen.
 func classifyOscByte(b byte) int {
 	switch b {
-	case 0x07, 0x9c:
+	case 0x07:
 		return oscByteEnd
 	case 0x1b:
 		return oscByteEsc
@@ -76,12 +74,10 @@ type hookFilter struct {
 	// pending holds the bytes of an OSC sequence whose command number is not
 	// yet known, so a blocked sequence can be dropped whole.
 	pending []byte
-	// prefixLen is how much of pending is the introducer - one byte for a bare
-	// C1 OSC, two for `ESC ]`, more once superseded ESCs ride along - so the
-	// body starts after it.
+	// prefixLen is how much of pending is the introducer - two bytes for
+	// `ESC ]`, more once superseded ESCs ride along - so the body starts after
+	// it.
 	prefixLen int
-	// utf8Rest counts the continuation bytes still owed to the rune in flight.
-	utf8Rest int
 	// escCarry counts the ESCs the currently held one superseded, kept until
 	// whatever that ESC opens is decided.
 	escCarry int
@@ -109,8 +105,6 @@ func (f *hookFilter) filter(data []byte) []byte {
 			out = f.ground(out, b)
 		case hookFilterEsc:
 			out = f.esc(out, b)
-		case hookFilterUtf8:
-			out = f.utf8(out, b)
 		case hookFilterOscID:
 			out = f.oscID(out, b)
 		case hookFilterOscPass:
@@ -125,55 +119,18 @@ func (f *hookFilter) filter(data []byte) []byte {
 }
 
 // ground handles a byte outside any sequence. ESC is held back until the next
-// byte says whether it opens an OSC, while the C1 OSC introducer 0x9D opens one
-// by itself - the emulator accepts both, and a filter that let 0x9D through
-// would then eat the sequence's own BEL as a bell, leaving the viewer's parser
-// inside an OSC string that swallows the rest of the stream.
+// byte says whether it opens an OSC. The C1 OSC introducer 0x9D opens none
+// here: the output is UTF-8, where that byte is a part of runes like そ (U+305D,
+// E3 81 9D), and the emulator reads it as text too.
 func (f *hookFilter) ground(out []byte, b byte) []byte {
 	switch {
 	case b == 0x1b:
 		f.state = hookFilterEsc
 		return out
-	case b == 0x9d:
-		f.beginOsc(0x9d)
-		return out
 	case b == 0x07 && f.blocks.Bell:
 		return out
 	}
-	if n := utf8RuneLen(b); n > 1 {
-		f.state = hookFilterUtf8
-		f.utf8Rest = n - 1
-	}
 	return append(out, b)
-}
-
-// utf8 passes the continuation bytes of a multi-byte rune through as data. The
-// emulator decodes a rune without consulting its transition table at all
-// (ansi.Parser.Advance hands Utf8State to advanceUtf8), so the 0x9D inside a
-// rune like そ (U+305D, E3 81 9D) is not an introducer there and must not be one
-// here. The bytes are taken on the lead byte's word rather than validated as
-// continuations, because that is what advanceUtf8 does: staying in step with the
-// emulator matters more than being right about the encoding.
-func (f *hookFilter) utf8(out []byte, b byte) []byte {
-	f.utf8Rest--
-	if f.utf8Rest <= 0 {
-		f.state = hookFilterGround
-	}
-	return append(out, b)
-}
-
-// utf8RuneLen reports the length of the rune a byte introduces, covering exactly
-// the lead-byte ranges the emulator's table routes to its UTF-8 state.
-func utf8RuneLen(b byte) int {
-	switch {
-	case b >= 0xc2 && b <= 0xdf:
-		return 2
-	case b >= 0xe0 && b <= 0xef:
-		return 3
-	case b >= 0xf0 && b <= 0xf4:
-		return 4
-	}
-	return 1
 }
 
 // beginOsc starts holding an OSC sequence, whose introducer is the bytes given.
@@ -312,13 +269,15 @@ func (f *hookFilter) oscDropEsc(out []byte, b byte) []byte {
 }
 
 // decideOsc reports whether the OSC identified by body is blocked. decided is
-// false while the body is too short to tell. The forms recognized here mirror
+// false while the body is too short to tell. The forms recognized here cover
 // what the monitor captures: OSC 0/2 titles (OSC 1 sets only the icon name,
-// which has no callback registered), and the OSC 9 / OSC 777 notification
-// forms accepted by parseOsc9Notification / parseOsc777Notification. OSC 7
-// (working directory) is also captured, but only into the cwd latch: it is
-// idempotent state a viewer's multiplexer needs verbatim, it emits no hook,
-// and hookBlocks has no field for it, so it always passes through here.
+// which the emulator ignores) and OSC 9 / OSC 777 notifications. A notification
+// block is wider than the capture: it also drops an OSC 777 without a body and
+// the rare ConEmu commands under OSC 9, which the emulator does not report.
+// The working directory (OSC 7, OSC 9;9) is also captured, but only into the
+// cwd latch: it is idempotent state a viewer's multiplexer needs verbatim, it
+// emits no hook, and hookBlocks has no field for it, so it always passes
+// through here.
 func (f *hookFilter) decideOsc(body []byte, terminated bool) (block, decided bool) {
 	num, rest, hasSep := bytes.Cut(body, []byte{';'})
 	if len(num) == 0 || !isDigits(num) {
@@ -343,7 +302,7 @@ func (f *hookFilter) decideOsc(body []byte, terminated bool) (block, decided boo
 }
 
 // decideOsc9 separates iTerm2 notifications from ConEmu's progress form
-// (9;4[;…]), which carries no message.
+// (9;4;…), which carries no message, and its working directory form (9;9;…).
 func (f *hookFilter) decideOsc9(rest []byte, terminated bool) (block, decided bool) {
 	switch {
 	case len(rest) == 0:
@@ -351,13 +310,11 @@ func (f *hookFilter) decideOsc9(rest []byte, terminated bool) (block, decided bo
 			return false, true
 		}
 		return false, false
-	case rest[0] != '4':
+	case rest[0] != '4' && rest[0] != '9':
 		return f.blocks.Notification, true
 	case len(rest) == 1:
-		if terminated {
-			return false, true
-		}
-		return false, false
+		// The emulator reads a bare digit as a message.
+		return f.blocks.Notification, terminated
 	case rest[1] == ';':
 		return false, true
 	}

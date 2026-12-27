@@ -18,6 +18,7 @@ import (
 	"github.com/ngicks/pman/common/logdriver"
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/common/monstate"
+	"golang.org/x/sync/errgroup"
 )
 
 // Default PTY window size for a TTY-backed command before any client resizes it,
@@ -36,8 +37,8 @@ const (
 // process is gone from being reported as running forever.
 const readerDrainWait = 1 * time.Second
 
-// runAnomaly is something that went wrong as a run ended without keeping the
-// run from ending: attr flags it on the run's terminal event, msg says what
+// runAnomaly is something that went wrong in a run without ending it or keeping
+// it from ending: attr flags it on the run's terminal event, msg says what
 // happened in the command state. An anomaly that counts something puts the
 // count in value; one that only says "this happened" leaves value empty and
 // reads as "true" on the event.
@@ -76,7 +77,62 @@ var anomalyForceKilled = runAnomaly{
 		"resorted to SIGKILL; detached processes may survive",
 }
 
-// noteRunAnomaly records an anomaly of the run being torn down.
+// anomalyScreenCrashed reports a crash of the terminal emulator behind the
+// screen mirror. The command itself is unaffected.
+var anomalyScreenCrashed = runAnomaly{
+	attr: "screen_crashed",
+	msg: "the terminal emulator crashed; until the next start, screen capture is " +
+		"unavailable, attach replays raw output, and title, bell, notification " +
+		"and working directory reports are not picked up",
+}
+
+// screenCrash carries the crash of a run's screen mirror from whichever
+// goroutine used the mirror to the goroutine that drives the run.
+type screenCrash chan struct{}
+
+func newScreenCrash() screenCrash { return make(screenCrash, 1) }
+
+// reportScreenCrash logs the crash and signals c. A tracker reports at most
+// one crash, so the buffered send never blocks.
+func (m *Monitor) reportScreenCrash(c screenCrash) func(error) {
+	return func(err error) {
+		m.Logger.Warn(
+			"terminal emulator crashed; the screen mirror is off until the next start",
+			slog.String("id", m.ID),
+			slog.String("error", err.Error()),
+		)
+		c <- struct{}{}
+	}
+}
+
+// waitChild waits for the command. A long-running command may not end for
+// days, so a crash of the screen mirror goes to state.json at once instead of
+// with the end of the run. The state belongs to the goroutine that drives the
+// run, which is parked in the wait meanwhile and joins the writer before it
+// goes on.
+func (m *Monitor) waitChild(cmd *exec.Cmd, crash screenCrash) error {
+	ended := make(chan struct{})
+	var g errgroup.Group
+	g.Go(func() error {
+		select {
+		case <-ended:
+			return nil
+		case <-crash:
+		}
+		m.noteRunAnomaly(anomalyScreenCrashed)
+		m.stateJSON.Warnings = m.runAnomalyWarnings()
+		return m.writeState(model.EventTypeRunning, nil)
+	})
+	err := m.children.wait(cmd)
+	close(ended)
+	if err := g.Wait(); err != nil {
+		m.Logger.Error("update state after a screen crash failed",
+			slog.String("error", err.Error()))
+	}
+	return err
+}
+
+// noteRunAnomaly records an anomaly of the current run.
 func (m *Monitor) noteRunAnomaly(a runAnomaly) {
 	m.runAnomalies = append(m.runAnomalies, a)
 }
@@ -395,13 +451,14 @@ func (m *Monitor) runOnce(ctx context.Context) (int, error) {
 		m.outputMu.Unlock()
 	}()
 
+	crash := newScreenCrash()
 	var (
 		ptmx   *os.File
 		stdin  io.WriteCloser
 		waitFn func()
 	)
 	if m.cfg.Tty {
-		ptmx, stdin, waitFn, err = m.writeTty(ctx, cmd, gen)
+		ptmx, stdin, waitFn, err = m.writeTty(ctx, cmd, gen, m.reportScreenCrash(crash))
 	} else {
 		stdin, waitFn, err = m.wirePipe(ctx, cmd, gen)
 	}
@@ -424,7 +481,7 @@ func (m *Monitor) runOnce(ctx context.Context) (int, error) {
 
 	m.setRunning()
 
-	err = m.children.wait(cmd)
+	err = m.waitChild(cmd, crash)
 
 	m.procMu.Lock()
 	m.ptmx, m.stdin, m.cmd = nil, nil, nil
@@ -433,6 +490,13 @@ func (m *Monitor) runOnce(ctx context.Context) (int, error) {
 	m.sweepSurvivors(ctx, pgid)
 
 	waitFn()
+
+	// The output the command ended with may crash the mirror after the wait.
+	select {
+	case <-crash:
+		m.noteRunAnomaly(anomalyScreenCrashed)
+	default:
+	}
 
 	m.finishStopSequence(ctx, seq)
 
@@ -575,6 +639,7 @@ func (m *Monitor) writeTty(
 	ctx context.Context,
 	cmd *exec.Cmd,
 	gen uint64,
+	onScreenCrash func(error),
 ) (*os.File, io.WriteCloser, func(), error) {
 	var ptmx *os.File
 	err := m.children.start(cmd, func() (err error) {
@@ -592,7 +657,12 @@ func (m *Monitor) writeTty(
 	// screen). Sized to the default PTY; Monitor.Resize keeps it in sync.
 	m.outputMu.Lock()
 	m.screen.close()
-	m.screen = newScreenTracker(int(defaultPtyCols), int(defaultPtyRows), m.runtimeState)
+	m.screen = newScreenTracker(
+		int(defaultPtyCols),
+		int(defaultPtyRows),
+		m.runtimeState,
+		onScreenCrash,
+	)
 	m.outputMu.Unlock()
 
 	readerDone := m.readOutput(gen, ptmx, logdriver.StreamStdout)
@@ -781,8 +851,8 @@ func (m *Monitor) logCommandOutput(gen uint64, stream logdriver.Stream, data []b
 		m.outputBridge.Send(line)
 	}
 	m.attachHub.send(data)
-	// Mirror TTY output into the server-side screen last, so a vt hazard never
-	// delays the ring/log/broadcaster writes above. feed is panic-guarded.
+	// Mirror TTY output into the server-side screen last, so an emulator crash
+	// never delays the ring/log/broadcaster writes above.
 	if m.cfg.Tty {
 		m.screen.feed(data)
 	}

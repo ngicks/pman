@@ -16,7 +16,8 @@ _"podman without pods, the tmux without terminals."_ It starts blocking commands
 background, persists their config/state, and lets you control them over CLI and a TUI.
 
 - Five Go modules, no root `go.mod`, Go `1.27.0`. Dependencies point one way:
-  `pmancli` → `pmanlib` → `common`, `pmancli` → `common`, and `pmon` → `common`.
+  `pmancli` → `pmanlib` → `common`, `pmancli` → `common`, `pmon` → `common`, and
+  `pmancli` and `pmon` → `libghostty-vt-go`.
   - `common/` = `github.com/ngicks/pman/common`, what pman and the monitor share: the
     model, the config, the log driver, the event log, the Cap'n Proto wire schema, the attach
     frame codec, the state file format, the PID lock, the pmon command line, the monitor client
@@ -29,11 +30,14 @@ background, persists their config/state, and lets you control them over CLI and 
     pseudo-version.
   - `pmon/` = `github.com/ngicks/pman/pmon`, the `pmon` monitor binary: pflag parsing
     in `cmd/pmon`, the run in package `pmon/pmon`, the monitor in `pmon/monitor`. It imports
-    `common` and third-party packages only; the import ban test (see Build) enforces it.
+    `common`, `libghostty-vt-go` and third-party packages only; the import ban test (see
+    Build) enforces it.
   - `libghostty-vt-go/` = `github.com/ngicks/pman/libghostty-vt-go`, libghostty-vt translated
-    from WebAssembly to Go behind a small wrapper. It imports no other module, and no other
-    module imports it yet.
-  - `pmanlib`, `pmancli` and `pmon` require `common` by pseudo-version. No `go.mod`
+    from WebAssembly to Go behind a small wrapper, package `ghosttyvt`. It is the terminal
+    emulator of the monitor's screen mirror and of the TUI's terminal preview. It imports no
+    other module.
+  - `pmanlib`, `pmancli` and `pmon` require `common` by pseudo-version, and `pmancli` and
+    `pmon` require `libghostty-vt-go` the same way. No `go.mod`
     carries a `replace` directive; `TestGoModIsInstallable` in the e2e suite enforces it for
     `pmancli` and `pmanlib`.
   - The uncommitted `go.work` (created by `just work`) joins every module for local work.
@@ -176,9 +180,15 @@ Two process roles per command:
     natural-exit sweep ends that sweep's signalling at once. The grace is the single stop knob;
     wrappers do not need `exec`.
   - The output readers (pty or monitor-owned pipes) are detached after a bounded drain wait rather
-    than joined, so `cmd.Wait` returns at reap time on both paths. Three anomalies
-    (`reader_detached`, `survivors_unreaped`, `force_killed`) surface as event attrs and
-    `CommandState.Warnings`.
+    than joined, so `cmd.Wait` returns at reap time on both paths. Four anomalies
+    (`reader_detached`, `survivors_unreaped`, `force_killed`, `screen_crashed`) surface as event
+    attrs and `CommandState.Warnings`.
+- Screen mirror (`monitor/terminal_screen.go`): `screenTracker` feeds a TTY command's output to a
+  `ghosttyvt.Terminal`. It serves the attach replay and `captureScreen`, and its handlers latch
+  title, bell, notification and cwd (`monitor/runtime_state.go`). A crash (`ghosttyvt.ErrTrapped`
+  or a panic) disables it for the run and leaves the command alone. The monitor then logs a
+  warning and writes the `screen_crashed` warning to `state.json` at once. The TUI's preview
+  (`pman/tui/preview_term.go`) falls back to logs on a crash and says so in the status line.
 - Shutdown (`monitor/serve.go`): SIGTERM → ctx cancel → signal child's process group → the run
   loop closes the output and state broadcasts → `stopServing` closes both listeners, waits up to
   `shutdownGrace` (5 s) for the streams to finish and their clients to hang up, closes the
@@ -437,8 +447,6 @@ common/                      module github.com/ngicks/pman/common
   pkg/hrstr/                 human-readable string/signal parsing
   pkg/loggerfactory/         slog logger construction from env/flags (pflag; pman and
                              pmon share it)
-  third_party/               patched charmbracelet/x ansi + vt copies (see its README.md);
-                             outside internal/ because pmancli and pmon import them
 pmanlib/                     module github.com/ngicks/pman/pmanlib
   pman/                      Core "usecase" package — the Service
     pman_*.go                one file per Service verb (start/stop/restart/...)
@@ -494,6 +502,8 @@ pmon/                        module github.com/ngicks/pman/pmon
                              exit_command_posix.go; broadcaster.go ringbuffer.go hooks.go;
                              stop_command.go = stop sequence; orphans*.go = run-end sweep;
                              children.go adopted_*.go = reaper of adopted children;
+                             terminal_screen.go = screen mirror; hook_filter.go = hooked
+                             sequences withheld from viewers;
                              drivers.go registers k8sfile
   internal/libver            pmon's version constant, rewritten by the release tool
 doc/man/                     man pages, written as markdown
@@ -615,9 +625,11 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
   `cd pmon && go build -o ../bin/pmon ./cmd/pmon`.
 - pmancli requires pmanlib by pseudo-version. A change to pmanlib builds through
   `go.work` at once; publishing it means pushing the pmanlib commit and bumping the
-  requirement. pmanlib, pmancli and pmon require `common` by pseudo-version the same way.
-  A change that crosses modules takes one push per layer: `common`, then `pmanlib` and
-  `pmon`, then `pmancli`.
+  requirement. pmanlib, pmancli and pmon require `common`, and pmancli and pmon require
+  `libghostty-vt-go`, by pseudo-version the same way. A change that crosses modules takes one
+  push per layer: `common` and `libghostty-vt-go`, then `pmanlib` and `pmon`, then `pmancli`.
+- Workspace mode still reads the `go.mod` of a required version. Until a required commit is
+  pushed, `go.work` needs `replace <module> <version> => ./<dir>` with that exact version.
 - Unit tests live beside code (`_test.go`, often external `_test` package). Run `go test ./...`
   in each module.
 - E2E (`pmancli/e2e/pman`): `TestMain` builds both binaries into a temp dir, prepends the
@@ -652,8 +664,8 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
 - Release: `just ver bump [flags] [<module>...]`, a thin wrapper over
   `kama ver bump` at the pinned version, from the repository root; the
   tag is `<module>/<version>`. There is no in-repo release command. The bump orders the modules
-  itself: common, then pmanlib and pmon (each pinned to that `common` release), then pmancli
-  (pinned to both), with one push per module. Ship pman and pmon built from the same
+  itself: common and libghostty-vt-go, then pmanlib and pmon, then pmancli, each pinned to the
+  releases before it, with one push per module. Ship pman and pmon built from the same
   common release, or starts warn.
 - APM primitives: `apm.yml` / `apm.lock.yaml`; `AGENTS.md` and `.claude/rules/*.local.md` are
   generated (`apm compile`) from `.apm/instructions/*.instructions.md` — edit the sources, then
@@ -675,7 +687,7 @@ order per op file: `<Op>Option` → `<Op>Result` → `<Verb>Outcome` → methods
   `cli.ReexecArgv` still re-exec `os.Executable()`, so tests/dev must run the built pman.
 - Go forbids importing another module's `internal/` packages. A package more than one module
   needs lives in an exported `common` path (`pkg/flock`, `pkg/loggerfactory`, `pidlock`,
-  `pmoncmd`, `third_party/`).
+  `pmoncmd`).
 - go-capnp v3 is an alpha release (`v3.1.0-alpha.2`). A `-> stream` method buffers without
   limit unless the sink has a flow limiter, and `flowcontrol.NewFixedLimiter` panics on one
   message larger than its limit.

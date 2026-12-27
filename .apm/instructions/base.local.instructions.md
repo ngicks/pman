@@ -18,8 +18,8 @@ A simple shell command daemonizor written in Go which runs blocking commands in 
 
 The repository holds five Go modules and no root `go.mod`.
 `common` holds what both sides share: the model, the configuration, the log driver, the event log, the wire schema, the monitor client and the state file format.
-`pmanlib` is the library and imports `common`; `pmancli` is the `pman` binary and imports `pmanlib` and `common`; `pmon` is the `pmon` monitor binary and imports `common` only.
-`libghostty-vt-go` is libghostty-vt translated to Go; it imports no other module, and no other module imports it yet.
+`pmanlib` is the library and imports `common`; `pmancli` is the `pman` binary and imports `pmanlib` and `common`; `pmon` is the `pmon` monitor binary and imports `common`.
+`libghostty-vt-go` is libghostty-vt translated to Go; it imports no other module, and `pmancli` and `pmon` import it.
 Cobra, the TUI and anything else about the CLI or the TUI belong to `pmancli`; the monitor belongs to `pmon`; what the monitor and pman share belongs to `common`; everything else belongs to `pmanlib`.
 The `justfile` at the root runs tasks over every module; `just work` creates the uncommitted `go.work`.
 
@@ -41,7 +41,6 @@ The `justfile` at the root runs tasks over every module; `just work` creates the
 │   │   └── loggerfactory slog logger construction from env / flags
 │   ├── pmonclient        client of the monitor's control and attach sockets
 │   ├── pmoncmd           pmon command line: flag names, argv, daemon marker
-│   ├── third_party       patched copies of charmbracelet/x ansi and vt
 │   └── wire              Cap'n Proto schema `pmon.capnp` and its generated code
 ├── pmanlib               module github.com/ngicks/pman/pmanlib
 │   ├── pman              pman usecase code: the Service

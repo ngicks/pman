@@ -5,8 +5,6 @@ import (
 	"context"
 	"slices"
 
-	vt "github.com/ngicks/pman/common/third_party/charmbracelet-x-vt"
-
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/core"
 )
 
@@ -61,9 +59,8 @@ type Model struct {
 	previewGen int // monotonic generation for terminal-preview drain/tick loops
 
 	// termPreviewDisabled turns off the vt terminal-view preview for the rest of
-	// the session after the emulator panics on a command's output (the vt/
-	// ultraviolet library can panic on some control sequences). Once set, all
-	// previews use the crash-proof sanitized-log view instead.
+	// the session after the emulator crashes on a command's output. Once set, all
+	// previews use the sanitized-log view instead.
 	termPreviewDisabled bool
 
 	popupMode bool // running inside a multiplexer popup
@@ -118,11 +115,11 @@ type previewState struct {
 	errMsg string
 	stream core.LogStream // live Tail+Follow reader for cmdID; nil when none
 
-	terminal  bool             // terminal-view mode (vt emulator) is active
-	streaming bool             // raw drain is live; the repaint tick runs while true
-	gen       int              // generation of the active drain/tick loop (see Model.previewGen)
-	raw       core.RawStream   // live raw attach stream for cmdID; nil when none
-	term      *vt.SafeEmulator // vt emulator for terminal-view; nil when none
+	terminal  bool           // terminal-view mode (vt emulator) is active
+	streaming bool           // raw drain is live; the repaint tick runs while true
+	gen       int            // generation of the active drain/tick loop (see Model.previewGen)
+	raw       core.RawStream // live raw attach stream for cmdID; nil when none
+	term      *previewTerm   // vt emulator for terminal-view; nil when none
 }
 
 // defViewerState holds the read-only definition-viewer overlay (Compose tab

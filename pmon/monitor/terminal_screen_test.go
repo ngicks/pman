@@ -8,20 +8,28 @@ import (
 	"testing"
 	"time"
 
-	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
-	vt "github.com/ngicks/pman/common/third_party/charmbracelet-x-vt"
+	"github.com/charmbracelet/x/ansi"
+	ghosttyvt "github.com/ngicks/pman/libghostty-vt-go"
+	"gotest.tools/v3/assert"
 )
 
 // renderVia replays raw in a fresh cols-by-rows emulator and returns its screen.
-func renderVia(cols, rows int, raw []byte) string {
-	term := vt.NewEmulator(cols, rows)
-	_, _ = term.Write(raw)
-	return term.Render()
+func renderVia(t *testing.T, cols, rows int, raw []byte) string {
+	t.Helper()
+	term, err := ghosttyvt.New(ghosttyvt.TerminalOption{Cols: cols, Rows: rows})
+	assert.NilError(t, err)
+	defer term.Close()
+	_, err = term.Write(raw)
+	assert.NilError(t, err)
+	lines, err := term.RenderRows(
+		ghosttyvt.RowRange{Last: rows - 1}, ghosttyvt.RenderOption{Escapes: true})
+	assert.NilError(t, err)
+	return strings.Join(lines, "\n")
 }
 
 func TestScreenTrackerSnapshotReconstructsScrolledOutChrome(t *testing.T) {
 	const cols, rows = 80, 24
-	tr := newScreenTracker(cols, rows, newCommandRuntimeState())
+	tr := newScreenTracker(cols, rows, newCommandRuntimeState(), nil)
 	t.Cleanup(tr.close)
 
 	// Paint chrome once, then push it out of the raw byte window.
@@ -45,7 +53,7 @@ func TestScreenTrackerSnapshotReconstructsScrolledOutChrome(t *testing.T) {
 		t.Fatal("snapshot returned nil for a healthy tracker")
 	}
 
-	got := renderVia(cols, rows, snap)
+	got := renderVia(t, cols, rows, snap)
 	for _, want := range []string{"HEADER-ONCE", "+--frame--+", "FINAL-LINE"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("snapshot render missing %q; got:\n%s", want, got)
@@ -55,7 +63,7 @@ func TestScreenTrackerSnapshotReconstructsScrolledOutChrome(t *testing.T) {
 	// A rotated raw window cannot reconstruct the one-time chrome.
 	full := raw.String()
 	tail := full[len(full)-256:]
-	broken := renderVia(cols, rows, []byte(tail))
+	broken := renderVia(t, cols, rows, []byte(tail))
 	if strings.Contains(broken, "HEADER-ONCE") {
 		t.Skip("ring window unexpectedly retained the header; adjust the fixture")
 	}
@@ -63,7 +71,7 @@ func TestScreenTrackerSnapshotReconstructsScrolledOutChrome(t *testing.T) {
 
 func TestScreenTrackerSnapshotMatchesFullReplay(t *testing.T) {
 	const cols, rows = 40, 10
-	tr := newScreenTracker(cols, rows, newCommandRuntimeState())
+	tr := newScreenTracker(cols, rows, newCommandRuntimeState(), nil)
 	t.Cleanup(tr.close)
 
 	var raw strings.Builder
@@ -76,8 +84,8 @@ func TestScreenTrackerSnapshotMatchesFullReplay(t *testing.T) {
 	write("\x1b[5;3Hmiddle row")
 	write("\x1b[10;1Hbottom")
 
-	fromSnapshot := renderVia(cols, rows, tr.snapshot())
-	fromFullReplay := renderVia(cols, rows, []byte(raw.String()))
+	fromSnapshot := renderVia(t, cols, rows, tr.snapshot())
+	fromFullReplay := renderVia(t, cols, rows, []byte(raw.String()))
 	if fromSnapshot != fromFullReplay {
 		t.Fatalf("snapshot render differs from full replay:\nsnapshot:\n%s\nreplay:\n%s",
 			fromSnapshot, fromFullReplay)
@@ -85,7 +93,7 @@ func TestScreenTrackerSnapshotMatchesFullReplay(t *testing.T) {
 }
 
 func TestScreenTrackerFeedDoesNotDeadlockOnQuery(t *testing.T) {
-	tr := newScreenTracker(80, 24, newCommandRuntimeState())
+	tr := newScreenTracker(80, 24, newCommandRuntimeState(), nil)
 	t.Cleanup(tr.close)
 
 	done := make(chan struct{})
@@ -215,13 +223,31 @@ func TestScreenTrackerCapture(t *testing.T) {
 			want: "ALT-0\nALT-1\n\n\n\n",
 		},
 		{
+			name: "history behind an active alt screen is the main screen's",
+			feed: func(tr *screenTracker) {
+				scrolled(tr)
+				tr.feed([]byte("\x1b[?1049h\x1b[2J\x1b[HALT-0\r\nALT-1"))
+			},
+			opts: captureOptions{start: -2, startSet: true},
+			want: "line-4\nline-5\nALT-0\nALT-1\n\n\n\n",
+		},
+		{
+			name: "history behind an alt screen in the middle of a sequence",
+			feed: func(tr *screenTracker) {
+				scrolled(tr)
+				tr.feed([]byte("\x1b[?1049h\x1b[2J\x1b[HALT-0\x1b]2;unfinished"))
+			},
+			opts: captureOptions{start: -1, startSet: true, end: 0, endSet: true},
+			want: "line-5\nALT-0\n",
+		},
+		{
 			name:    "unhealthy tracker",
 			feed:    func(tr *screenTracker) { tr.healthy = false },
 			wantErr: errScreenUnavailable,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tr := newScreenTracker(cols, rows, newCommandRuntimeState())
+			tr := newScreenTracker(cols, rows, newCommandRuntimeState(), nil)
 			t.Cleanup(tr.close)
 			tc.feed(tr)
 
@@ -241,7 +267,7 @@ func TestScreenTrackerCapture(t *testing.T) {
 
 func TestScreenTrackerCaptureEscapes(t *testing.T) {
 	const cols, rows = 20, 2
-	tr := newScreenTracker(cols, rows, newCommandRuntimeState())
+	tr := newScreenTracker(cols, rows, newCommandRuntimeState(), nil)
 	t.Cleanup(tr.close)
 	tr.feed([]byte("\x1b[31mRED\x1b[m ok"))
 
@@ -280,6 +306,95 @@ func TestScreenTrackerCaptureEscapes(t *testing.T) {
 	}
 	if string(blank) != "\n" {
 		t.Fatalf("blank styled row = %q, want %q", blank, "\n")
+	}
+}
+
+func TestScreenTrackerSnapshotPlacesCursorBehindClusters(t *testing.T) {
+	tr := newScreenTracker(20, 1, newCommandRuntimeState(), nil)
+	t.Cleanup(tr.close)
+	tr.feed([]byte("👨\u200d👩\u200d👧🇯🇵"))
+	assert.Assert(t, strings.Contains(string(tr.snapshot()), "\x1b[1;5H"),
+		"got %q", tr.snapshot())
+}
+
+func TestScreenTrackerCaptureKeepsHyperlinks(t *testing.T) {
+	tr := newScreenTracker(20, 2, newCommandRuntimeState(), nil)
+	t.Cleanup(tr.close)
+	tr.feed([]byte("a\x1b]8;;https://example.com\x07b\x1b]8;;\x07c"))
+
+	got, err := tr.capture(captureOptions{escapes: true, end: 0, endSet: true})
+	assert.NilError(t, err)
+	assert.Assert(t, strings.Contains(string(got), "\x1b]8;;https://example.com\x1b\\b"),
+		"got %q", got)
+}
+
+// A main-screen capture on an active alternate screen reads a copy. The
+// command's own screen has to come out of it unchanged.
+func TestScreenTrackerCaptureLeavesAltScreenActive(t *testing.T) {
+	tr := newScreenTracker(20, 3, newCommandRuntimeState(), nil)
+	t.Cleanup(tr.close)
+	tr.feed([]byte("1\r\n2\r\n3\r\n4\r\n\x1b[?1049h\x1b[HALT"))
+	before := string(tr.snapshot())
+
+	_, err := tr.capture(captureOptions{startWholeHistory: true})
+	assert.NilError(t, err)
+	assert.Equal(t, string(tr.snapshot()), before)
+
+	tr.feed([]byte("\x1b[?1049l"))
+	got, err := tr.capture(captureOptions{startWholeHistory: true})
+	assert.NilError(t, err)
+	assert.Equal(t, string(got), "1\n2\n3\n4\n\n")
+}
+
+func TestScreenTrackerKeepsTenThousandLines(t *testing.T) {
+	for _, cols := range []int{10, 80, 250} {
+		t.Run(strconv.Itoa(cols), func(t *testing.T) {
+			tr := newScreenTracker(cols, 24, newCommandRuntimeState(), nil)
+			t.Cleanup(tr.close)
+			// The history shrinks a block at a time, so its low point has to be
+			// looked for.
+			lowest := -1
+			for i := range 40_000 {
+				tr.feed([]byte("x\r\n"))
+				if i < 20_000 || i%50 != 0 {
+					continue
+				}
+				n, err := tr.term.ScrollbackRows()
+				assert.NilError(t, err)
+				if lowest < 0 || n < lowest {
+					lowest = n
+				}
+			}
+			assert.Assert(t, lowest >= 10_000, "the history fell to %d lines", lowest)
+		})
+	}
+}
+
+func TestScreenTrackerCrash(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		use  func() error
+	}{
+		{"trap", func() error { return fmt.Errorf("write: %w", ghosttyvt.ErrTrapped) }},
+		{"panic", func() error { panic("callback") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var crashes []error
+			tr := newScreenTracker(20, 3, newCommandRuntimeState(),
+				func(err error) { crashes = append(crashes, err) })
+			t.Cleanup(tr.close)
+
+			assert.Assert(t, tr.guard(tc.use) != nil)
+			assert.Equal(t, len(crashes), 1)
+
+			// Everything after the crash is ignored and reports nothing more.
+			tr.feed([]byte("x"))
+			tr.resize(10, 10)
+			assert.Assert(t, tr.snapshot() == nil)
+			_, err := tr.capture(captureOptions{})
+			assert.ErrorIs(t, err, errScreenUnavailable)
+			assert.Equal(t, len(crashes), 1)
+		})
 	}
 }
 

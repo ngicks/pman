@@ -386,6 +386,21 @@ func TestConcurrentTerminals(t *testing.T) {
 	assert.NilError(t, eg.Wait())
 }
 
+func TestGraphemeClusters(t *testing.T) {
+	for _, tc := range []struct {
+		on   bool
+		want int
+	}{{false, 6}, {true, 2}} {
+		term := newTerminal(t, ghosttyvt.TerminalOption{
+			Cols: 20, Rows: 2, GraphemeClusters: tc.on,
+		})
+		write(t, term, "👨\u200d👩\u200d👧")
+		cursor, err := term.Cursor()
+		assert.NilError(t, err)
+		assert.Equal(t, cursor.X, tc.want)
+	}
+}
+
 func BenchmarkWrite(b *testing.B) {
 	for _, tc := range []struct{ name, line string }{
 		{"plain", "the quick brown fox jumps over the lazy dog 0123456789\r\n"},

@@ -94,7 +94,6 @@ character limit in the scope rules applies to comma-joined scopes.
 | `store`       | `pmanlib/pman/store/`, including migrations and sqlc output    |
 | `tui`         | `pmancli/pman/tui/`, including its `internal/` and `widget/`   |
 | `internal`    | `pmancli/internal/` and `pmanlib/internal/`, the small helpers |
-| `third_party` | `common/third_party/`, the patched upstream copies             |
 | `flock`       | `common/pkg/flock/`                                            |
 | `hrstr`       | `common/pkg/hrstr/`                                            |
 | `muxctl`      | `pmanlib/pkg/muxctl/`, including the tmux driver               |

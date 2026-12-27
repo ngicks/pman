@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -15,7 +16,7 @@ import (
 func runtimeStateFeed(t *testing.T) (*commandRuntimeState, func(string)) {
 	t.Helper()
 	st := newCommandRuntimeState()
-	tr := newScreenTracker(80, 24, st)
+	tr := newScreenTracker(80, 24, st, nil)
 	t.Cleanup(tr.close)
 	return st, func(raw string) { tr.feed([]byte(raw)) }
 }
@@ -41,6 +42,20 @@ func TestCommandRuntimeState_LatchesTitle(t *testing.T) {
 
 	feed("\x1b]0;second title\x1b\\")
 	assert.Equal(t, st.snapshot().Title, "second title")
+
+	feed("\x1b]0;✳ done\x07")
+	assert.Equal(t, st.snapshot().Title, "✳ done")
+
+	feed("\x1b]2;a; b\x07")
+	assert.Equal(t, st.snapshot().Title, "a; b")
+
+	feed("\x1b]2;\x07")
+	assert.Equal(t, st.snapshot().Title, "")
+	assert.Equal(t, st.snapshot().TitleSet, true)
+
+	// The emulator cuts a title at 1024 bytes, here in the middle of a rune.
+	feed("\x1b]2;x" + strings.Repeat("é", 600) + "\x07")
+	assert.Equal(t, st.snapshot().Title, "x"+strings.Repeat("é", 511)+"\uFFFD")
 }
 
 func TestCommandRuntimeState_LatchesCwd(t *testing.T) {
@@ -89,6 +104,18 @@ func TestCommandRuntimeState_SeedsCwdFromConfiguredDir(t *testing.T) {
 	st.reset()
 	st.seedCwd("")
 	assert.Equal(t, st.snapshot().CwdSet, false)
+}
+
+func TestCommandRuntimeState_LatchesBarePathCwd(t *testing.T) {
+	for _, report := range []string{
+		"\x1b]9;9;/tmp/my dir\x07",
+		"\x1b]1337;CurrentDir=/tmp/my dir\x07",
+	} {
+		st, feed := runtimeStateFeed(t)
+		feed("\x1b]7;file://host/tmp/old\x07" + report)
+		assert.Equal(t, st.snapshot().Cwd, "file://localhost/tmp/my%20dir")
+		assert.Equal(t, st.snapshot().view().Cwd, "/tmp/my dir")
+	}
 }
 
 func TestCwdPath(t *testing.T) {
@@ -169,10 +196,8 @@ func TestCommandRuntimeState_UnparseableCwdIsEmptyOnTheWire(t *testing.T) {
 func TestCommandRuntimeState_SanitizesInvalidUTF8(t *testing.T) {
 	st, feed := runtimeStateFeed(t)
 
-	// The vendored parser keeps a 0x9C continuation byte (the middle of "✳",
-	// E2 9C B3) inside the OSC string, so a glyph title arrives whole. The
-	// unpatched parser cut it there and handed the latch the invalid fragment
-	// "\xe2" — which the sanitizing below still guards against.
+	// The middle byte of "✳" (E2 9C B3) is also the C1 string terminator. A
+	// parser that took it for one would cut the title there.
 	feed("\x1b]0;✳ Mermaid-cli lint hook\x07")
 	title := st.snapshot().Title
 	assert.Assert(t, utf8.ValidString(title), "latched title %q is invalid UTF-8", title)
@@ -199,8 +224,7 @@ func TestCommandRuntimeState_SanitizesInvalidUTF8(t *testing.T) {
 // TestEncodeRuntimeState_MangledTitle pins that one invalid-UTF-8 latched
 // string never fails the encoding of a status or runtime-state message, which
 // would blank all runtime columns for the command instead of just degrading
-// the title. The mangled fragment is latched directly — the vendored parser no
-// longer produces one from a glyph title, and the guard must hold either way.
+// the title.
 func TestEncodeRuntimeState_MangledTitle(t *testing.T) {
 	st, feed := runtimeStateFeed(t)
 
@@ -265,10 +289,19 @@ func TestCommandRuntimeState_LatchesNotifications(t *testing.T) {
 			wantLatch: true,
 		},
 		{
-			name:      "osc 777 notify without body",
-			raw:       "\x1b]777;notify;Agent\x07",
+			name:      "osc 777 notify with an empty body",
+			raw:       "\x1b]777;notify;Agent;\x07",
 			wantTitle: "Agent",
 			wantLatch: true,
+		},
+		{
+			// The emulator requires the separator behind the title.
+			name: "osc 777 notify without a body field",
+			raw:  "\x1b]777;notify;Agent\x07",
+		},
+		{
+			name: "osc 9 without a message",
+			raw:  "\x1b]9;\x07",
 		},
 		{
 			name: "osc 777 other subtype",

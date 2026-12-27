@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/core"
 )
 

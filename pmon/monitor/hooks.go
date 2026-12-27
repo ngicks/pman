@@ -54,7 +54,7 @@ type hookInvocation struct {
 type hookExecFunc func(ctx context.Context, argv []string, dir string, env []string) error
 
 // hookDispatcher runs the configured argv hooks for captured sequences. Events
-// arrive from the vt callbacks, which run under Monitor.outputMu, so dispatch
+// arrive from the emulator callbacks, which run under Monitor.outputMu, so dispatch
 // only ever enqueues: a single worker goroutine serializes the runs, and an
 // event that finds the queue full is dropped rather than made to wait.
 type hookDispatcher struct {
@@ -160,7 +160,7 @@ func (d *hookDispatcher) run(ctx context.Context) {
 
 // dispatch resolves ev against the current configuration and queues the two
 // together. It never blocks and never waits on anything that could: it runs
-// inside a vt callback while outputMu is held, so a busy queue costs the event,
+// inside an emulator callback while outputMu is held, so a busy queue costs the event,
 // not the command's output path.
 func (d *hookDispatcher) dispatch(ev hookEvent) {
 	if d == nil {

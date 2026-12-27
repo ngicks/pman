@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 
 	"github.com/ngicks/pman/common/logdriver"
 	"github.com/ngicks/pman/common/model"
-	vt "github.com/ngicks/pman/common/third_party/charmbracelet-x-vt"
+	ghosttyvt "github.com/ngicks/pman/libghostty-vt-go"
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/core"
 )
 
@@ -635,15 +636,11 @@ func TestInitSubscribesToEvents(t *testing.T) {
 	}
 }
 
-func TestDrainRawDoesNotDeadlockOnQueryResponses(t *testing.T) {
+func TestDrainRawDoesNotDeadlockOnQueries(t *testing.T) {
 	// A full-screen program emits terminal queries (DA1 ESC[c, secondary DA
-	// ESC[>c, cursor report ESC[6n, mode query ESC[?2026$p). The vt emulator
-	// answers them into an unbuffered internal pipe; if drainRawCmd does not
-	// drain that pipe, the first reply blocks term.Write under the write lock and
-	// starves Render(), hanging the UI. This drives the real drainRawCmd with a
-	// query-laden stream while a concurrent Render runs, and requires it to finish
-	// quickly. Without the discard drain it deadlocks (times out).
-	term := vt.NewSafeEmulator(40, 10)
+	// ESC[>c, cursor report ESC[6n, mode query ESC[?2026$p). Nobody reads a reply
+	// here, so neither the drain nor a concurrent Render may wait for one.
+	term := testPreviewTerm(t)
 	stream := coretest.NewFakeRawStream(256)
 	query := []byte("x\x1b[c y\x1b[>c\x1b[6n\x1b[?2026$p z\r\n")
 	for range 200 {
@@ -658,7 +655,7 @@ func TestDrainRawDoesNotDeadlockOnQueryResponses(t *testing.T) {
 			case <-stopRender:
 				return
 			default:
-				_ = term.Render()
+				_, _ = term.Render()
 			}
 		}
 	}()
@@ -671,9 +668,7 @@ func TestDrainRawDoesNotDeadlockOnQueryResponses(t *testing.T) {
 		close(stopRender)
 	case <-time.After(5 * time.Second):
 		close(stopRender)
-		t.Fatal(
-			"drainRawCmd deadlocked draining query responses (emulator response pipe not drained)",
-		)
+		t.Fatal("drainRawCmd deadlocked on terminal queries")
 	}
 }
 
@@ -681,52 +676,108 @@ func TestDrainRawResizeSizesEmulatorToPTY(t *testing.T) {
 	// A PTY size report must resize the local emulator to the command's actual
 	// render dimensions (so the preview matches and does not reflow), without any
 	// remote interaction.
-	term := vt.NewSafeEmulator(defaultPreviewCols, defaultPreviewRows)
+	term := testPreviewTerm(t)
 	stream := coretest.NewFakeRawStream(4)
 	stream.Ch <- RawChunk{Resize: &RawSize{Rows: 40, Cols: 120}}
 	stream.Ch <- RawChunk{Bytes: []byte("hello")}
 	_ = stream.Close()
 
 	_ = drainRawCmd(term, stream, "1", 1)()
-	if w := term.Width(); w != 120 {
-		t.Fatalf("emulator width should match reported PTY cols 120, got %d", w)
-	}
-	if h := term.Height(); h != 40 {
-		t.Fatalf("emulator height should match reported PTY rows 40, got %d", h)
+	if w, h := previewTermSize(t, term); w != 120 || h != 40 {
+		t.Fatalf("emulator size should match the reported PTY size 120x40, got %dx%d", w, h)
 	}
 }
 
-func TestDrainRawRecoversEmulatorPanic(t *testing.T) {
-	// The vt/ultraviolet emulator panics on some real control-sequence combos a
-	// full-screen TUI (codex) emits: a scroll region + XTWINOPS resize + line
-	// insert. drainRawCmd must recover and report a panicked close instead of
-	// crashing the whole TUI. This sequence is a verified-deterministic trigger.
-	term := vt.NewSafeEmulator(1, 1)
-	stream := coretest.NewFakeRawStream(2)
-	stream.Ch <- RawChunk{Bytes: []byte("\x1b[1;5r\x1b[8;24;80t\x1b[L")}
-	_ = stream.Close()
-
-	msg := drainRawCmd(term, stream, "1", 1)()
-	rc, ok := msg.(rawClosedMsg)
-	if !ok {
-		t.Fatalf("expected rawClosedMsg, got %T", msg)
+func testPreviewTerm(t *testing.T) *previewTerm {
+	t.Helper()
+	term, err := newPreviewTerm(defaultPreviewCols, defaultPreviewRows)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !rc.panicked {
-		t.Fatalf("a vt emulator panic must be reported as a panicked close, got %+v", rc)
+	return term
+}
+
+func previewTermSize(t *testing.T, term *previewTerm) (cols, rows int) {
+	t.Helper()
+	cols, rows, err := term.emu.Size()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cols, rows
+}
+
+// crashingEmulator fails in the way fail does, on writes, or on renders only.
+type crashingEmulator struct {
+	previewEmulator
+	fail       func() error
+	renderOnly bool
+}
+
+func (e crashingEmulator) Write(p []byte) (int, error) {
+	if e.renderOnly {
+		return len(p), nil
+	}
+	return 0, e.fail()
+}
+
+func (e crashingEmulator) RenderRows(
+	ghosttyvt.RowRange, ghosttyvt.RenderOption,
+) ([]string, error) {
+	return nil, e.fail()
+}
+
+func TestPreviewEmulatorCrashFallsBackToLogs(t *testing.T) {
+	fails := map[string]func() error{
+		"trap":  func() error { return ghosttyvt.ErrTrapped },
+		"panic": func() error { panic("boom") },
+	}
+	for name, fail := range fails {
+		for _, renderOnly := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s,renderOnly=%t", name, renderOnly), func(t *testing.T) {
+				term := testPreviewTerm(t)
+				term.emu = crashingEmulator{term.emu, fail, renderOnly}
+				m := seed()
+				m.commands.preview = previewState{
+					cmdID: "1", status: previewOK, terminal: true, streaming: true, gen: 7,
+					term: term,
+				}
+
+				stream := coretest.NewFakeRawStream(1)
+				stream.Ch <- RawChunk{Bytes: []byte("x")}
+				_ = stream.Close()
+				closed := drainRawCmd(term, stream, "1", 7)().(rawClosedMsg)
+				if renderOnly {
+					if closed.err != nil {
+						t.Fatalf("the drain should succeed, got %v", closed.err)
+					}
+					m, _ = m2tuple(m.onRawTick(rawTickMsg{cmdID: "1", gen: 7}))
+				} else {
+					m, _ = m2tuple(m.onRawClosed(closed))
+				}
+
+				if !m.termPreviewDisabled {
+					t.Fatal("a crash must disable terminal-view for the session")
+				}
+				if !strings.Contains(m.status, "terminal emulator crashed") {
+					t.Fatalf("the status line must report the crash, got %q", m.status)
+				}
+			})
+		}
 	}
 }
 
-func TestRawClosedPanicDisablesTerminalPreviewAndFallsBack(t *testing.T) {
+func TestRawClosedCrashDisablesTerminalPreviewAndFallsBack(t *testing.T) {
 	m := seed()
 	m.commands.preview = previewState{
 		cmdID: "1", status: previewOK, terminal: true, streaming: true, gen: 7,
 	}
-	m2, _ := m2tuple(m.onRawClosed(rawClosedMsg{cmdID: "1", gen: 7, panicked: true}))
+	m2, _ := m2tuple(m.onRawClosed(
+		rawClosedMsg{cmdID: "1", gen: 7, err: errPreviewTermCrashed}))
 	if !m2.termPreviewDisabled {
-		t.Fatalf("a panicked close must disable terminal-view for the session")
+		t.Fatalf("a crash must disable terminal-view for the session")
 	}
 	if m2.commands.preview.terminal {
-		t.Fatalf("a panicked close must leave terminal-view mode")
+		t.Fatalf("a crash must leave terminal-view mode")
 	}
 
 	// With terminal-view disabled, reconcile must never choose terminal-view again

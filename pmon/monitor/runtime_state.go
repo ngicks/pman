@@ -1,7 +1,6 @@
 package monitor
 
 import (
-	"bytes"
 	"net/url"
 	"strings"
 	"sync"
@@ -9,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ngicks/pman/common/model"
-	vt "github.com/ngicks/pman/common/third_party/charmbracelet-x-vt"
+	ghosttyvt "github.com/ngicks/pman/libghostty-vt-go"
 )
 
 // notificationEvent is a desktop notification a command asked for through
@@ -75,7 +74,7 @@ func (s runtimeSnapshot) view() runtimeView {
 // It lives only in memory and only for the current run - Monitor.runOnce resets
 // it, so a restarted command never shows the previous run's title or bell.
 //
-// The latch methods run inside vt callbacks, which fire from screenTracker.feed
+// The latch methods run inside emulator callbacks, which fire from screenTracker.feed
 // while Monitor.logCommandOutput holds outputMu. Nothing reachable from them may
 // take outputMu or re-enter the emulator: mu is a leaf lock, and the change
 // signal is sent after mu is released so the callback never holds two locks.
@@ -120,31 +119,28 @@ func (s *commandRuntimeState) emitHook(ev hookEvent) {
 	s.dispatchHook(ev)
 }
 
-// observe registers the emulator hooks that feed s. Title, BEL and the OSC 7
-// working directory arrive as vt callbacks - the emulator exposes neither a
-// title nor a cwd getter, so callbacks are the only route - while OSC 9 /
-// OSC 777 have no default vt handler and are registered directly. Handlers
-// return true only to keep the emulator from logging them as unhandled;
-// passthrough to attached viewers happens on the byte path, which the emulator
-// does not gate.
-func (s *commandRuntimeState) observe(term *vt.Emulator) {
-	term.SetCallbacks(vt.Callbacks{
-		Bell:             s.latchBell,
-		Title:            s.latchTitle,
-		WorkingDirectory: s.latchCwd,
-	})
-	term.RegisterOscHandler(9, func(data []byte) bool {
-		if body, ok := parseOsc9Notification(data); ok {
-			s.latchNotification("", body)
-		}
-		return true
-	})
-	term.RegisterOscHandler(777, func(data []byte) bool {
-		if title, body, ok := parseOsc777Notification(data); ok {
-			s.latchNotification(title, body)
-		}
-		return true
-	})
+// terminalHandlers returns the emulator callbacks that feed s. Passthrough to
+// attached viewers happens on the byte path, which the emulator does not gate.
+func (s *commandRuntimeState) terminalHandlers() ghosttyvt.Handlers {
+	return ghosttyvt.Handlers{
+		Bell:  s.latchBell,
+		Title: s.latchTitle,
+		WorkingDir: func(dir string) {
+			// OSC 9;9 and OSC 1337 carry a bare path. Shells send them on every
+			// prompt, often next to an OSC 7. The latch holds an OSC 7 payload,
+			// which an attach replays as such, so the path becomes one.
+			if strings.HasPrefix(dir, "/") {
+				dir = cwdURL(dir)
+			}
+			s.latchCwd(dir)
+		},
+		Notification: func(n ghosttyvt.Notification) {
+			// The emulator reports `OSC 9 ;` too, which says nothing.
+			if n != (ghosttyvt.Notification{}) {
+				s.latchNotification(n.Title, n.Body)
+			}
+		},
+	}
 }
 
 // snapshot returns the current state. The returned notification is never
@@ -173,14 +169,13 @@ func (s *commandRuntimeState) subscribeChange() (<-chan struct{}, func()) {
 }
 
 // sanitizeTermString makes a string captured from raw terminal bytes safe to
-// store. The emulator can hand over invalid UTF-8 — its parser cuts an OSC
-// string at a C1 byte even mid-rune, so "✳ done" (U+2733 = E2 9C B3, 0x9C is
-// C1 ST) arrives as the lone byte "\xe2" — and one invalid latched string
-// fails proto marshaling of every Status / WatchRuntimeState response, which
-// readers render as no runtime state at all: every column goes dark, not just
-// the title. Sanitizing at the latch covers proto, the hook dispatcher and any
-// future consumer at once; the replacement rune keeps a mangled title visible
-// instead of silently dropping it.
+// store. The emulator hands over OSC 7 and OSC 9 payloads as the command wrote
+// them, and it cuts a title at 1024 bytes even mid-rune. One invalid latched
+// string would fail the encoding of every Status / WatchRuntimeState response,
+// which readers render as no runtime state at all: every column goes dark, not
+// just the title. Sanitizing at the latch covers the wire, the hook dispatcher
+// and any future consumer at once; the replacement rune keeps a mangled string
+// visible instead of silently dropping it.
 func sanitizeTermString(s string) string {
 	return strings.ToValidUTF8(s, "�")
 }
@@ -389,32 +384,4 @@ func (s *commandRuntimeState) mutate(fn func() bool) bool {
 		s.changes.Send(struct{}{})
 	}
 	return changed
-}
-
-// parseOsc9Notification reads the iTerm2 notification form `9;<message>`. The
-// whole remainder is the message - messages contain semicolons - and ConEmu's
-// progress form (`9;4;…`) is skipped: it is not a notification.
-func parseOsc9Notification(data []byte) (body string, ok bool) {
-	rest, found := bytes.CutPrefix(data, []byte("9;"))
-	if !found || len(rest) == 0 {
-		return "", false
-	}
-	if rest[0] == '4' && (len(rest) == 1 || rest[1] == ';') {
-		return "", false
-	}
-	return string(rest), true
-}
-
-// parseOsc777Notification reads the urxvt/kitty form `777;notify;<title>;<body>`;
-// other 777 subtypes are ignored. The body is the unsplit remainder so its
-// semicolons survive.
-func parseOsc777Notification(data []byte) (title, body string, ok bool) {
-	parts := bytes.SplitN(data, []byte{';'}, 4)
-	if len(parts) < 3 || !bytes.Equal(parts[1], []byte("notify")) {
-		return "", "", false
-	}
-	if len(parts) == 4 {
-		body = string(parts[3])
-	}
-	return string(parts[2]), body, true
 }

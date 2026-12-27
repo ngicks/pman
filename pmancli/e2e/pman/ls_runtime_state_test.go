@@ -80,13 +80,10 @@ sleep 300
 }
 
 // TestLs_RuntimeStateSurvivesMangledTitle drives a glyph title through the real
-// binary: the unpatched parser cut "✳ done" (U+2733 = E2 9C B3) at the 0x9C —
-// read as an 8-bit ST even mid-rune — and the invalid latched fragment failed
-// proto marshaling of the whole Status response, listing as empty runtime
-// columns while the attached terminal still showed the full title. With the
-// vendored parser fix the title arrives whole; the latch-side sanitizing stays
-// as the guard that keeps the row serving even if a parser hands over garbage
-// again.
+// binary. A parser that reads the 0x9C inside "✳ done" (U+2733 = E2 9C B3) as
+// an 8-bit ST cuts the title mid-rune, and an invalid latched fragment fails
+// the encoding of the whole Status response: the row lists with empty runtime
+// columns while the attached terminal still shows the full title.
 func TestLs_RuntimeStateSurvivesMangledTitle(t *testing.T) {
 	t.Parallel()
 	ctx := testContext(t)
@@ -109,11 +106,9 @@ sleep 300
 	// The ASCII title first: the capture path works before the glyph arrives.
 	pollOutput(ctx, env, "plain title", "ls", "--format", "{{.Title}}")
 
-	// The vendored parser keeps the 0x9C continuation byte inside the OSC
-	// string, so the glyph title arrives whole. Empty here is the original
-	// bug: an invalid-UTF-8 latch killed the RPC and took every runtime
-	// column with it; "�" would mean the parser regressed to cutting the
-	// title and only the latch-side sanitizing held.
+	// The glyph title arrives whole. Empty here means that an invalid-UTF-8
+	// latch killed the RPC and took every runtime column with it; "�" means
+	// that the parser cut the title and only the latch-side sanitizing held.
 	pollOutput(ctx, env, "✳ done", "ls", "--format", "{{.Title}}")
 }
 

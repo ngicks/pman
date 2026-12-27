@@ -25,7 +25,15 @@ By default the capture covers the visible screen. `-S, --start-line` and
 `-E, --end-line` share one line index space: `0` is the topmost visible row and
 negative numbers reach into history, which is the terminal emulator's
 scrollback. Out-of-range values are clamped to the lines that exist rather than
-rejected. The alternate screen has no history of its own.
+rejected. The history holds at least the latest 10,000 lines.
+
+The alternate screen has no history of its own. While it is active, a capture
+covers its rows, and negative line numbers reach into the history of the main
+screen. With `-a`, there is no history to reach.
+
+A crash of the terminal emulator makes the screen unavailable until the next
+start of the command. [`pman inspect`](./pman-inspect.1.md) then lists the crash
+under `warnings`.
 
 Trailing unused positions at each line's end are trimmed unless `-N` is given.
 

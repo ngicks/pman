@@ -12,9 +12,8 @@ import (
 // `go install github.com/ngicks/pman/pmancli/cmd/pman@<version>`: the go
 // command refuses to install a module whose go.mod carries replace or exclude
 // directives, and the install also reads the go.mod of the required pmanlib.
-// Patched dependencies are folded into common under third_party instead (see
-// common/third_party/README.md). A local build resolves pmanlib and common
-// through go.work, which is not committed.
+// A local build resolves the modules of this repository through go.work, which
+// is not committed.
 func TestGoModIsInstallable(t *testing.T) {
 	for _, path := range []string{
 		filepath.Join("..", "..", "go.mod"),

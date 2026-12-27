@@ -66,7 +66,7 @@ type Monitor struct {
 
 	cfg *model.CommandConfig
 	// stateJSON is the detail of state.json. It is only touched on the
-	// goroutine that drives the runs.
+	// goroutine that drives the runs, and by waitChild on its behalf.
 	stateJSON *model.CommandState
 	evtLog    *eventlog.Writer
 
@@ -151,10 +151,10 @@ type Monitor struct {
 	// connections, which is what ends each of them.
 	wg sync.WaitGroup
 
-	// runAnomalies collects what went wrong as the latest run ended. It is
-	// written and read on the goroutine that drives the run - the one that
-	// tears a run down and the one that publishes its outcome - so it needs no
-	// lock of its own.
+	// runAnomalies collects what went wrong in the latest run. It is written and
+	// read on the goroutine that drives the run - the one that tears a run down
+	// and the one that publishes its outcome - so it needs no lock of its own.
+	// waitChild lends it out while that goroutine waits for the command.
 	runAnomalies []runAnomaly
 
 	// sweepFn terminates the processes a finished run left in the command's own
@@ -273,7 +273,6 @@ func (m *Monitor) emitEvent(e model.Event) {
 }
 
 func (m *Monitor) Close() error {
-	// End the screen mirror's response-pipe drain goroutine (see screenTracker).
 	m.outputMu.Lock()
 	m.screen.close()
 	m.screen = nil

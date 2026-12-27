@@ -1,18 +1,17 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"maps"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/ngicks/pman/common/logdriver"
 	"github.com/ngicks/pman/common/model"
-	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
-	vt "github.com/ngicks/pman/common/third_party/charmbracelet-x-vt"
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/core"
 )
 
@@ -214,8 +213,7 @@ func (m *Model) reconcilePreview() tea.Cmd {
 	// Terminal-view mode: a running, TTY-backed command has a faithful raw PTY
 	// stream, so render it through a vt emulator. Everything else (exited, or a
 	// non-TTY log-only command) falls back to the sanitized log text below. A
-	// command whose vt preview previously panicked also falls back here, since the
-	// predicate includes && !m.termPreviewDisabled.
+	// crashed emulator (termPreviewDisabled) makes every command fall back too.
 	if c.State == model.EventTypeRunning && c.Tty && !m.termPreviewDisabled {
 		m.commands.preview = previewState{cmdID: c.ID, status: previewLoading, terminal: true}
 		return m.openRawCmd(c.ID)
@@ -352,10 +350,9 @@ type rawTickMsg struct {
 // channel closed (command exited / detached) or yielded an error. It carries
 // (cmdID, gen) so a close for a superseded preview is ignored.
 type rawClosedMsg struct {
-	cmdID    string
-	gen      int
-	err      error
-	panicked bool // the vt emulator panicked draining this stream; fall back to logs
+	cmdID string
+	gen   int
+	err   error // wraps errPreviewTermCrashed when the emulator failed
 }
 
 func (m Model) openRawCmd(id string) tea.Cmd {
@@ -368,53 +365,24 @@ func (m Model) openRawCmd(id string) tea.Cmd {
 }
 
 // drainRawCmd pumps the whole raw stream into the shared emulator off the update
-// loop: bytes never touch the bubbletea message loop. It writes each chunk
-// directly into term (a SafeEmulator, so a concurrent Render/Resize is safe) and
-// returns a single rawClosedMsg when the stream channel closes or errors, or a
-// rawClosedMsg{panicked: true} if the emulator panics while draining (so the
-// model disables terminal-view and falls back to logs).
-func drainRawCmd(term *vt.SafeEmulator, stream RawStream, id string, gen int) tea.Cmd {
-	return func() (msg tea.Msg) {
-		// A full-screen program emits terminal queries (device attributes, cursor
-		// reports, mode queries); the vt emulator answers them by writing into its
-		// internal, UNBUFFERED response pipe. This preview never sends input back to
-		// the remote PTY (D9), so those replies must be drained and discarded — if
-		// they are not, the first reply blocks term.Write under the emulator's write
-		// lock and starves Render(), hanging the whole UI. Closing the response-pipe
-		// writer when draining ends unblocks (and ends) this reader.
-		go func() { _, _ = io.Copy(io.Discard, term) }()
-		// Unblock (and end) the discard goroutine by closing only the emulator's
-		// internal response-pipe writer. We deliberately do NOT call term.Close():
-		// that also writes the emulator's unsynchronized `closed` flag, which would
-		// data-race the discard goroutine's Read. Closing the pipe writer makes that
-		// Read return EOF without touching any shared emulator field.
-		defer func() {
-			if pw, ok := term.InputPipe().(*io.PipeWriter); ok {
-				_ = pw.Close()
-			}
-		}()
-		// The vt/ultraviolet emulator can panic on some real control sequences (a
-		// scroll region + XTWINOPS resize + line insert, as a full-screen TUI such
-		// as codex emits). A passive preview must never crash the TUI: recover and
-		// report a panicked close, so the model disables terminal-view and falls
-		// back to the sanitized log preview.
-		defer func() {
-			if r := recover(); r != nil {
-				msg = rawClosedMsg{cmdID: id, gen: gen, panicked: true}
-			}
-		}()
+// loop: bytes never touch the bubbletea message loop. It returns a single
+// rawClosedMsg when the stream channel closes or errors, or when the emulator
+// crashes.
+func drainRawCmd(term *previewTerm, stream RawStream, id string, gen int) tea.Cmd {
+	return func() tea.Msg {
 		for chunk := range stream.Chunks() {
-			if chunk.Err != nil {
-				return rawClosedMsg{cmdID: id, gen: gen, err: chunk.Err}
-			}
-			if chunk.Resize != nil {
+			err := chunk.Err
+			switch {
+			case err != nil:
+			case chunk.Resize != nil:
 				if chunk.Resize.Cols > 0 && chunk.Resize.Rows > 0 {
-					term.Resize(chunk.Resize.Cols, chunk.Resize.Rows)
+					err = term.Resize(chunk.Resize.Cols, chunk.Resize.Rows)
 				}
-				continue
+			case len(chunk.Bytes) > 0:
+				err = term.Write(chunk.Bytes)
 			}
-			if len(chunk.Bytes) > 0 {
-				_, _ = term.Write(chunk.Bytes)
+			if err != nil {
+				return rawClosedMsg{cmdID: id, gen: gen, err: err}
 			}
 		}
 		return rawClosedMsg{cmdID: id, gen: gen}
@@ -451,9 +419,12 @@ func (m Model) onRawOpened(msg rawOpenedMsg) (tea.Model, tea.Cmd) {
 	// Create the emulator at a default size; the command's real PTY size arrives
 	// as the first resize chunk over the raw stream and resizes it (D9: the
 	// remote PTY is never touched).
-	term := vt.NewSafeEmulator(defaultPreviewCols, defaultPreviewRows)
+	term, err := newPreviewTerm(defaultPreviewCols, defaultPreviewRows)
 	p.term = term
 	p.raw = msg.stream
+	if err != nil {
+		return m.dropTermPreview(err)
+	}
 	p.status = previewOK
 	p.streaming = true
 	// Bump the monotonic generation so a tick/close from any superseded loop is
@@ -474,46 +445,35 @@ func (m Model) onRawTick(msg rawTickMsg) (tea.Model, tea.Cmd) {
 	if msg.cmdID != p.cmdID || msg.gen != p.gen || !p.streaming {
 		return m, nil // a newer preview took over, or the stream closed; stop ticking
 	}
-	// Probe the render under recover on the Update goroutine: a Render-only panic
-	// (one not preceded by a Write panic) cannot be handled in View (value
-	// receiver), so catch it here and fall back to the crash-proof log view, the
-	// same way the panicked drain does.
-	if p.term != nil && renderPanics(p.term) {
-		m.termPreviewDisabled = true
-		m.stopPreview()
-		m.commands.preview = previewState{}
-		return m, (&m).reconcilePreview()
+	// Probe the render on the Update goroutine: a crash that only a render causes
+	// cannot be handled in View (value receiver).
+	if p.term != nil {
+		if _, err := p.term.Render(); err != nil {
+			return m.dropTermPreview(err)
+		}
 	}
 	// The repaint is otherwise implicit: bubbletea renders after this Update and
 	// renderPreview reads term.Render(). Keep the cadence for this preview.
 	return m, rawTickCmd(msg.cmdID, msg.gen)
 }
 
-// renderPanics reports whether rendering the emulator panics, recovering so a
-// vt/ultraviolet crash never propagates. Used to detect a Render-side panic on
-// the Update goroutine so terminal-view can be disabled.
-func renderPanics(term *vt.SafeEmulator) (panicked bool) {
-	defer func() {
-		if r := recover(); r != nil {
-			panicked = true
-		}
-	}()
-	_ = term.Render()
-	return false
+// dropTermPreview falls back to the sanitized log preview for the rest of the
+// session after the emulator crashed on a command's output, and tells the user
+// why the preview changed.
+func (m Model) dropTermPreview(err error) (tea.Model, tea.Cmd) {
+	m.termPreviewDisabled = true
+	m.status = fmt.Sprintf("previews show logs until pman tui restarts: %v", err)
+	m.stopPreview()
+	m.commands.preview = previewState{}
+	return m, (&m).reconcilePreview()
 }
 
 func (m Model) onRawClosed(msg rawClosedMsg) (tea.Model, tea.Cmd) {
 	if msg.cmdID != m.commands.preview.cmdID || msg.gen != m.commands.preview.gen {
 		return m, nil // stale stream for a superseded preview
 	}
-	if msg.panicked {
-		// The vt emulator crashed on this command's output. Disable terminal-view
-		// for the rest of the session and fall back to the crash-proof sanitized
-		// log preview, re-reconciling to open the log reader for the selection.
-		m.termPreviewDisabled = true
-		m.stopPreview()
-		m.commands.preview = previewState{}
-		return m, (&m).reconcilePreview()
+	if errors.Is(msg.err, errPreviewTermCrashed) {
+		return m.dropTermPreview(msg.err)
 	}
 	if msg.err != nil {
 		m.commands.preview.status = previewError
@@ -528,24 +488,20 @@ func (m Model) onRawClosed(msg rawClosedMsg) (tea.Model, tea.Cmd) {
 }
 
 // renderPreviewTerm renders the current emulator frame as preview lines. Each
-// line is defensively terminated with an SGR reset so a style left open at the
-// emulator's truncation boundary cannot bleed past the box's right border.
-func (m Model) renderPreviewTerm() (lines []string) {
+// line is terminated with an SGR reset, because cropping to the pane may cut off
+// the one it ends with.
+func (m Model) renderPreviewTerm() []string {
 	if m.commands.preview.term == nil {
 		return nil
 	}
-	// term.Render reads the emulator buffer, which a prior write may have left in a
-	// state the vt/ultraviolet library mishandles; never let that crash the TUI.
-	defer func() {
-		if r := recover(); r != nil {
-			lines = []string{"(terminal preview unavailable)"}
-		}
-	}()
-	rendered := strings.Split(m.commands.preview.term.Render(), "\n")
-	for i := range rendered {
-		rendered[i] += ansi.ResetStyle
+	lines, err := m.commands.preview.term.Render()
+	if err != nil {
+		return []string{"(terminal preview unavailable)"}
 	}
-	return rendered
+	for i := range lines {
+		lines[i] += ansi.ResetStyle
+	}
+	return lines
 }
 
 // --- attach handoff ---------------------------------------------------------

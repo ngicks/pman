@@ -11,14 +11,15 @@ default:
 # Create or update a local go.work using every module. go.work is not
 # committed, so each checkout creates its own.
 #
-# The go command reads the go.mod of the pmanlib version pmancli requires
-# even in workspace mode, so its go.mod must name a pushed commit or tag.
+# The go command reads the go.mod of the pmanlib and libghostty-vt-go versions
+# the other modules require even in workspace mode, so a go.mod must name a
+# pushed commit or tag.
 work:
     test -f go.work || go work init
     go work use {{modules}}
 
-# Tidy every module. pmancli resolves pmanlib at the version its go.mod
-# requires, so tidying it needs that version to be fetchable.
+# Tidy every module. A module resolves the others at the versions its go.mod
+# requires, so tidying it needs those versions to be fetchable.
 tidy:
     for m in {{modules}}; do (cd $m && go mod tidy); done
 
@@ -29,8 +30,6 @@ kama *args:
 # Regenerate generated sources: the partial variant of config.Config
 # (`kama run` with common/kama.yaml), the Cap'n Proto code of common/wire
 # and the sqlc queries.
-# go generate in common is limited to wire because common/third_party
-# carries upstream generators whose output is not part of the copies.
 # common/wire needs nix: it runs the capnp schema compiler through
 # `nix shell nixpkgs#capnproto`. capnpc-go is the tool pinned in common/go.mod.
 generate:
@@ -80,8 +79,8 @@ check: fmt lint vet test
 #
 # `ver bump` takes the modules to bump. Without one it bumps every updated
 # module and every module depending on one. It works dependencies first:
-# common, then pmanlib and pmon, then pmancli. libghostty-vt-go depends on no
-# module of this repository. For each module it requires
+# common and libghostty-vt-go, then pmanlib and pmon, then pmancli. For each
+# module it requires
 # the in-repo dependencies at their versions (`go get` and `go mod tidy`),
 # commits the release, tags it, starts the next development version, and
 # pushes the branch and the tag to origin. --skip-push keeps the run local,
@@ -92,16 +91,17 @@ check: fmt lint vet test
 # common without a named module selects pmon too.
 #
 # Between releases, pmanlib, pmancli and pmon require common by the
-# pseudo-version of a pushed commit, and pmancli requires pmanlib the same
-# way. A change that crosses modules takes one push per layer: common, then
-# pmanlib and pmon, then pmancli.
+# pseudo-version of a pushed commit. pmancli requires pmanlib, and pmancli and
+# pmon require libghostty-vt-go, the same way. A change that crosses modules
+# takes one push per layer: common and libghostty-vt-go, then pmanlib and pmon,
+# then pmancli.
 #
 # Examples:
 #
 #	just ver ls
 #	just ver bump --dry-run --release
 #	just ver bump --release
-#	just ver bump --target minor --release common pmanlib pmon pmancli
+#	just ver bump --target minor --release common libghostty-vt-go pmanlib pmon pmancli
 #
 # bump requires a clean work tree unless --dry-run or --no-commit.
 ver *args:

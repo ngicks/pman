@@ -25,9 +25,17 @@ screen, err := term.Text()
 
 - Every `Terminal` owns a separate copy of the library and at least 1.5 MB of memory. Different terminals can be used concurrently. A single terminal is not safe for concurrent use.
 - A crash inside the library becomes `ErrTrapped`, and the terminal stays unusable. The library is built without runtime safety checks, so some of its bugs can corrupt the terminal's own memory instead of crashing.
-- `Row` and `Format` read the active screen. While the alternate screen is active, the main screen and its scrollback are not reachable.
+- `Row`, `RenderRows` and `Format` read the active screen. While the alternate screen is active, read the main screen and its scrollback from a `Clone` that left the alternate screen:
+
+  ```go
+  clone, err := term.Clone()
+  // CAN ends a sequence the program has not finished yet.
+  _, err = clone.Write([]byte("\x18\x1b[?1047l"))
+  ```
+
+- `RenderRows` writes text, SGR and OSC 8 only. `Format` with `FormatVt` also moves the cursor and erases cells, so its output suits a terminal and nothing else.
 - The library recognises desktop notifications in OSC 9 and OSC 777 only.
-- The wrapper does not cover key and mouse encoding, selection, search, snapshots, the render state, colour configuration, clipboard requests, progress reports and mode queries. The generated code contains them, but its package is internal, so using them requires extending the wrapper. Kitty graphics are not available in WebAssembly builds.
+- The wrapper does not cover key and mouse encoding, selection, search, saving snapshots, the render state, colour configuration, clipboard requests, progress reports and mode queries. The generated code contains them, but its package is internal, so using them requires extending the wrapper. Kitty graphics are not available in WebAssembly builds.
 
 ## Regenerate
 

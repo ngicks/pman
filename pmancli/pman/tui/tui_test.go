@@ -1385,16 +1385,15 @@ func TestPreviewTerminalEmulatorSizedToPTYNotPane(t *testing.T) {
 	}
 	// The emulator opens at the default size; the command's real PTY size arrives
 	// as a resize chunk over the raw stream (D9: the remote PTY is never touched).
-	if term.Width() != defaultPreviewCols || term.Height() != defaultPreviewRows {
+	if w, h := previewTermSize(t, term); w != defaultPreviewCols || h != defaultPreviewRows {
 		t.Fatalf("emulator should open at the default size %dx%d, got %dx%d",
-			defaultPreviewCols, defaultPreviewRows, term.Width(), term.Height())
+			defaultPreviewCols, defaultPreviewRows, w, h)
 	}
 
 	// A window resize must not touch the emulator: it is sized to the PTY, not the
 	// pane, and the preview crops it on render.
 	m, _ = upd(m, tea.WindowSizeMsg{Width: 120, Height: 40})
-	if term.Width() != defaultPreviewCols || term.Height() != defaultPreviewRows {
-		t.Fatalf("a window resize must not resize the PTY-sized emulator, got %dx%d",
-			term.Width(), term.Height())
+	if w, h := previewTermSize(t, term); w != defaultPreviewCols || h != defaultPreviewRows {
+		t.Fatalf("a window resize must not resize the PTY-sized emulator, got %dx%d", w, h)
 	}
 }

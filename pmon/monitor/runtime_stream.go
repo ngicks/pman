@@ -19,7 +19,7 @@ const defaultTitleThrottleInterval = 150 * time.Millisecond
 //
 // states may be nil, in which case only ctx ends the stream. This runs on the
 // call's handler goroutine and touches the runtime state's own lock only - never
-// outputMu, which vt callbacks hold while latching.
+// outputMu, which emulator callbacks hold while latching.
 func streamRuntimeState(
 	ctx context.Context,
 	st *commandRuntimeState,

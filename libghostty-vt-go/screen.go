@@ -181,15 +181,9 @@ func (t *Terminal) format(opt FormatOption) (string, error) {
 func (t *Terminal) Row(y int) ([]Cell, error) {
 	var cells []Cell
 	err := t.do(func() error {
-		cols := t.mustGetUint16(dataCols)
-		cells = make([]Cell, cols)
-		for x := range cols {
-			var err error
-			if cells[x], err = t.cell(x, y); err != nil {
-				return err
-			}
-		}
-		return nil
+		var err error
+		cells, err = t.row(nil, y)
+		return err
 	})
 	if err != nil {
 		return nil, err

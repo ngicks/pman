@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/ngicks/pman/common/attachframe"
-	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 )
 
 const (
@@ -206,8 +206,8 @@ func (m *Monitor) subscribeAttach(c *attachClient) (scrollback, terminalState []
 func (m *Monitor) replayLocked() (scrollback, terminalState []byte) {
 	// For a TTY command, hand over a coherent snapshot of the current screen
 	// from the server-side mirror; it reconstructs exactly regardless of ring
-	// rotation. Fall back to raw ring bytes when the mirror is absent or a vt
-	// hazard disabled it.
+	// rotation. Fall back to raw ring bytes when the mirror is absent or its
+	// emulator crashed.
 	if m.cfg.Tty {
 		scrollback = m.screen.snapshot()
 	}

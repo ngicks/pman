@@ -32,7 +32,11 @@ type TerminalOption struct {
 	// limit. Up to one block less than Scrollback may therefore remain. A
 	// limit smaller than a block keeps up to one block.
 	Scrollback int
-	Handlers   Handlers
+	// GraphemeClusters starts the terminal with mode 2027 set: the characters
+	// of a cluster, such as a flag or a joined emoji, share the cells of one
+	// character. The program can change the mode, and a full reset clears it.
+	GraphemeClusters bool
+	Handlers         Handlers
 }
 
 // Handlers receives what the program in the terminal asks for. A nil field
@@ -88,6 +92,11 @@ func New(opt TerminalOption) (*Terminal, error) {
 	if err := t.do(func() error { return t.init(opt) }); err != nil {
 		return nil, fmt.Errorf("creating terminal: %w", err)
 	}
+	if opt.GraphemeClusters {
+		if _, err := t.Write([]byte("\x1b[?2027h")); err != nil {
+			return nil, fmt.Errorf("creating terminal: %w", err)
+		}
+	}
 	return t, nil
 }
 
@@ -99,26 +108,36 @@ func validateSize(cols, rows int) error {
 }
 
 func (t *Terminal) init(opt TerminalOption) error {
+	if err := t.allocBuffers(); err != nil {
+		return err
+	}
 	var err error
-	if t.scratch, err = t.lib.alloc(scratchSize); err != nil {
-		return err
-	}
-	if t.input, err = t.lib.alloc(inputSize); err != nil {
-		return err
-	}
 	if t.handle, err = t.lib.newTerminal(t.scratch, opt.Cols, opt.Rows); err != nil {
 		return err
 	}
-	if err := t.setScrollback(opt.Scrollback); err != nil {
+	if err := t.setScrollback(uint32(opt.Scrollback)); err != nil {
+		return err
+	}
+	t.lib.putUint32(t.scratch, maxContinuation)
+	if err := t.set(optContinuationMaxBytes, t.scratch); err != nil {
 		return err
 	}
 	return t.registerHandlers()
 }
 
+func (t *Terminal) allocBuffers() error {
+	var err error
+	if t.scratch, err = t.lib.alloc(scratchSize); err != nil {
+		return err
+	}
+	t.input, err = t.lib.alloc(inputSize)
+	return err
+}
+
 // setScrollback also lifts the byte limit when lines are kept: the library
 // stops at whichever limit it reaches first, and its default byte limit holds
 // a single block.
-func (t *Terminal) setScrollback(lines int) error {
+func (t *Terminal) setScrollback(lines uint32) error {
 	maxBytes := uint32(math.MaxUint32)
 	if lines == 0 {
 		maxBytes = 0
@@ -127,7 +146,7 @@ func (t *Terminal) setScrollback(lines int) error {
 	if err := t.set(optScrollbackMaxBytes, t.scratch); err != nil {
 		return err
 	}
-	t.lib.putUint32(t.scratch, uint32(lines))
+	t.lib.putUint32(t.scratch, lines)
 	return t.set(optScrollbackMaxLines, t.scratch)
 }
 

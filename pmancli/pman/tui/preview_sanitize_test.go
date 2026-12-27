@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/coretest"
 )
 
@@ -24,6 +24,14 @@ func TestSanitizePreviewLineDropsTerminalStateControls(t *testing.T) {
 	}
 	if got != "startendhidden!" {
 		t.Fatalf("sanitized line = %q, want %q", got, "startendhidden!")
+	}
+}
+
+func TestSanitizePreviewLineDropsWholeGlyphTitle(t *testing.T) {
+	// The middle byte of "✳" (E2 9C B3) is also the C1 string terminator. A
+	// parser that took it for one would leave "done" in the line.
+	if got := sanitizePreviewLine("a\x1b]0;✳ done\x07b"); got != "ab" {
+		t.Fatalf("sanitized line = %q, want %q", got, "ab")
 	}
 }
 
