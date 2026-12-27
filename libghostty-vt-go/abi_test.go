@@ -52,6 +52,8 @@ func TestAbiMatchesLibrary(t *testing.T) {
 		{"GhosttyTerminalDesktopNotification", "title", notificationTitleOffset},
 		{"GhosttyTerminalDesktopNotification", "body", notificationBodyOffset},
 		{"GhosttyString", "len", stringLenOffset},
+		{"GhosttyWriter", "write", writerFuncOffset},
+		{"GhosttyWriter", "userdata", writerUserdataOffset},
 	} {
 		f, ok := abi.Types[tc.typ].Fields[tc.field]
 		assert.Assert(t, ok, "%s.%s", tc.typ, tc.field)
@@ -97,13 +99,17 @@ func TestReadingLeavesNoMemoryBehind(t *testing.T) {
 		assert.NilError(t, err)
 		_, err = term.Row(0)
 		assert.NilError(t, err)
+		_, err = term.lib.encodeSnapshot(term.scratch, term.handle)
+		assert.NilError(t, err)
 	}
 	read()
 	want := len(*term.lib.mod.Xmemory().Slice())
+	wantFuncs := len(*term.lib.mod.X__indirect_function_table())
 	for range 2000 {
 		read()
 	}
 	assert.Equal(t, len(*term.lib.mod.Xmemory().Slice()), want)
+	assert.Equal(t, len(*term.lib.mod.X__indirect_function_table()), wantFuncs)
 }
 
 func TestTrapDisablesTerminal(t *testing.T) {

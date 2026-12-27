@@ -638,7 +638,7 @@ func TestMonitorServerCaptureScreen(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &Monitor{cfg: &model.CommandConfig{Tty: tc.withTty}}
 			if tc.withTty {
-				m.screen = newScreenTracker(cols, rows, newCommandRuntimeState())
+				m.screen = newScreenTracker(cols, rows, newCommandRuntimeState(), nil)
 				t.Cleanup(m.screen.close)
 				m.screen.feed([]byte(tc.feed))
 			}

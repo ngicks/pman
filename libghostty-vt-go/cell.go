@@ -12,12 +12,30 @@ func (t *Terminal) gridRef(x, y int, out uint32) error {
 	if y < -history || y >= t.mustGetUint16(dataRows) {
 		return fmt.Errorf("%w: row %d", ErrInvalidArgument, y)
 	}
+	// The library finds a row of the visible part faster than one counted from
+	// the oldest line.
+	tag, row := uint32(pointTagActive), y
+	if y < 0 {
+		tag, row = pointTagScreen, history+y
+	}
 	point := t.scratch + scratchPointOffset
-	t.lib.putUint32(point, pointTagScreen)
+	t.lib.putUint32(point, tag)
 	t.lib.putUint16(point+pointXOffset, uint16(x))
-	t.lib.putUint32(point+pointYOffset, uint32(history+y))
+	t.lib.putUint32(point+pointYOffset, uint32(row))
 	return check("ghostty_terminal_grid_ref",
 		t.lib.mod.Xghostty_terminal_grid_ref(int32(t.handle), int32(point), int32(out)))
+}
+
+// row appends the cells of row y to dst.
+func (t *Terminal) row(dst []Cell, y int) ([]Cell, error) {
+	for x := range t.mustGetUint16(dataCols) {
+		c, err := t.cell(x, y)
+		if err != nil {
+			return nil, err
+		}
+		dst = append(dst, c)
+	}
+	return dst, nil
 }
 
 func (t *Terminal) cell(x, y int) (Cell, error) {

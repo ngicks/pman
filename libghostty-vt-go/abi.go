@@ -12,13 +12,14 @@ import (
 // the struct offsets against the description the library exports.
 
 const (
-	optWritePty            = 2
-	optBell                = 3
-	optTitleChanged        = 6
-	optPwdChanged          = 26
-	optScrollbackMaxBytes  = 28
-	optScrollbackMaxLines  = 29
-	optDesktopNotification = 30
+	optWritePty             = 2
+	optBell                 = 3
+	optTitleChanged         = 6
+	optPwdChanged           = 26
+	optScrollbackMaxBytes   = 28
+	optScrollbackMaxLines   = 29
+	optDesktopNotification  = 30
+	optContinuationMaxBytes = 32
 )
 
 const (
@@ -65,6 +66,7 @@ const (
 	resultOutOfSpace = -3
 
 	screenAlternate = 1
+	pointTagActive  = 0
 	pointTagScreen  = 2
 )
 
@@ -86,6 +88,9 @@ const (
 	notificationBodyOffset  = 8
 
 	stringLenOffset = 4
+
+	writerFuncOffset     = 0
+	writerUserdataOffset = 4
 )
 
 // The scratch block holds call arguments and results. A selection and a point
@@ -150,6 +155,12 @@ func (l *instance) addFunc(fn any) uint32 {
 	table := l.mod.X__indirect_function_table()
 	*table = append(*table, fn)
 	return uint32(len(*table) - 1)
+}
+
+// removeLastFunc undoes the most recent addFunc.
+func (l *instance) removeLastFunc() {
+	table := l.mod.X__indirect_function_table()
+	*table = (*table)[:len(*table)-1]
 }
 
 func (l *instance) newTerminal(out uint32, cols, rows int) (uint32, error) {

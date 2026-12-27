@@ -6,8 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
-	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
 
 	"github.com/ngicks/pman/common/model"
 	"github.com/ngicks/pman/pmancli/pman/tui/internal/core"

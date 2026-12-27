@@ -54,9 +54,6 @@ linters:
       tab-width: 2
   exclusions:
     paths:
-      # Vendored upstream code keeps upstream style; only the patches
-      # documented in common/third_party/README.md diverge from it.
-      - common/third_party
       # wasm2go output. The next generation overwrites any fix.
       - libghostty-vt-go/internal/vtwasm
 formatters:
@@ -65,7 +62,6 @@ formatters:
     - golines
   exclusions:
     paths:
-      - common/third_party
       - libghostty-vt-go/internal/vtwasm
   settings:
     golines:

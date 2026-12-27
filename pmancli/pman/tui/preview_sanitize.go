@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	ansi "github.com/ngicks/pman/common/third_party/charmbracelet-x-ansi"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // sanitizePreviewLine keeps printable text and SGR styling while dropping

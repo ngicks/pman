@@ -20,12 +20,12 @@ by pman.
 
 The runtime state a live monitor serves carries `Cwd` beside the title, the
 reported status and the bell: the working directory the command reports for
-itself, from its latest OSC 7 report or from the configured directory the run
+itself, from its latest OSC 7, OSC 9;9 or OSC 1337 `CurrentDir` report or from the configured directory the run
 was seeded with. It answers where the command stands now rather than where its
 definition says it starts, and is empty when nothing reported parsed as a path.
 
-The state also carries `warnings`, a list of messages about anomalies at the
-end of the latest run:
+The state also carries `warnings`, a list of messages about anomalies of the
+latest run:
 
 - `output reader still blocked after 1s` reports a reader of the command's
   output that had not finished one second after the survivor sweep finished.
@@ -34,6 +34,12 @@ end of the latest run:
 - `the stop signal did not end the command within its grace period; resorted
   to SIGKILL; detached processes may survive` reports a stop that ran out its
   timeout and ended the run with `SIGKILL`.
+
+- `the terminal emulator crashed; until the next start, screen capture is
+  unavailable, attach replays raw output, and title, bell, notification and
+  working directory reports are not picked up` reports a crash of the monitor's
+  terminal emulator. The command keeps running, and the message appears at once.
+  The other messages appear when the run ends.
 
 The list is absent until an anomaly occurs, and the next start resets it.
 

@@ -23,8 +23,8 @@ The repository holds five Go modules and no root `go.mod`:
 - `common` holds what pman and the monitor share: the command model, the configuration, the log driver, the event log, the monitor protocol and its client, and the state file format.
 - `pmanlib` is the library: the supervision service, compose, the multiplexer layer, the store and the client side of the monitor.
 - `pmancli` is the `pman` binary: the cobra commands, the CLI presentation and the TUI.
-- `pmon` is the `pmon` binary: the monitor process that supervises one command. It links `common` only, with no SQLite and no pman library.
-- `libghostty-vt-go` is a terminal emulator: [libghostty-vt](https://github.com/ghostty-org/ghostty) translated to Go. No other module uses it yet.
+- `pmon` is the `pmon` binary: the monitor process that supervises one command. It links `common` and `libghostty-vt-go`, with no SQLite and no pman library.
+- `libghostty-vt-go` is a terminal emulator: [libghostty-vt](https://github.com/ghostty-org/ghostty) translated to Go. `pmon` and `pmancli` use it.
 
 Run tasks with [just](https://just.systems) from the repository root:
 

@@ -44,10 +44,10 @@ when the event has nothing extra to report.
 - `failing_streak`: the decimal count of consecutive failed probes. It appears
   on `health_status` events.
 
-Three attributes describe an anomaly at the end of a run. They appear on the
+Four attributes describe an anomaly of a run. They appear on the
 run's terminal `exited` or `failed` event and are absent when nothing went
 wrong. No anomaly stops the run from ending. The monitor log carries the
-same warning for the output reader and the survivors, and
+same warning for the output reader, the screen and the survivors, and
 [`pman inspect`](./pman-inspect.1.md) lists every anomaly under the
 command's `warnings`.
 
@@ -60,6 +60,10 @@ command's `warnings`.
   blocked one second after the survivor sweep finished. A leftover process that
   kept the terminal or the output pipe open is the usual cause. Trailing output
   may be missing from the log.
+- `screen_crashed`: the literal `true`. The terminal emulator that mirrors the
+  screen of a TTY command crashed during the run. The command itself was
+  unaffected. `pman inspect` shows the warning from the crash on, while the
+  command still runs.
 - `survivors_unreaped`: a decimal count. It reports the processes still alive
   when the survivor sweep gave up after its 10 second bound. After a stop's
   `SIGKILL`, it reports the processes still alive 10 seconds later.

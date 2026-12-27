@@ -21,7 +21,8 @@ The flags behave like direct
 [`pman capture-screen`](./pman-capture-screen.1.md): the target must have
 `tty: true` and be running, the default range is the visible screen, `-S` and
 `-E` share one line index space where `0` is the top visible row and negative
-numbers reach into history, and out-of-range values are clamped. A service
+numbers reach into history, and out-of-range values are clamped. While the
+alternate screen is active, history is that of the main screen. A service
 without a TTY is rejected; read its output with
 [`pman compose logs`](./pman-compose-logs.1.md).
 

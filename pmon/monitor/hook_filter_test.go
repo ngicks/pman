@@ -59,14 +59,6 @@ func TestHookFilter_Blocks(t *testing.T) {
 			want:   "beforeafter",
 		},
 		{
-			// The emulator ends an OSC string on a raw 0x9C, so a filter that
-			// did not would keep dropping the rest of the stream.
-			name:   "title is stripped, c1 st terminated",
-			blocks: hookBlocks{Title: true},
-			chunks: []string{"before\x1b]2;title\x9cafter"},
-			want:   "beforeafter",
-		},
-		{
 			// An ESC ends the string whatever follows it; the sequence it
 			// opens is the next one's and must survive.
 			name:   "an esc that is not an st ends a blocked sequence",
@@ -93,13 +85,11 @@ func TestHookFilter_Blocks(t *testing.T) {
 			want:   "ab",
 		},
 		{
-			// The emulator decodes no UTF-8 inside an OSC string, so the 0x9C
-			// of "М" (U+041C) ends the title there too: the filter drops
-			// exactly what the emulator consumed and passes what it rendered.
-			name:   "a c1 st inside a utf-8 payload ends the sequence early",
-			blocks: hookBlocks{Title: true},
-			chunks: []string{"\x1b]2;\xd0\x9cx\x07after"},
-			want:   "x\x07after",
+			// ✳ is E2 9C B3 and М is D0 9C: that 0x9C is no C1 ST.
+			name:   "a 0x9c inside a rune does not end a title",
+			blocks: hookBlocks{Bell: true, Title: true},
+			chunks: []string{"before\x1b]0;✳ done\x07\x1b]2;М", "\x1b\\after"},
+			want:   "beforeafter",
 		},
 		{
 			name:   "an unhooked sequence keeps its c1 st",
@@ -134,17 +124,16 @@ func TestHookFilter_Blocks(t *testing.T) {
 			want:   "ab",
 		},
 		{
-			// Not a notification (parseOsc9Notification skips it), so not a
-			// hooked sequence.
+			// Progress is no notification, so it is not a hooked sequence.
 			name:   "conemu progress passes a notification block",
 			blocks: hookBlocks{Notification: true},
-			chunks: []string{"\x1b]9;4;1;50\x07", "\x1b]9;4\x07"},
-			want:   "\x1b]9;4;1;50\x07\x1b]9;4\x07",
+			chunks: []string{"\x1b]9;4;1;50\x07"},
+			want:   "\x1b]9;4;1;50\x07",
 		},
 		{
 			name:   "osc 9 message starting with 4 is still a notification",
 			blocks: hookBlocks{Notification: true},
-			chunks: []string{"\x1b]9;42 done\x07"},
+			chunks: []string{"\x1b]9;42 done\x07", "\x1b]9;4\x07"},
 			want:   "",
 		},
 		{
@@ -166,52 +155,12 @@ func TestHookFilter_Blocks(t *testing.T) {
 			want:   "\x1b]8;;https://example.com\x07link\x1b]8;;\x07",
 		},
 		{
-			// The emulator opens an OSC on a bare 0x9D, so letting it through
-			// would leave the viewer inside a string this filter thinks it is
-			// outside of - and its BEL stripped as a bell, so the string never
-			// ends for the viewer either.
-			name:   "c1 osc introducer, title stripped, bel terminated",
+			// Neither the emulator nor a UTF-8 terminal opens an OSC on a bare
+			// 0x9D.
+			name:   "a bare 0x9d is text",
 			blocks: hookBlocks{Bell: true, Title: true},
 			chunks: []string{"before\x9d2;title\x07after"},
-			want:   "beforeafter",
-		},
-		{
-			name:   "c1 osc introducer, st terminated",
-			blocks: hookBlocks{Title: true},
-			chunks: []string{"before\x9d0;title\x1b\\after"},
-			want:   "beforeafter",
-		},
-		{
-			name:   "c1 osc introducer, c1 st terminated",
-			blocks: hookBlocks{Title: true},
-			chunks: []string{"before\x9d2;title\x9cafter"},
-			want:   "beforeafter",
-		},
-		{
-			name:   "c1 osc introducer, aborted",
-			blocks: hookBlocks{Title: true},
-			chunks: []string{"a\x9d2;t\x18b"},
-			want:   "ab",
-		},
-		{
-			name:   "c1 osc introducer, notification stripped",
-			blocks: hookBlocks{Notification: true},
-			chunks: []string{"a\x9d777;notify;Agent;needs input\x07b"},
-			want:   "ab",
-		},
-		{
-			// Nothing hooked speaks for OSC 8, so the whole sequence travels on
-			// with its introducer intact.
-			name:   "an unhooked c1 osc sequence passes whole",
-			blocks: hookBlocks{Bell: true, Title: true, Notification: true},
-			chunks: []string{"\x9d8;;https://example.com\x07link"},
-			want:   "\x9d8;;https://example.com\x07link",
-		},
-		{
-			name:   "a blocked c1 osc sequence split across chunks",
-			blocks: hookBlocks{Title: true},
-			chunks: []string{"out\x9d2;ti", "tle\x07rest"},
-			want:   "outrest",
+			want:   "before\x9d2;titleafter",
 		},
 		{
 			// The emulator drops the held ESC and starts the OSC on the 0x9D;
@@ -315,14 +264,22 @@ func TestHookFilter_Blocks(t *testing.T) {
 			want:   "😝!",
 		},
 		{
-			// A lead byte whose rune never arrives: advanceUtf8 takes the next
-			// two bytes as continuations whatever they are and prints the
-			// garbage rune, so those two bells are not bells for the emulator
-			// either - and the one after it, back in ground, is.
-			name:   "a truncated rune eats exactly its own continuation bytes",
+			name:   "a truncated rune does not hide a bell",
 			blocks: hookBlocks{Bell: true},
-			chunks: []string{"\xe3", "\a\a\a"},
-			want:   "\xe3\a\a",
+			chunks: []string{"\xe3", "\a\ax"},
+			want:   "\xe3x",
+		},
+		{
+			name:   "conemu commands never leak a notification",
+			blocks: hookBlocks{Notification: true},
+			chunks: []string{"\x1b]9;1;500\x07\x1b]9;9\x07\x1b]9;\x07x"},
+			want:   "\x1b]9;\x07x",
+		},
+		{
+			name:   "conemu working directory passes a notification block",
+			blocks: hookBlocks{Notification: true},
+			chunks: []string{"\x1b]9;9;/tmp\x07"},
+			want:   "\x1b]9;9;/tmp\x07",
 		},
 		{
 			name:   "csi sequences pass untouched",
@@ -359,8 +316,32 @@ func TestHookFilter_Blocks(t *testing.T) {
 			f := newHookFilter(tc.blocks)
 			assert.Assert(t, f != nil)
 			assert.Equal(t, filterChunks(f, tc.chunks...), tc.want)
+			checkFilterMatchesEmulator(t, tc.blocks, tc.chunks)
 		})
 	}
+}
+
+// checkFilterMatchesEmulator feeds chunks to the emulator with and without the
+// filter. The filter has to split the stream into sequences the way the
+// emulator does: then a viewer sees the same screen, and nothing blocked.
+func checkFilterMatchesEmulator(t *testing.T, blocks hookBlocks, chunks []string) {
+	t.Helper()
+	show := func(f *hookFilter) (string, runtimeSnapshot) {
+		st := newCommandRuntimeState()
+		tr := newScreenTracker(80, 5, st, nil)
+		defer tr.close()
+		for _, chunk := range chunks {
+			tr.feed(f.filter([]byte(chunk)))
+		}
+		return string(tr.snapshot()), st.snapshot()
+	}
+	wantScreen, _ := show(nil)
+	gotScreen, got := show(newHookFilter(blocks))
+	assert.Equal(t, gotScreen, wantScreen)
+	assert.Assert(t, !blocks.Bell || !got.BellUnread, "a bell passed the filter")
+	assert.Assert(t, !blocks.Title || !got.TitleSet, "title %q passed the filter", got.Title)
+	assert.Assert(t, !blocks.Notification || got.Notification == nil,
+		"notification %+v passed the filter", got.Notification)
 }
 
 // A sequence that never terminates must not hold output back forever.
